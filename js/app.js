@@ -5087,7 +5087,7 @@
   }
 
   function settingsAboutHTML() {
-    const version = isDesktopApp() && window.vinylDesktop.version ? window.vinylDesktop.version : "1.1.0";
+    const version = isDesktopApp() && window.vinylDesktop.version ? window.vinylDesktop.version : "1.2.0";
     return (
       '<div class="settings-row" data-setting="shortcuts"><div class="settings-row__text"><div class="settings-row__title">Vinyl</div><div class="settings-row__sub">Pemutar musik streaming bergaya semi-Apple Music di browser. Tanpa akun, lengkap dengan FLAC lossless dan unduhan langsung dari browser.</div></div>' +
       '<div class="settings-row__action"><button class="text-btn" type="button" data-action="settings-shortcuts">Pintasan</button></div></div>' +

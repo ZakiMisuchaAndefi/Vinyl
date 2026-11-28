@@ -4,11 +4,16 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-29
+
 ### Ditambahkan
 - Antarmuka dua bahasa (English dan Indonesia) dengan pilihan bahasa di Pengaturan → Tampilan dan setup awal, default English, serta format tanggal, durasi, dan pengurutan yang mengikuti bahasa aktif.
 - Info lisensi **GPL-3.0-or-later**, kode sumber, dan pemberitahuan pihak ketiga di Tentang serta berkas lisensi di bundel desktop.
 - Dokumentasi lisensi dan kontribusi komunitas, template GitHub, Dependabot, dan konfigurasi repo.
 - Header SPDX pada sumber proyek serta pemeriksaan CI ringan untuk sintaks JavaScript.
+
+### Diperbaiki
+- Label tombol putar pada baris lagu, sapaan larut malam, dan pesan toast (timer tidur, kualitas, album, serta antrean) kini ikut diterjemahkan dengan benar.
 
 ## [1.1.0] - 2026-11-23
 
@@ -28,6 +33,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 ### Diperbaiki
 - Alur rilis Windows/macOS, tampilan mobile, dan fallback saat pemuatan media gagal.
 
-[Unreleased]: https://github.com/ZakiMisuchaAndefi/Vinyl/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/ZakiMisuchaAndefi/Vinyl/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/ZakiMisuchaAndefi/Vinyl/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ZakiMisuchaAndefi/Vinyl/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ZakiMisuchaAndefi/Vinyl/releases/tag/v1.0.0

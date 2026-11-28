@@ -1,6 +1,6 @@
 {
   "name": "vinyl",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Vinyl adalah pemutar musik streaming di browser bergaya semi-Apple Music. Putar dan unduh lagu sebagai FLAC lossless atau audio sumber YouTube langsung dari browser, tanpa memasang aplikasi, akun, atau iklan. Dilengkapi lirik sinkron, radio otomatis, dan perpustakaan pribadi opsional.",
   "author": "Zaki Misucha Andefi",
