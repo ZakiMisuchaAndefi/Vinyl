@@ -937,6 +937,8 @@
     numberRule("^" + NUMBER + "\\s+jam lalu$", (n) => n + (n === "1" ? " hour ago" : " hours ago")),
     numberRule("^" + NUMBER + "\\s+hari lalu$", (n) => n + (n === "1" ? " day ago" : " days ago")),
     numberRule("^" + NUMBER + "\\s+menit$", (n) => n + (n === "1" ? " minute" : " minutes")),
+    numberRule("^" + NUMBER + "\\s+jam$", (n) => n + (n === "1" ? " hour" : " hours")),
+    numberRule("^" + NUMBER + "\\s+hari$", (n) => n + (n === "1" ? " day" : " days")),
     numberRule("^" + NUMBER + "\\s+detik$", (n) => n + (n === "1" ? " second" : " seconds")),
 
     /* Sapaan */
@@ -944,7 +946,7 @@
       const label = DICT["Selamat " + part] || "Good day";
       return label + (name ? ", " + name : "") + ".";
     }],
-    [/^Belum tidur(?:,\s*(.+))?\?$/, (match, name) => "Still up" + (name ? ", " + name : "") + "?"],
+    [/^Belum tidur(?:,\s*(.+?))?([?…])?$/, (match, name, end) => "Still up" + (name ? ", " + name : "") + (end || "")],
 
     /* Tanggal & metadata */
     [/^Selamat (pagi|siang|sore|malam)(,\s*.+?)?([.!?…])?$/, (match, slot, name, end) => {
@@ -970,6 +972,8 @@
       "Streaming quality: " + translateCore(quality, null) + ". Applies to the next song."],
     [/^Kualitas streaming: (.+)\. Lagu dimuat ulang\.$/, (match, quality) =>
       "Streaming quality: " + translateCore(quality, null) + ". The song was reloaded."],
+    [/^(Hemat|Standar|Tinggi|Terbaik|FLAC) \((.+)\)$/, (match, label, hint) =>
+      translateCore(label, null) + " (" + translateCore(hint, null) + ")"],
     [/^([0-9][0-9.,]*\s*[A-Za-z]+)\s+tersimpan di browser\.$/, (match, size) =>
       size + " saved in the browser."],
     [/^([0-9][0-9.,]*\s*[A-Za-z]+)\s+\(hanya di memori tab ini\)\.$/, (match, size) =>
@@ -990,6 +994,10 @@
       "Playlist “" + name + "” will be deleted. Songs in your library stay safe."],
     [/^“(.+)” akan diputar berikutnya\.$/, (match, target) =>
       "“" + target + "” will play next."],
+    [/^Album “(.+)” ditambahkan ke Suka\.$/, (match, name) =>
+      "Album “" + name + "” added to Liked."],
+    [/^Album “(.+)” dihapus dari Suka\.$/, (match, name) =>
+      "Album “" + name + "” removed from Liked."],
     [/^“(.+)” dari YouTube…$/, (match, target) => "“" + target + "” from YouTube…"],
     [/^Pita (.+)$/, (match, label) => "Band " + (DICT[label] || label)],
     [/^Foto profil Instagram (.+)$/, (match, handle) => "Instagram profile photo of " + handle],
@@ -1027,11 +1035,13 @@
       "Streaming: " + (DICT[stream] || stream) + " · Download: " + (DICT[download] || download)],
     [/^EQ:\s*(Mati|Aktif)\s*·\s*Transisi:\s*(.+)$/, (match, eq, fade) =>
       "EQ: " + (eq === "Aktif" ? "On" : "Off") + " · Crossfade: " + (fade === "Mati" ? "Off" : fade)],
-    [/^Timer tidur:\s*(.+)$/, (match, value) => "Sleep timer: " + value],
-    [/^Timer tidur\s*·\s*(.+)$/, (match, value) => "Sleep timer · " + value],
+    [/^Timer tidur:\s*(.+)\.$/, (match, value) => "Sleep timer: " + translateCore(value, null) + "."],
+    [/^Timer tidur:\s*(.+)$/, (match, value) => "Sleep timer: " + translateCore(value, null)],
+    [/^Timer tidur\s*·\s*(.+)$/, (match, value) => "Sleep timer · " + translateCore(value, null)],
     [/^Kecepatan putar:\s*(.+)$/, (match, value) => "Playback speed: " + (value === "normal." ? "normal." : value)],
 
     /* Atribut dinamis */
+    [/^Putar “(.+)” berikutnya\.$/, (match, target) => "Play “" + target + "” next."],
     [/^Putar (.+)$/, (match, target) => "Play " + target],
     [/^Opsi lain untuk (.+)$/, (match, target) => "More options for " + target],
     [/^Hapus (.+) dari antrean$/, (match, target) => "Remove " + target + " from queue"],
@@ -1050,6 +1060,7 @@
     [/^(.+) tidak bisa diputar — lanjut ke lagu berikutnya\.$/, (match, target) => "Couldn't play " + target + " — moving to the next song."],
     [/^Gagal memuat “(.+)”$/, (match, target) => "Couldn't load “" + target + "”"],
     numberRule("^" + NUMBER + "\\s+lagu dari “(.+)” ditambahkan ke antrean\\.$", (n, name) => n + (n === "1" ? " song" : " songs") + " from “" + name + "” added to the queue."),
+    numberRule("^" + NUMBER + "\\s+lagu oleh (.+) ditambahkan ke antrean\\.$", (n, name) => n + (n === "1" ? " song" : " songs") + " by " + name + " added to the queue."),
     [/^(.+) ditambahkan ke antrean\.$/, (match, target) => target + " added to the queue."],
     numberRule("^" + NUMBER + "\\s+lagu ditambahkan ke playlist “(.+)”\\.$", (n, name) => n + (n === "1" ? " song" : " songs") + " added to playlist “" + name + "”."),
     [/^Semua lagu sudah ada di playlist “(.+)”\.$/, (match, name) => "All songs are already in playlist “" + name + "”."],
@@ -1167,7 +1178,6 @@
     ".time",
     ".track-row__time",
     ".track-row__num",
-    ".track-row__index",
     ".track-row__eq",
     ".player__repeat-one",
     ".now-playing__repeat-one",
