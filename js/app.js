@@ -118,8 +118,6 @@
     lyricsScrollTimer: 0,
     lyricsScrollFrame: 0,
     lyricsScrollLastTime: 0,
-    youtubeFailedIds: new Set(),
-    youtubeSkipTimer: 0,
     youtubeErrorToast: null,
     nowPlayingOpen: false,
     nowPlayingCloseTimer: 0,
@@ -1174,63 +1172,51 @@
     });
     P.on("error", (detail) => {
       const track = detail && detail.track ? detail.track : null;
-      const isYoutube = !!(track && track.provider === "youtube");
+      const error = detail && detail.error ? detail.error : null;
+      const trackId = (track && track.id) || (detail && detail.trackId) || "";
       const title = track ? '"' + track.title + '"' : "Lagu ini";
+      const missing = !!(error && error.code === "track-missing");
+      const message = missing
+        ? "Lagu ini tidak ditemukan di perpustakaan. Pilih lagu lain atau hapus dari antrean."
+        : error && error.code === "audio-unavailable" && error.message
+          ? error.message
+          : track && track.online
+            ? "Tidak dapat memutar " + title + " dari internet. Periksa koneksi lalu coba lagi."
+            : "Tidak dapat memutar " + title + ". Format mungkin tidak didukung browser.";
 
-      if (isYoutube) {
-        const failed = state.youtubeFailedIds || (state.youtubeFailedIds = new Set());
-        if (track && track.id) failed.add(track.id);
-
-        const queueItems = P.getQueue().queue || [];
-        const queueIds = queueItems
-          .map((item) => item.id)
-          .filter((id) => /^youtube:/.test(id));
-        // Pesan final hanya jika tidak ada lagu lain (lokal) yang tersisa —
-        // lagu lokal tetap bisa diputar meski semua video YouTube gagal.
-        const hasOtherTracks = queueItems.some(
-          (item) => !/^youtube:/.test(item.id)
-        );
-        const allFailed =
-          !hasOtherTracks &&
-          queueIds.length > 0 &&
-          queueIds.every((id) => failed.has(id));
-        if (allFailed) {
-          dismissYoutubeErrorToast();
-          state.youtubeErrorToast = toast("Semua lagu YouTube di antrean tidak bisa diputar.", {
-            type: "error",
-            duration: 5000
-          });
-          P.pause();
-          return;
-        }
-
-        toast(title + " tidak bisa diputar — lanjut ke lagu berikutnya.", {
-          duration: 5000
-        });
-
-        if (state.youtubeSkipTimer) return;
-        state.youtubeSkipTimer = window.setTimeout(() => {
-          state.youtubeSkipTimer = 0;
-          if (P.state.isPlaying) return;
-          P.next(false, true);
-        }, 700);
-        return;
-      }
-
-      const message = track && track.online
-        ? "Tidak dapat memutar " + title + " dari internet. Periksa koneksi lalu coba lagi."
-        : "Tidak dapat memutar " + title + ". Format mungkin tidak didukung browser.";
+      // Penting: jangan pernah melompat otomatis ke lagu berikutnya. Pengguna
+      // harus tetap di lagu ini, melihat penyebabnya, dan memilih sendiri.
       dismissYoutubeErrorToast();
-      state.youtubeErrorToast = toast(message, { type: "error", duration: 5000 });
-    });
-    P.on("trackchange", (detail) => {
-      state.blockedNotified = false;
-      if (state.youtubeSkipTimer) {
-        window.clearTimeout(state.youtubeSkipTimer);
-        state.youtubeSkipTimer = 0;
+      const actions = [];
+      if (!missing && track && (!error || error.retryable !== false)) {
+        actions.push({
+          label: "Coba lagi",
+          onClick: () => {
+            state.youtubeErrorToast = null;
+            P.retryCurrent();
+          }
+        });
       }
-      if (detail && detail.track && detail.track.provider === "youtube") return;
-      state.youtubeFailedIds = new Set();
+      if ((P.getQueue().queue || []).length > 1) {
+        actions.push({
+          label: "Lewati",
+          onClick: () => {
+            state.youtubeErrorToast = null;
+            P.next(true, true);
+          }
+        });
+      }
+      state.youtubeErrorToast = toast(message, {
+        type: "error",
+        duration: 12000,
+        actions
+      });
+      if (error) {
+        console.warn("[app] pemutaran gagal:", trackId || "(tanpa id)", error);
+      }
+    });
+    P.on("trackchange", () => {
+      state.blockedNotified = false;
     });
     P.on("statechange", (detail) => {
       if (detail && detail.isPlaying) {
@@ -3186,7 +3172,6 @@
       toast("Belum ada lagu untuk diputar.", { icon: "info" });
       return;
     }
-    state.youtubeFailedIds = new Set();
     let start = startId && clean.includes(startId) ? startId : clean[0];
     if (shuffle) {
       P.setShuffle(true);
@@ -3253,7 +3238,6 @@
       }
     }
     if (!ids.includes(trackId)) ids.unshift(trackId);
-    state.youtubeFailedIds = new Set();
     P.playQueue(ids, trackId, {
       type: queue.type || "songs",
       key: queue.key || "",

@@ -40,6 +40,7 @@
     losslessUrl: "",
     losslessMatch: null,
     format: null,
+    playError: null,
     // Audio Lab
     playbackSpeed: 1,
     preservePitch: true,
@@ -1310,6 +1311,7 @@
     state.loadToken += 1;
     state.pendingSeek = null;
     finishRestore();
+    state.playError = null;
     clearSnapshot();
     state.radioSeeded = new Set();
     state.autoIds = new Set();
@@ -1391,13 +1393,13 @@
     return ids.filter((id, index) => !!id && ids.indexOf(id) === index);
   }
 
-  async function resolveYoutubeAudio(track, token, trackId) {
+  async function resolveYoutubeAudio(track, token, trackId, options) {
     if (!AM.Youtube || typeof AM.Youtube.resolveAudio !== "function") return null;
     const ids = youtubeCandidateIds(track);
     for (const id of ids) {
       let url = null;
       try {
-        url = await AM.Youtube.resolveAudio(id);
+        url = await AM.Youtube.resolveAudio(id, options);
       } catch (error) {
         url = null;
       }
@@ -1625,8 +1627,27 @@
     }
     const track = lookupTrack(trackId);
     if (!track) {
-      state.queue.splice(state.cursor, 1);
-      loadCurrent(autoplay, opts);
+      // Jangan buang lagu dari antrean secara diam-diam: pengguna harus tahu
+      // mengapa pemutaran berhenti dan bisa memilih lagu lain sendiri.
+      state.loadingTrackId = null;
+      state.loadedTrackId = null;
+      state.pendingPlay = false;
+      state.isPlaying = false;
+      state.pendingSeek = null;
+      state.playError = {
+        code: "track-missing",
+        message: "Lagu tidak ditemukan di perpustakaan."
+      };
+      finishRestore();
+      emit("error", {
+        track: null,
+        trackId,
+        error: Object.assign(new Error("Lagu tidak ditemukan di perpustakaan."), {
+          code: "track-missing",
+          retryable: false
+        })
+      });
+      emit("statechange", getState());
       return;
     }
 
@@ -1639,6 +1660,7 @@
     state.streamSource = "";
     state.losslessUrl = "";
     state.losslessMatch = null;
+    state.playError = null;
     state.pendingPlay = !!autoplay;
     audio.pause();
     audio.removeAttribute("src");
@@ -1649,6 +1671,10 @@
     state.pendingSeek = opts.startAt != null ? startAt : null;
     state.duration = Number(track.duration) || 0;
     state.format = initialFormat(track);
+    track.audioFailed = false;
+    track.audioRetryCount = 0;
+    track.audioRetrying = false;
+    track.iframeTried = false;
     emit("trackchange", { track });
     emit("format", { track, format: state.format });
     if (track.provider !== "youtube") enrichLocalFormat(track, trackId).catch(() => {});
@@ -1715,16 +1741,35 @@
 
     if (track.provider === "youtube" && AM.Youtube) {
       const sourceId = track.audioVideoId || track.sourceId;
-      const streamUrl =
+      const force = !!opts.force;
+      let streamUrl =
         typeof AM.Youtube.audioStreamUrl === "function"
-          ? AM.Youtube.audioStreamUrl(sourceId)
+          ? AM.Youtube.audioStreamUrl(sourceId, { force })
           : "";
+      // Mesin yang butuh resolusi asinkron (mis. proxy) bisa gagal di sini;
+      // coba seluruh kandidat sebelum menyatakan lagu tidak bisa diputar.
+      if (!streamUrl) {
+        const resolved = await resolveYoutubeAudio(track, token, trackId, { force });
+        if (token !== state.loadToken || state.currentId !== trackId) return;
+        if (resolved) {
+          streamUrl = resolved.url;
+          track.audioVideoId = resolved.videoId;
+        }
+      }
       if (!streamUrl) {
         state.loadingTrackId = null;
         state.pendingPlay = false;
+        track.audioFailed = true;
+        state.playError = {
+          code: "audio-unavailable",
+          message: "Audio lagu YouTube tidak dapat diambil."
+        };
         emit("error", {
           track,
-          error: new Error("Audio lagu YouTube tidak dapat diambil.")
+          error: Object.assign(new Error("Audio lagu YouTube tidak dapat diambil."), {
+            code: "audio-unavailable",
+            retryable: true
+          })
         });
         state.isPlaying = false;
         state.pendingSeek = null;
@@ -1778,7 +1823,17 @@
       // Pemuatan gagal: bendera fade tidak boleh menggantung.
       state.fadeInPending = false;
       fadeAdvancing = false;
-      emit("error", { track, error });
+      state.playError = {
+        code: "load-failed",
+        message: error && error.message ? error.message : "Gagal memuat audio."
+      };
+      emit("error", {
+        track,
+        error: Object.assign(error instanceof Error ? error : new Error(String(error)), {
+          code: "load-failed",
+          retryable: true
+        })
+      });
       state.isPlaying = false;
       state.pendingSeek = null;
       finishRestore();
@@ -1821,6 +1876,12 @@
     const track = currentTrack();
     const trackId = state.currentId;
     const token = state.loadToken;
+    // Setelah gagal total, tombol putar harus mencoba ulang dari awal,
+    // bukan memanggil audio.play() pada sumber yang sudah dibuang.
+    if (state.playError) {
+      await retryCurrent();
+      return;
+    }
     if (state.loadedTrackId !== state.currentId) {
       state.pendingPlay = true;
       if (state.loadingTrackId !== state.currentId) await loadCurrent(true);
@@ -1833,6 +1894,27 @@
       state.pendingPlay = false;
       reportPlayFailure(track, error);
     }
+  }
+
+  async function retryCurrent() {
+    if (!state.currentId) {
+      if (state.queue.length) await loadCurrent(true);
+      return;
+    }
+    const track = currentTrack();
+    if (track) {
+      // Bersihkan penanda gagal agar semua kandidat dan percobaan transien
+      // dicoba lagi dari awal.
+      track.audioFailed = false;
+      track.audioRetryCount = 0;
+      track.audioRetrying = false;
+      track.iframeTried = false;
+      track.losslessRetried = false;
+      if (state.streamSource === "lossless") track.losslessUnavailable = false;
+    }
+    state.playError = null;
+    state.pendingPlay = true;
+    await loadCurrent(true, { force: true });
   }
 
   function pause() {
@@ -1880,6 +1962,7 @@
     state.losslessUrl = "";
     state.losslessMatch = null;
     state.pendingSeek = null;
+    state.playError = null;
     finishRestore();
     clearSnapshot();
     updateMediaSession(null);
@@ -2044,7 +2127,8 @@
       context: state.context,
       streamSource: state.streamSource,
       losslessMatch: state.losslessMatch,
-      format: state.format
+      format: state.format,
+      playError: state.playError
     };
   }
 
@@ -2056,6 +2140,10 @@
     if (!state.currentId) return;
     if (!audio.getAttribute("src")) return;
     const track = currentTrack();
+    if (!track) return;
+    // Satu kegagalan hanya boleh menghasilkan satu error final; retry manual
+    // akan membersihkan penanda ini.
+    if (track.audioFailed) return;
     const token = state.loadToken;
     const trackId = state.currentId;
 
@@ -2102,9 +2190,14 @@
     }
 
     if (!track || track.provider !== "youtube") {
+      const message = "Format audio mungkin tidak didukung browser ini.";
+      state.playError = { code: "media-error", message };
       emit("error", {
         track,
-        error: new Error("Format audio mungkin tidak didukung browser ini.")
+        error: Object.assign(new Error(message), {
+          code: "media-error",
+          retryable: true
+        })
       });
       return;
     }
@@ -2195,6 +2288,8 @@
         track.audioVideoId = nextCandidate;
         track.audioRetryCount = 0;
         track.audioRetrying = true;
+        track.audioFailed = false;
+        state.playError = null;
         audio.src = candidateUrl;
         audio.load();
         if (typeof AM.Youtube.formatFor === "function") {
@@ -2221,13 +2316,18 @@
     } catch (error) {
       /* Abaikan. */
     }
+    const finalMessage = iframeEngine
+      ? "Video ini tidak mengizinkan pemutaran di luar YouTube. Coba pilih hasil pencarian lain."
+      : "Audio lagu YouTube tidak dapat diambil.";
+    track.audioFailed = true;
+    track.audioRetrying = false;
+    state.playError = { code: "audio-unavailable", message: finalMessage };
     emit("error", {
       track,
-      error: new Error(
-        iframeEngine
-          ? "Video ini tidak mengizinkan pemutaran di luar YouTube. Coba pilih hasil pencarian lain."
-          : "Audio lagu YouTube tidak dapat diambil."
-      )
+      error: Object.assign(new Error(finalMessage), {
+        code: "audio-unavailable",
+        retryable: true
+      })
     });
     state.isPlaying = false;
     emit("statechange", getState());
@@ -2414,6 +2514,7 @@
     pause,
     resume,
     toggle,
+    retryCurrent,
     next,
     prev,
     seekTo,

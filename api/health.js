@@ -7,7 +7,12 @@ const invidious = require("./_invidious");
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
 
-  const instance = await invidious.pick();
+  // Vercel tidak bisa mengambil audio YouTube dari IP datacenter, jadi web
+  // memakai Invidious. Desktop/server lokal memakai resolver InnerTube sendiri
+  // lewat /api/stream: same-origin, tanpa iklan, dan EQ bisa bekerja.
+  const onVercel = process.env.VERCEL === "1";
+  const instance = onVercel ? await invidious.pick() : null;
+  const engine = onVercel ? (instance ? "invidious" : "iframe") : "proxy";
 
   res.json({
     innertube: true,
@@ -15,9 +20,10 @@ module.exports = async (req, res) => {
     ffmpeg: false,
     mp3: false,
     downloads: true,
-    // "invidious" = audio stream langsung tanpa iklan dan tanpa batas embed.
-    // "iframe"    = cadangan: pemutar resmi YouTube (bisa ada iklan).
-    engine: instance ? "invidious" : "iframe",
-    instance
+    engine,
+    instance,
+    // Audio dari /api/stream berada di origin yang sama, sehingga bisa masuk
+    // ke Web Audio (equalizer, kompresor, mono).
+    canProcessAudio: engine === "proxy"
   });
 };

@@ -710,6 +710,8 @@
     "Lagu ini sedang diunduh. Tunggu sampai selesai.": "This song is downloading. Wait for it to finish.",
     "Lagu siap diputar. Tekan tombol putar untuk memulai.": "The song is ready. Press play to start.",
     "Lagu ini tidak bisa diputar": "This song can't be played",
+    "Lagu ini tidak ditemukan di perpustakaan. Pilih lagu lain atau hapus dari antrean.":
+      "This song isn't in your library. Pick another song or remove it from the queue.",
     "Tidak dapat memutar": "Couldn't play",
     "dari internet. Periksa koneksi lalu coba lagi.": "from the internet. Check your connection and try again.",
     ". Format mungkin tidak didukung browser.": ". The format may not be supported by your browser.",
@@ -1056,6 +1058,7 @@
     [/^Sampul (.+)$/, (match, target) => "Cover " + target],
 
     /* Toast & status dinamis */
+    [/^Tidak dapat memutar (.+) dari internet\. Periksa koneksi lalu coba lagi\.$/, (match, target) => "Couldn't play " + target + " from the internet. Check your connection and try again."],
     [/^Tidak dapat memutar (.+)$/, (match, target) => "Couldn't play " + target],
     [/^(.+) tidak bisa diputar — lanjut ke lagu berikutnya\.$/, (match, target) => "Couldn't play " + target + " — moving to the next song."],
     [/^Gagal memuat “(.+)”$/, (match, target) => "Couldn't load “" + target + "”"],

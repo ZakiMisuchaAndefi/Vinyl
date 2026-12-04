@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+function loadYoutube() {
+  const source = fs.readFileSync(path.join(__dirname, "..", "js", "youtube.js"), "utf8");
+  const window = {
+    location: {
+      search: "",
+      hostname: "localhost",
+      origin: "http://127.0.0.1:41730"
+    },
+    API_BASE: "",
+    setTimeout,
+    clearTimeout,
+    fetch: () =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ engine: "proxy", innertube: true })
+      })
+  };
+  window.window = window;
+
+  const context = vm.createContext({
+    window,
+    console,
+    URL,
+    URLSearchParams,
+    AbortController,
+    fetch: window.fetch,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval
+  });
+  vm.runInContext(source, context, { filename: "js/youtube.js" });
+  return window.AM.Youtube;
+}
+
+const YT = loadYoutube();
+
+// Objek hasil VM berasal dari realm lain; salin ke objek lokal agar
+// deepStrictEqual membandingkan struktur, bukan prototipe.
+function parsed(title, uploader) {
+  const info = YT.parseTrackInfo(title, uploader);
+  return { artist: info.artist, song: info.song };
+}
+
+test("judul dengan tanda hubung memisahkan artis dan lagu", () => {
+  assert.deepEqual(parsed("Artist - Song", "Artist"), {
+    artist: "Artist",
+    song: "Song"
+  });
+});
+
+test("judul dengan en dash dan em dash juga dipisah", () => {
+  assert.deepEqual(parsed("Artist – Song", "Artist"), {
+    artist: "Artist",
+    song: "Song"
+  });
+  assert.deepEqual(parsed("Artist — Song", "Artist"), {
+    artist: "Artist",
+    song: "Song"
+  });
+});
+
+test("judul dengan titik dua juga dipisah", () => {
+  assert.deepEqual(parsed("Artist: Song", "Artist"), {
+    artist: "Artist",
+    song: "Song"
+  });
+});
+
+test("urutan terbalik tetap dikenali dari nama uploader", () => {
+  assert.deepEqual(parsed("Song - Artist", "Artist"), {
+    artist: "Artist",
+    song: "Song"
+  });
+});
+
+test("akhiran official dibuang sebelum pemisahan", () => {
+  assert.deepEqual(parsed("Artist - Song (Official Video)", "Artist"), {
+    artist: "Artist",
+    song: "Song"
+  });
+});
+
+test("judul tanpa pemisah memakai nama uploader", () => {
+  assert.deepEqual(parsed("Song", "Artist"), {
+    artist: "Artist",
+    song: "Song"
+  });
+});
+
+test("karakter non-pemisah tidak memotong judul", () => {
+  // Dulu regex berisi U+00F9 dan U+FFFD yang membuat judul seperti ini
+  // terpotong secara tidak sengaja.
+  assert.deepEqual(parsed("DJ ù Song", "Someone"), {
+    artist: "Someone",
+    song: "DJ ù Song"
+  });
+});
+
+test("judul beraksen tetap dipisah dengan benar", () => {
+  assert.deepEqual(parsed("Café - Song", "Café"), {
+    artist: "Café",
+    song: "Song"
+  });
+});
+
+test("extractVideoId menerima ID dan beberapa bentuk tautan", () => {
+  assert.equal(YT.extractVideoId("dQw4w9WgXcQ"), "dQw4w9WgXcQ");
+  assert.equal(
+    YT.extractVideoId("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+    "dQw4w9WgXcQ"
+  );
+  assert.equal(YT.extractVideoId("https://youtu.be/dQw4w9WgXcQ"), "dQw4w9WgXcQ");
+  assert.equal(YT.extractVideoId("bukan tautan"), null);
+});

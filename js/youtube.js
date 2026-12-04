@@ -261,7 +261,7 @@
     let artist = "";
     let song = full;
 
-    const match = full.match(/^(.{1,80}?)\s*(?:[-–—ù�])\s+(.+)$/);
+    const match = full.match(/^(.{1,80}?)\s*(?:[-–—:])\s+(.+)$/);
     if (match) {
       let left = match[1].trim();
       let right = match[2].trim();

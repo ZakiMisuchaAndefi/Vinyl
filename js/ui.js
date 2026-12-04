@@ -34,17 +34,23 @@
       node.appendChild(closeButton);
       closeButton.addEventListener("click", dismiss);
     }
-    if (opts.action) {
+    const actions = Array.isArray(opts.actions)
+      ? opts.actions
+      : opts.action
+        ? [opts.action]
+        : [];
+    actions.forEach((action) => {
+      if (!action || !action.label) return;
       const button = document.createElement("button");
       button.className = "text-btn";
       button.type = "button";
-      button.textContent = opts.action.label;
+      button.textContent = action.label;
       button.addEventListener("click", () => {
         dismiss();
-        if (typeof opts.action.onClick === "function") opts.action.onClick();
+        if (typeof action.onClick === "function") action.onClick();
       });
       node.appendChild(button);
-    }
+    });
     toastRoot.appendChild(node);
     let timer = 0;
     let dismissed = false;
