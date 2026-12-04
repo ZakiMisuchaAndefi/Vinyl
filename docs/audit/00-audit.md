@@ -1,0 +1,497 @@
+# Audit P0 — Vinyl
+
+- **Tanggal audit:** 4 Desember 2026
+- **Commit kode yang diaudit:** `3222774` (`chore: segarkan indeks kontributor`); `PLAN.md` ditambahkan di commit `da09764`
+- **Branch:** `main`
+- **Lingkup:** P0 — audit read-only repository, tanpa perubahan kode aplikasi
+- **Dokumen produk:** `PLAN.md` v0.2 (4 Desember 2026) di root repo, commit `da09764`
+- **Keluaran:** dokumen ini (`docs/audit/00-audit.md`)
+- **Metode:** pembacaan statis kode, konfigurasi, workflow, dan artefak build; pemeriksaan sintaks; pengukuran ukuran berkas. Aplikasi Electron dan pemutaran audio **tidak dijalankan** pada audit ini.
+
+> Klaim yang bergantung pada perilaku runtime (mis. pemutaran benar-benar berbunyi, EQ benar-benar terdengar) ditandai sebagai **inferensi dari kode**, bukan hasil uji runtime.
+
+---
+
+## Ringkasan eksekutif
+
+Audit menemukan bahwa fondasi desktop sudah cukup aman untuk ukuran aplikasi ini: `nodeIntegration` mati, `contextIsolation` dan `sandbox` aktif, navigasi dibatasi ke origin server lokal, dan tautan luar hanya dibuka untuk `http`/`https`. Namun ada beberapa celah yang perlu ditutup sebelum fitur P1+ ditambah:
+
+1. **Tidak ada CSP yang ditegakkan** di halaman aplikasi; `vercel.json` hanya memasang CSP `Report-Only` yang justru tidak kompatibel dengan YouTube IFrame API bila diaktifkan.
+2. **Server statis lokal ikut menyajikan seluruh root repo saat `npm start`**, termasuk `.git/` dan `node_modules/`, karena root diambil dari `path.join(__dirname, "..")`.
+3. **EQ/kompresor/mono tidak berlaku untuk mesin YouTube IFrame** karena Web Audio hanya bisa menempel ke elemen `<audio>`.
+4. **`api/health.js` tidak pernah memilih engine `proxy`**, sehingga desktop/local server default ke Invidious atau iframe; `proxy` hanya aktif lewat `?engine=proxy` atau `server.ps1`.
+5. **Statistik putar tidak lengkap**: `playCount` hanya naik untuk trek lokal, dan `type: "top"` ada di kode tetapi tidak punya UI.
+6. **Tidak ada test suite**: CI hanya menjalankan `node --check`.
+7. **Tidak ada export/backup data** perpustakaan; tombol hapus data bersifat permanen.
+8. **Precache service worker tidak lengkap**: `js/i18n.js` dan `js/vendor/pinyin-pro.js` tidak ada di `SHELL`.
+
+Keputusan pemilik produk atas pertanyaan audit dicatat di bagian 10. Rekomendasi teknis (engine `proxy`, test framework, kepatuhan, server dev, size budget, code signing) ada di 10.2, dan sinkronisasi dengan `PLAN.md` ada di Lampiran C.
+
+| Severity | Temuan bagian 1–8 | Risiko bagian 9 |
+|---|---:|---:|
+| Tinggi | 3 | 2 |
+| Sedang | 13 | 4 |
+| Rendah | 18 | 3 |
+| Info / positif | 33 | 1 |
+
+> Angka di atas menghitung baris tabel, bukan akar masalah yang unik. Beberapa baris risiko merujuk temuan yang sama dengan bagian sebelumnya dan tidak dihitung ganda di kolom "Temuan".
+
+---
+
+## 1. Desktop (Electron)
+
+### Temuan
+
+| ID | Severity | Temuan | Bukti |
+|---|---|---|---|
+| D1 | Info | Stack desktop: Electron `45.4.1`, electron-builder `26.18.0`, electron-updater `6.8.11`. | `package.json`; `package-lock.json` (`node_modules/electron`, `node_modules/electron-builder`, `node_modules/electron-updater`) |
+| D2 | Info | Aplikasi memakai single-instance lock; instance kedua tidak membuka jendela baru. | `electron/main.js:41-45` |
+| D3 | Info | Server lokal memakai port tetap `41730` dan origin `http://127.0.0.1:41730`, sehingga localStorage/IndexedDB stabil antar-jalankan. | `electron/main.js:20-22`; komentar `electron/main.js:9-10` |
+| D4 | Info | Jendela memakai `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. | `electron/main.js:134-141` |
+| D5 | Info | Preload hanya membuka API pembaruan (`checkForUpdates`, `downloadUpdate`, `installUpdate`, `onUpdateEvent`), bukan akses Node bebas. | `electron/preload.js:23-49` |
+| D6 | Info | Auto-update bertahap: `autoDownload = false`, `autoInstallOnAppQuit = false`; pengguna memicu unduh/pasang. | `electron/main.js:257-259`, `302-328` |
+| D7 | Rendah | Build Windows tidak dikonfigurasi dengan sertifikat code-signing; workflow bahkan mematikan auto-discovery sertifikat untuk Windows. macOS hanya ad-hoc signing bila tidak ada sertifikat, dan notarisasi bersifat opsional. Akibatnya SmartScreen/Gatekeeper bisa memperingatkan pengguna, dan auto-update macOS yang ditandatangani memerlukan sertifikat asli. Pemilik produk menduga sertifikat sudah tersedia; ini perlu diverifikasi di GitHub Secrets, bukan di repo. | `package.json` (`build.win` tanpa certificate); `.github/workflows/release.yml:66` (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`); `scripts/after-pack-mac.js:21-23`; `.github/workflows/release.yml:99-126` (secret signing/notarisasi opsional) |
+| D8 | Rendah | Tidak ada crash reporter atau logging terpusat; diagnosa hanya mengandalkan DevTools/pengguna. | Pencarian `crashReporter`, `log` di `electron/*.js` tidak menemukan implementasi |
+
+### Catatan
+
+- Menu aplikasi dipasang lewat `installMenu()` (`electron/main.js:144`), tetapi isi menu tidak diaudit baris per baris pada P0.
+- `will-download` hanya memberi notifikasi `flashFrame` saat unduhan selesai; tidak membatasi jenis/ukuran berkas (`electron/main.js:169-177`).
+
+---
+
+## 2. Keamanan Electron & web
+
+### Temuan
+
+| ID | Severity | Temuan | Bukti |
+|---|---|---|---|
+| S1 | **Tinggi** | Tidak ada CSP yang ditegakkan pada halaman. `index.html` tidak memuat meta CSP; `electron/server.js` hanya memasang `X-Content-Type-Options` dan `Referrer-Policy`. `vercel.json` memasang `Content-Security-Policy-Report-Only` dengan `script-src 'self'`, yang bila diubah menjadi enforced akan memblokir `https://www.youtube.com/iframe_api`. | `index.html:3-37` (tidak ada meta CSP); `electron/server.js:56-57`; `vercel.json:28-31`; `js/media.js:20` |
+| S2 | Sedang | Server lokal tidak memvalidasi header `Host` dan tidak punya autentikasi. Server hanya listen di `127.0.0.1`, dan seluruh API dibatasi GET/HEAD, sehingga dampak langsung terbatas; namun proses lokal mana pun dapat memanggil API dan mengambil data publik. | `electron/server.js:289`, `329`; tidak ada pemeriksaan `req.headers.host`; `electron/server.js:302` hanya mengizinkan GET/HEAD |
+| S3 | Sedang | Saat dijalankan dengan `npm start`, server statis memakai root repo (`path.join(__dirname, "..")`), sehingga `.git/`, `node_modules/`, `server.ps1`, dan `docs/` dapat diakses lewat HTTP lokal selama path berada di dalam root. Build paket tidak terkena karena `build.files` hanya memasukkan berkas whitelist ke `app.asar`. Pemilik produk membolehkan server dev, tetapi rekomendasinya tetap memakai whitelist seperti build paket. | `electron/server.js:241-246`, `287`; `withinRoot` `electron/server.js:155-160`; `package.json` (`build.files`) |
+| S4 | Sedang | Banyak sink `innerHTML` di UI. Fungsi `esc` tersedia (`utils.js`, `views.js`, `onboarding.js`), tetapi tidak diverifikasi bahwa semua interpolasi data impor/online sudah di-escape. Data judul/artis dari YouTube dan metadata file lokal adalah input tidak tepercaya. | `js/utils.js:20-22`; `js/views.js:16`; daftar `innerHTML` di `js/app.js` (mis. `373`, `1057`, `1778`, `3859`, `4048`, `4181`), `js/views.js` |
+| S5 | Info / positif | Tidak ada `eval` atau `new Function`; tidak ada inline `<script>` maupun atribut `on*=` di HTML. | `Select-String` untuk `eval\(|new Function\(` → kosong; `index.html` hanya memuat script eksternal `src`; grep `on[a-z]+=` → kosong |
+| S6 | Info / positif | Navigasi jendela dibatasi ke origin lokal; tautan luar dibuka di browser default hanya untuk `http`/`https`. | `electron/main.js:156-166`, `219-224` |
+| S7 | Info / positif | Permission request dibatasi hanya `fullscreen` dan `clipboard-sanitized-write`. | `electron/main.js:352-353` |
+| S8 | Info / positif | Tidak ada secret hardcoded di repo; referensi secret hanya di workflow GitHub Actions. | `git grep -n -I -E '(api[_-]?key|secret|token|password|BEGIN ... PRIVATE KEY)'` (hanya `.github/workflows/release.yml` dan komentar/token kontinuasi YouTube) |
+| S9 | Rendah | Tidak ada rate limiting di `api/*` (Vercel). Endpoint publik dapat dipanggil berulang selama kuota Vercel tersedia. | `api/search.js`, `api/stream.js`, `api/download.js`, `api/radio.js`, `api/lossless.js` tidak memuat rate limiter |
+| S10 | Info / positif | Proxy audio membatasi URL keluar ke `https://*.googlevideo.com`; redirect dibatasi 5 dan divalidasi ulang. | `api/_lib.js:445-455`; `api/stream.js:10-30`; `api/download.js:30-56` |
+| S11 | Rendah | Server lokal tidak memasang `X-Frame-Options`/`frame-ancestors`; `vercel.json` memasang `X-Frame-Options: DENY`. Untuk desktop, halaman tidak seharusnya di-frame, tetapi ini pertahanan berlapis yang hilang. | `electron/server.js:56-57`; `vercel.json:26` |
+
+### Catatan
+
+- `Content-Security-Policy-Report-Only` di `vercel.json` bukan proteksi aktif. Saat ini ia hanya melaporkan pelanggaran (jika ada endpoint laporan), tidak memblokir.
+- Untuk mengaktifkan CSP tanpa merusak YouTube IFrame API, `frame-src`/`child-src` dan `script-src` perlu mengizinkan `https://www.youtube.com` dan `https://www.youtube-nocookie.com` (jika dipakai), serta `connect-src`/`media-src` untuk Invidious/Tracks.
+- Audit ini tidak menguji apakah semua `innerHTML` aman; ini perlu review terpisah atau test XSS.
+
+---
+
+## 3. Audio
+
+### Temuan
+
+| ID | Severity | Temuan | Bukti |
+|---|---|---|---|
+| A1 | Info | Ada dua mesin pemutaran: elemen `<audio>` untuk file lokal/FLAC/URL http, dan YouTube IFrame API untuk trek YouTube. | `js/media.js:5-15`, `20-24`, `449-467`; `index.html:403` |
+| A2 | **Tinggi** | Efek Audio Lab (EQ, kompresor, mono) hanya menempel ke elemen `<audio>` lewat `createMediaElementSource`. Audio dari YouTube IFrame tidak melewati graf Web Audio, sehingga EQ/kompresor/mono tidak berlaku saat engine `iframe`. Pemilik produk sudah menetapkan bahwa **EQ wajib berlaku untuk semua track secara default**, jadi ini gap fitur yang harus ditutup, bukan sekadar keterbatasan opsional. | `js/audiolab.js:106-136`; `js/media.js` (IFrame player); tidak ada routing Web Audio untuk iframe |
+| A3 | **Sedang** | `api/health.js` hanya mengembalikan `engine: "invidious"` atau `"iframe"`, tidak pernah `"proxy"`. Di desktop/local server, `proxy` hanya aktif jika URL memakai `?engine=proxy` atau memakai `server.ps1`. | `api/health.js:20`; `js/youtube.js:21-24`, `387-398`; `server.ps1` |
+| A4 | **Sedang** | Hanya ada satu instance Invidious hardcoded: `yt.chocolatemoo53.com`. Jika instance mati, aplikasi jatuh ke iframe (bisa beriklan) atau gagal. | `api/_invidious.js:10`, `34-46`; `js/youtube.js:56-57` |
+| A5 | Rendah | Streaming proxy memotong respons 1 MB per request karena Google Video menolak byte-range > ~1 MB. Trek panjang akan memicu banyak request range. | `api/stream.js:5-8`; `js/youtube.js:424-425` (URL `/api/stream` untuk engine proxy) |
+| A6 | Rendah | Unduhan merangkai Blob per potongan 4 MB dengan batas 500 iterasi (~2 GB). Berkas besar ditahan di memori sebelum disimpan. | `js/downloads.js:15`, `132-180` (`fetchBlob`, guard 500) |
+| A7 | Info / positif | Rute ganda Audio Lab sengaja menghindari senyap untuk FLAC lintas-origin tanpa CORS; bila ragu, audio tetap diputar langsung tanpa pemrosesan. | `js/audiolab.js:5-19`, `236-281` |
+| A8 | Info / positif | Kegagalan FLAC dicoba sekali lagi, lalu fallback ke audio YouTube; kegagalan `play()` karena autoplay dilaporkan sebagai event `blocked`. | `js/player.js:2062-2065`, `1376-1385` |
+| A9 | Rendah | Regex pemisah judul di `js/youtube.js:264` mengandung karakter rusak `U+F9` dan `U+FFFD`, sehingga pemisahan `"Artist - Title"` untuk sebagian judul bisa salah. | `js/youtube.js:264`; verifikasi Node: `U+2013 U+2014 U+F9 U+FFFD` |
+| A10 | Info | Ada transisi fade-out/fade-in antar-trek ("crossfade" berbasis volume) dengan pilihan 2/4/8 detik dan default 0 (nonaktif). Ini bukan gapless/overlap sejati: trek berikutnya mulai setelah fade-out selesai. | `js/player.js:896-899`, `942-1006` |
+
+### Catatan
+
+- A2 bukan bug pada rute `<audio>`, melainkan keterbatasan arsitektur: Web Audio tidak bisa mengambil aliran dari iframe lintas-origin.
+- A3 menimbulkan pertanyaan produk: apakah desktop memang dimaksudkan memakai `proxy` (resolver lokal) atau memang harus memakai Invidious. Lihat bagian 10.
+- `api/stream.js` memvalidasi ID video (`lib.ID`) dan URL target (`lib.isAllowed`) sebelum meneruskan byte range (`api/stream.js:47`, `56`).
+
+### Rekomendasi arsitektur audio (menjawab keputusan #2 dan #3)
+
+Agar EQ berlaku untuk **semua** track, audio harus melewati origin yang sama dengan halaman, karena `createMediaElementSource` tidak bisa membaca aliran lintas-origin tanpa CORS (dan tidak bisa membaca iframe sama sekali). Urutan yang disarankan:
+
+1. **Desktop/local**: jadikan `proxy` sebagai engine default saat resolver lokal tersedia. Audio dari `/api/stream` bersifat same-origin, sehingga masuk ke Web Audio dan EQ bekerja. Ini juga menghilangkan iklan dan ketergantungan pada Invidious.
+2. **Web/Vercel**: pertahankan `invidious` sebagai sumber utama dan `iframe` sebagai fallback, tetapi proxy audio Invidious lewat endpoint same-origin (mis. `/api/stream` yang diperluas) agar EQ bisa bekerja. Tanpa proxy same-origin, EQ di web hanya bisa berlaku untuk file lokal/FLAC yang mengirim CORS.
+3. **`api/health.js`**: jangan hanya mengembalikan satu string `engine`. Kembalikan juga kapabilitas (mis. `{ engine, canProcessAudio, instance }`) supaya UI bisa menjelaskan kapan EQ tidak tersedia.
+4. **Fallback**: jika proxy gagal, turun ke Invidious/iframe dan tampilkan status "EQ tidak aktif untuk sumber ini" daripada diam-diam mengabaikan efek.
+
+Catatan: memperluas `/api/stream` untuk mem-proxy Invidious berarti `api/_lib.js:445-455` (allowlist `googlevideo.com`) perlu diubah dengan allowlist host Invidious yang eksplisit. Ini pekerjaan P1+, bukan P0.
+
+---
+
+## 4. Data
+
+### Temuan
+
+| ID | Severity | Temuan | Bukti |
+|---|---|---|---|
+| T1 | Info | Penyimpanan utama memakai IndexedDB `musik-local-library` versi 2 dengan 6 object store: `tracks`, `files`, `covers`, `playlists`, `settings`, `history`. | `js/db.js:9-10`, `36-65` |
+| T2 | Info | Preferensi kecil memakai localStorage: `vinyl.language`, `musik.online.likes.v1`, `musik.playback.v1`. | `js/i18n.js:19`; `js/online.js:15`; `js/player.js:62` |
+| T3 | **Sedang** | Tidak ada export/backup data perpustakaan, playlist, pengaturan, atau riwayat. `settings-import` adalah impor **file audio**, bukan impor data. Penghapusan data bersifat permanen dan tidak bisa dibatalkan. Pemilik produk sudah memasukkan export/backup ke lingkup P1+. | `js/app.js:2942-2943` (`openImportDialog`); `js/library.js:589` (`importFiles`); `js/app.js:5516-5539` (`clearLibraryInteractive`); `js/library.js:1173-1193` |
+| T4 | Info | Riwayat dibatasi 500 entri dan dideduplikasi per `id`; entri terbaru dipindah ke depan. Likes online dibatasi 500. | `js/library.js:26`, `459-464`; `js/online.js:16` |
+| T5 | Info | `clearLibrary` mengosongkan semua store, tetapi mempertahankan `theme`, `volume`, dan `muted`. | `js/library.js:1173-1193` |
+| T6 | Rendah | Jika IndexedDB tidak tersedia, aplikasi memakai mode sementara di memori; data hilang saat tab ditutup. UI memberi tahu lewat `storageInfo`, tetapi tidak ada peringatan proaktif. | `js/library.js:42`, `150-153`; `js/app.js:1081` (`updateStorageInfo`) |
+| T7 | Rendah | Riwayat menyimpan snapshot metadata (termasuk `provider`, `sourceId`, `candidates`) agar trek online bisa diputar ulang; sampul lokal disimpan lewat `coverId`, sampul online hanya jika URL `http(s)`. | `js/library.js:260-275`; `js/player.js:540-556` |
+| T8 | Info / positif | Impor file mendeteksi duplikat lewat `fingerprint` dan mengumpulkan error per file tanpa menghentikan seluruh proses. | `js/library.js:589-620` |
+| T9 | Rendah | Tidak ada penanganan khusus saat kuota IndexedDB penuh; kegagalan tulis sebagian hanya di-`console.warn`. | `js/library.js:467-469`; `js/library.js:1165-1169` |
+
+### Catatan
+
+- Tidak ada migrasi data antar-versi selain `DB_VERSION = 2` dan `onupgradeneeded`; belum ada skema ekspor/impor.
+- `clearLibraryInteractive` memanggil `P.clearQueue()` lalu `L.clearLibrary()`; snapshot pemutaran juga dibersihkan (`js/player.js` `clearQueue` → `clearSnapshot`).
+
+---
+
+## 5. Integrasi
+
+### Temuan
+
+| ID | Severity | Temuan | Bukti |
+|---|---|---|---|
+| I1 | Info | Integrasi eksternal: YouTube InnerTube (cari/stream), Invidious (audio web), Tracks/Monochrome (FLAC), LRCLIB (lirik), Vercel Analytics, GitHub Releases (update). | `api/_innertube.js`, `api/_invidious.js`, `api/_lossless.js`, `js/lyrics.js:9`, `js/analytics.js`, `electron/main.js:17` |
+| I2 | Sedang | `@vercel/analytics@^2.0.1` tercatat di `package.json` dan `package-lock.json`, tetapi tidak terpasang di `node_modules` lokal; `npm ls` gagal `ELSPROBLEMS`. `js/analytics.js` hanya stub, dan `index.html` memuat `/_vercel/insights/script.js` yang di server lokal dijawab kosong. Pemilik produk masih memakai Vercel, jadi dependensi **dipertahankan**; yang perlu diperbaiki adalah konsistensi instalasi/lockfile dan cara script dimuat. | `package.json`; `package-lock.json` (`node_modules/@vercel/analytics` 2.0.1); `npm ls` (missing dependency); `js/analytics.js:1-10`; `index.html:465`; `electron/server.js:307-309` |
+| I3 | Sedang | Ketersediaan Invidious bergantung pada satu host; tidak ada daftar cadangan. | `api/_invidious.js:10`; `js/youtube.js:56-57` |
+| I4 | Info | Daftar host eksternal yang muncul di sumber: `youtube.com`, `youtubei.googleapis.com`, `i.ytimg.com`, `music.youtube.com`, `lrclib.net`, `tracks.monochrome.st`, `github.com`, `instagram.com`. | `Select-String 'https?://...'` pada `js/*.js`, `api/*.js`, `electron/*.js` |
+| I5 | Sedang | Ada risiko legal/ToS pada ekstraksi audio YouTube, penggunaan instance Invidious publik, dan katalog Tracks. Audit ini tidak memverifikasi izin layanan; ini dicatat sebagai risiko, bukan kesimpulan hukum. | `api/_lib.js` (InnerTube/VISIONOS), `api/_invidious.js`, `api/_lossless.js`; lihat bagian 9 |
+| I6 | Rendah | Tidak ada kontrak API formal atau test kontrak; bentuk respons hanya didokumentasikan lewat komentar. | `api/*.js`; tidak ada folder test/skema |
+| I7 | Rendah | `server.ps1` (1084 baris) menduplikasi logika resolver/API yang juga ada di `api/*`; berpotensi drift perilaku antara server PowerShell dan Vercel/Electron. | `server.ps1:1-17`; `api/_lib.js`, `api/stream.js`, `api/download.js` |
+| I8 | Info | `/api/health` selalu melaporkan `innertube: true` dan `downloads: true`, meski engine yang dipilih bisa `iframe`. Ini bisa menyesatkan konsumen health check. | `api/health.js:12-22` |
+
+### Catatan
+
+- `@vercel/analytics` kemungkinan hanya dibutuhkan sebagai paket npm jika ada import eksplisit; saat ini `js/analytics.js` tidak mengimpornya. Perlu keputusan apakah dependensi ini dipertahankan.
+- `server.ps1` tidak dipakai oleh aplikasi desktop (desktop memakai `electron/server.js`), tetapi masih relevan untuk pengembangan lokal.
+
+---
+
+## 6. Statistik putar
+
+### Temuan
+
+| ID | Severity | Temuan | Bukti |
+|---|---|---|---|
+| P1 | **Sedang** | `playCount` hanya naik untuk trek lokal. Event `play` memanggil `Library.markPlayed` hanya jika trek bukan ID online. Trek YouTube/online tidak pernah menambah `playCount`. Pemilik produk sudah menetapkan bahwa track online **juga** harus dihitung; ini menjadi requirement P1, bukan sekadar temuan. | `js/player.js:2256-2264`; `js/library.js:884-893` |
+| P2 | **Sedang** | `type: "top"` sudah ada di `queueIds` (memfilter `playCount > 0` dan mengurutkan menurun), tetapi tidak ada route/tombol/UI yang memakainya. Fitur "Most Played" belum bisa diakses pengguna. Pemilik produk mengonfirmasi ini fitur yang **direncanakan**, jadi kode ini bukan sisa yang boleh dihapus. | `js/app.js:3168-3172`; pencarian `"top"` di `js/views.js` tidak menemukan halaman Most Played |
+| P3 | Info | Riwayat dicatat setelah 30 detik pemutaran, atau saat lagu selesai jika durasinya < 30 detik. Dedupe per `id`, maksimum 500 entri. | `js/player.js:526-532`, `1976-1979`, `2289`; `js/library.js:459-464` |
+| P4 | Rendah | Tidak ada metrik skip, completion rate, jumlah putar per hari/minggu, atau statistik global lintas trek online. | Tidak ada implementasi di `js/library.js`/`js/player.js`; `playCount` hanya field trek lokal |
+| P5 | Rendah | `markPlayed` dipanggil pada event `play` dan dijaga `markedId` per pemuatan; namun tidak ada pembedaan antara "mulai memutar" dan "benar-benar selesai", sehingga angka bisa terasa tidak akurat untuk sesi berulang. | `js/player.js:1646`, `2256-2264`; `js/library.js:884-893` |
+| P6 | Info | Entri riwayat online menyimpan `sourceId` dan `candidates`, sehingga bisa diputar ulang dari halaman Riwayat. | `js/library.js:260-275`; `js/player.js:540-556`; `js/views.js:1372-1433` |
+
+### Catatan
+
+- P1 dan P2 saling terkait: bahkan jika UI "Most Played" dibuat, datanya saat ini hanya mencakup trek lokal.
+- Definisi "play" belum ditetapkan (30 detik? selesai? skip?). Ini perlu keputusan produk sebelum P1+.
+
+---
+
+## 7. Ukuran
+
+### Temuan
+
+| ID | Severity | Temuan | Bukti |
+|---|---|---|---|
+| Z1 | Info | Baseline ukuran build Windows 1.2.0: installer `117,50 MiB` (123.209.588 byte), `dist/win-unpacked` `360,80 MiB`, `app.asar` `3,82 MiB`, `Vinyl.exe` `249.978.368 byte` (`238,40 MiB`), 55 locale `48,82 MiB`. | Pengukuran PowerShell pada `dist/` |
+| Z2 | **Sedang** | Tidak ada size budget atau pemeriksaan ukuran di CI. Kenaikan ukuran installer/unpacked tidak akan terdeteksi otomatis. Pemilik produk menyerahkan target ke audit; baseline installer `117,50 MiB` sudah **di bawah** hipotesis `PLAN.md` (150–180 MB), jadi budget awal bisa ditetapkan lebih ketat. | `.github/workflows/check.yml` (hanya `node --check`); tidak ada konfigurasi budget |
+| Z3 | Rendah | Semua 55 locale Chromium ikut dikirim. Menyisakan `en-US`/`id` berpotensi menghemat puluhan MB pada `win-unpacked` dan installer. Pemilik produk membuka opsi optimasi; tetap harus diuji agar tidak memutus format/locale yang dipakai. | `dist/win-unpacked/locales` (55 berkas, 48,82 MiB) |
+| Z4 | Info | Ukuran sumber aplikasi (shell) sekitar `2,06 MB` untuk 44 berkas inti; repo tracked `3,76 MB`; objek `.git` `40,00 MB`. | Pengukuran PowerShell; `git ls-files` |
+| Z5 | Rendah | Aset referensi desain `assets/figma-ref/figma-miniplayer.png` (123.574 byte) ikut masuk build karena `assets/**/*` dan tidak ditemukan referensinya di runtime. `assets/dev-avatar.jpg` juga ikut build, tetapi memang dipakai sebagai avatar profil di Pengaturan. | `assets/figma-ref/figma-miniplayer.png`; `js/app.js:5101` (`dev-avatar.jpg`); `package.json` (`build.files`) |
+| Z6 | Info | `node_modules` lokal `439,52 MiB`, didominasi `electron` `358,10 MiB` (dev). `app.asar` hanya memuat dependency produksi (`electron-updater` dan turunannya). | Pengukuran PowerShell; daftar isi `app.asar` via `@electron/asar` |
+| Z7 | Info | Tidak ada bundling/minifikasi; berkas terbesar: `js/app.js` 211.784 byte (5.194 baris), `js/views.js` 83 KB, `js/i18n.js` 73 KB. Ini membebani parse time dan maintainability, bukan ukuran installer. | Ukuran `js/`; line count |
+
+### Catatan
+
+- Installer dan `win-unpacked` hampir seluruhnya berasal dari runtime Electron/Chromium, bukan kode aplikasi.
+- `docs/preview-home.png` (564.225 byte) tidak ikut build karena `docs/` tidak ada di `build.files`.
+
+---
+
+## 8. Fitur dan tes
+
+### Temuan
+
+| ID | Severity | Temuan | Bukti |
+|---|---|---|---|
+| F1 | **Tinggi** | Tidak ada test suite. Tidak ada script `test`, tidak ada berkas `*.test.js`/`*.spec.js`, dan CI hanya menjalankan `node --check`. Tidak ada lint, typecheck, E2E, atau test kontrak API. Pemilik produk menyerahkan pilihan framework; rekomendasi ada di bagian 10. | `package.json` (scripts tanpa `test`); `git ls-files` (tidak ada test); `.github/workflows/check.yml:26-27` |
+| F2 | Info | 36 berkas JavaScript di `js/`, `api/`, `electron/` lulus `node --check` (0 gagal). | Perintah: `Get-ChildItem js,api,electron -Recurse -File -Filter *.js | ForEach-Object { node --check $_.FullName }` → `checked=36 failed=0` |
+| F3 | Info | Workflow rilis membangun Windows dan macOS saat tag `v*`, tetapi tidak menjalankan test sebelum build. | `.github/workflows/release.yml:1-19`, job `windows`/`macos` |
+| F4 | Info | Inventaris fitur yang terverifikasi statis: impor musik lokal, playlist, favorit, riwayat, pencarian/streaming online, FLAC, lirik, radio, unduhan, Audio Lab (EQ/kompresor/mono), i18n, onboarding, PWA/service worker, dan updater desktop. | `index.html:464-486`; `js/*.js`; `electron/main.js` |
+| F5 | **Sedang** | Precache service worker tidak memuat `js/i18n.js` dan `js/vendor/pinyin-pro.js`, padahal keduanya dimuat oleh `index.html`. Pada kunjungan offline pertama, terjemahan/romanisasi bisa gagal sampai runtime cache terisi. | `sw.js:13-59`; `index.html:466-468` |
+| F6 | Rendah | Karakter rusak di `js/youtube.js:264` (lihat A9) juga berdampak pada kualitas parsing judul hasil pencarian. | `js/youtube.js:264` |
+| F7 | Info | Dokumentasi yang ada: `README.md`, `CHANGELOG.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `CODE_OF_CONDUCT.md`, `PLAN.md` (root), template GitHub, Dependabot. `docs/testing/` dan `docs/decisions/` belum ada; `docs/` hanya berisi `preview-home.png` dan audit ini. | `git ls-files`; `docs/` |
+| F8 | Rendah | Tidak ada test kelengkapan terjemahan i18n; `js/i18n.js` 1.366 baris dan menjadi salah satu berkas terbesar. | `js/i18n.js` |
+
+### Catatan
+
+- `node --check` hanya memeriksa sintaks, bukan perilaku. Regresi logika audio, data, dan UI tidak akan tertangkap.
+- Workflow `check.yml` memakai Node 24 dan `npm ci`; ini akan memasang `@vercel/analytics` dari lockfile, berbeda dengan `node_modules` lokal yang saat ini tidak lengkap.
+
+---
+
+## 9. Risiko
+
+| ID | Severity | Risiko | Dampak | Mitigasi yang disarankan |
+|---|---|---|---|---|
+| R1 | **Tinggi** | Ketergantungan pada ekstraksi audio YouTube/Invidious dan katalog Tracks; ToS/izin layanan tidak diverifikasi. | Layanan bisa memblokir, berubah, atau menimbulkan masalah hukum. | Dokumentasikan sumber & kepatuhan; siapkan fallback resmi; jangan menyimpan/mendistribusikan stream yang dilarang. |
+| R2 | **Tinggi** | Tidak ada automated test untuk audio, data, dan UI. | Regresi mudah lolos ke rilis. | Tambah unit test untuk resolver/parsing, test integrasi API mock, dan smoke test Electron. |
+| R3 | Sedang | CSP tidak ditegakkan; banyak `innerHTML`; server dev menyajikan root repo. | Risiko XSS/defense-in-depth dan kebocoran berkas lokal saat pengembangan. | Terapkan CSP ketat (kecuali host yang diperlukan), audit escaping, batasi root server dev. |
+| R4 | Sedang | Ketergantungan pada satu instance Invidious dan API pihak ketiga. | Pemutaran gagal saat instance/API down. | Daftar instance cadangan, health check lebih baik, fallback yang jelas ke pengguna. |
+| R5 | Sedang | Tidak ada export/backup data; hapus data permanen. | Kehilangan perpustakaan/playlist/riwayat. | Tambah export/import JSON (opsional dengan berkas audio), konfirmasi berlapis. |
+| R6 | Sedang | Build Windows tidak ditandatangani; macOS ad-hoc; updater macOS butuh sertifikat. | Peringatan SmartScreen/Gatekeeper, update gagal. | Sediakan sertifikat code-signing/notarisasi atau dokumentasikan batasannya. |
+| R7 | Rendah | Precache service worker tidak lengkap. | Pengalaman offline pertama rusak sebagian. | Tambahkan `i18n.js` dan `vendor/pinyin-pro.js` ke `SHELL`, atau hapus dari daftar script kritis. |
+| R8 | Rendah | Monolit `app.js`/`views.js` dan duplikasi `server.ps1` vs `api/*`. | Sulit dirawat dan rawan drift. | Pecah modul, satukan logika resolver, tambah test kontrak. |
+| R9 | Info | Supply chain: Dependabot sudah ada, lockfile ada, tetapi `node_modules` lokal tidak konsisten. | Build lokal bisa berbeda dari CI. | Jalankan `npm ci` bersih; jangan mengandalkan `node_modules` lama. |
+| R10 | Rendah | Tidak ada rate limiting API. | Penyalahgunaan kuota Vercel. | Tambah rate limit sederhana di endpoint mahal (`stream`, `download`, `search`). |
+
+---
+
+## 10. Keputusan pemilik produk dan pertanyaan lanjutan
+
+Pemilik produk menjawab pertanyaan audit pada 4 Desember 2026. Jawaban itu dicatat di bawah sebagai keputusan, bukan lagi sebagai pertanyaan terbuka. `PLAN.md` yang dirujuk prompt ternyata berada di **root repo** (`PLAN.md`), bukan `docs/PLAN.md`.
+
+### 10.1 Keputusan pemilik produk
+
+| # | Topik | Keputusan | Dampak / implikasi |
+|---|---|---|---|
+| 1 | Lokasi `PLAN.md` | Ada di root repo: `PLAN.md` v0.2, commit `da09764`. | Audit merujuk `PLAN.md`; referensi lama ke `docs/PLAN.md` perlu diperbarui di prompt/dokumen lain. |
+| 2 | Engine `proxy` | Ikuti rekomendasi audit: desktop/local memakai `proxy` bila resolver tersedia; web memakai Invidious + fallback iframe. | `api/health.js` perlu sadar platform/kapabilitas; lihat 10.2. |
+| 3 | EQ semua track | EQ/kompresor/mono **wajib** berlaku untuk semua track secara default. | A2 naik menjadi **Tinggi**; perlu pipeline audio same-origin; lihat 10.2. |
+| 4 | `playCount` online | Track YouTube/online **juga** dihitung. | P1 menjadi requirement; definisi "play" harus sama di web dan desktop. |
+| 5 | Most Played | `type: "top"` adalah fitur yang **direncanakan**, bukan kode sisa. | P2 dijadwalkan; UI dan data online harus diselesaikan bersama. |
+| 6 | `@vercel/analytics` | **Tetap dipakai** karena proyek masih memakai Vercel. | I2 diperbaiki dengan memastikan dependency konsisten dan script analytics dimuat dengan benar; jangan dihapus. |
+| 7 | Export/backup | **Masuk lingkup** P1+. | T3 menjadi requirement; perlu format JSON terdokumentasi dan alur impor. |
+| 8 | Size budget | Bebas, utamakan optimasi yang masuk akal. | Tetapkan budget setelah baseline; lihat 10.2. |
+| 9 | Test framework | Diserahkan ke audit. | Rekomendasi: `node:test` + Playwright; lihat 10.2. |
+| 10 | Code signing | Pemilik produk menduga sertifikat sudah tersedia. | Perlu verifikasi GitHub Secrets; Windows saat ini eksplisit unsigned. |
+| 11 | Kepatuhan sumber | "Sesuaikan saja" — selaraskan dengan `PLAN.md`. | `PLAN.md` melarang ekstraksi stream dari layanan yang tidak mengizinkan; lihat 10.2. |
+| 12 | Server dev | Boleh menyajikan root repo, atau disesuaikan. | Rekomendasi tetap whitelist; lihat 10.2. |
+
+### 10.2 Rekomendasi teknis
+
+#### Engine `proxy` (keputusan #2)
+
+Rekomendasi: **desktop/local memakai `proxy` sebagai default**, web memakai `invidious` lalu `iframe` sebagai fallback.
+
+- `proxy` membuat audio same-origin (`/api/stream`), sehingga EQ/Web Audio bisa bekerja dan tidak ada iklan.
+- `invidious` tetap diperlukan di Vercel karena YouTube memblokir audio dari IP datacenter.
+- `iframe` tetap menjadi fallback terakhir, tetapi harus jujur bahwa EQ tidak aktif.
+- Ubah `api/health.js` agar mengembalikan `{ engine, canProcessAudio, instance }`, bukan hanya `engine`.
+- Jangan hapus override `?engine=`; itu berguna untuk diagnosis.
+
+#### Test framework (keputusan #9)
+
+Rekomendasi: mulai dari yang paling murah dan sesuai Node 24 yang sudah dipakai CI.
+
+1. **Unit/contract test:** `node:test` + `node:assert` (tanpa dependency runtime). Uji `api/_lib.js` (ID, quality, `isAllowed`), `api/_lossless.js` (scoring), `js/utils.js`, `js/library.js` (reducer/dedupe), dan `js/youtube.js` (parsing judul, termasuk bug `U+F9`).
+2. **E2E web:** Playwright. Skenario: buka app, navigasi rute, impor demo, play/pause/seek, buka Settings, cek Riwayat.
+3. **E2E desktop:** Playwright `_electron.launch()` untuk smoke test: app start, jendela muncul, halaman termuat, updater bridge ada.
+4. **CI:** `npm ci` → `npm run lint` (opsional ESLint) → `npm test` → `npm run test:e2e` → build. Jadikan test sebagai gate sebelum release.
+5. **API contract:** panggil handler `api/*.js` langsung dengan mock `req`/`res`; tidak perlu server sungguhan.
+
+#### Kepatuhan sumber (keputusan #11)
+
+`PLAN.md` sudah menetapkan "Bukan tujuan: mengambil atau mengekstrak stream dari layanan yang tidak mengizinkannya". Ini **bertentangan** dengan jalur `proxy`/Invidious saat ini jika dipakai untuk YouTube. Rekomendasi konservatif:
+
+- Jadikan YouTube IFrame API (resmi) sebagai default web; perlakukan `proxy`/Invidious sebagai eksperimental/opt-in sampai ada review legal.
+- Untuk desktop, `proxy` ke resolver sendiri tetap bisa dipertahankan sebagai fitur lokal, tetapi dokumentasikan bahwa pengguna bertanggung jawab atas sumber yang diputar.
+- Jangan menambah provider baru tanpa review ToS/API.
+- Untuk katalog Tracks/Monochrome, verifikasi terms sebelum mengandalkannya sebagai fitur utama.
+- Catat keputusan ini di `PLAN.md` atau dokumen keputusan terpisah; audit tidak memberi nasihat hukum.
+
+#### Server dev (keputusan #12)
+
+Boleh tetap menyajikan root repo untuk kenyamanan, tetapi rekomendasi keamanannya:
+
+- Batasi static root ke whitelist: `index.html`, `manifest.webmanifest`, `sw.js`, `css/`, `js/`, `assets/`.
+- Jangan sajikan `.git/`, `node_modules/`, `.env`, `docs/`, `server.ps1`.
+- Tambah `X-Frame-Options: DENY` dan CSP yang kompatibel dengan YouTube IFrame.
+- Pertahankan `withinRoot` untuk mencegah path traversal.
+
+#### Size budget (keputusan #8)
+
+Baseline installer `117,50 MiB` sudah berada di bawah hipotesis `PLAN.md` (150–180 MB). Rekomendasi budget awal:
+
+- Installer Windows: **≤ 130 MiB**.
+- `win-unpacked`: **≤ 380 MiB** (baseline 360,80 MiB).
+- Update/delta: ukur terpisah; jangan bandingkan langsung dengan installer.
+- Optimasi aman: locale 55 → `en-US` + `id` (potensi ~48 MiB unpacked), hapus `assets/figma-ref/figma-miniplayer.png` yang tidak dipakai, dan audit aset lain.
+- Jangan hapus FFmpeg/codec/locale yang belum diuji dengan matriks playback.
+
+#### Code signing (keputusan #10)
+
+- Verifikasi secret berikut di GitHub: `MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`.
+- Untuk Windows, tambahkan `WIN_CSC_LINK`/`WIN_CSC_KEY_PASSWORD` (atau nama yang dipakai electron-builder), lalu hapus `CSC_IDENTITY_AUTO_DISCOVERY: "false"` hanya setelah sertifikat tersedia.
+- Jika sertifikat tidak ada, dokumentasikan peringatan SmartScreen/Gatekeeper sebagai batasan rilis.
+
+### 10.3 Pertanyaan yang masih perlu verifikasi
+
+Pertanyaan berikut belum bisa dijawab dari repo dan tidak ditebak:
+
+1. Apakah secret code-signing benar-benar sudah diisi di GitHub Actions? Audit tidak bisa membaca nilai secret.
+2. Format export/backup seperti apa yang diinginkan: JSON library saja, atau termasuk file audio dan cover?
+3. Untuk "play" online: ambang 30 detik yang sekarang dipakai untuk riwayat, atau persentase durasi/complete play?
+4. Apakah `proxy`/Invidious akan dipertahankan setelah review legal, atau diganti jalur resmi?
+5. Apakah target `win-unpacked` 380 MiB dapat diterima, atau ada target lain?
+6. Apakah `PLAN.md` akan dipindah ke `docs/PLAN.md` agar sesuai referensi prompt lama?
+
+---
+
+## Lampiran A — Perintah audit (read-only)
+
+Perintah utama yang dipakai untuk menghasilkan temuan:
+
+```powershell
+# Identitas repo
+git rev-parse HEAD
+git status --short
+git ls-files docs
+
+# Sintaks
+Get-ChildItem js,api,electron -Recurse -File -Filter *.js |
+  ForEach-Object { node --check $_.FullName }
+
+# Dependency
+npm ls --depth=0
+
+# Ukuran build
+Get-ChildItem dist -File | Select-Object Name, Length
+Get-ChildItem 'dist/win-unpacked' -Recurse -File |
+  Measure-Object Length -Sum
+
+# Service worker vs index.html
+Select-String -Path sw.js -Pattern 'i18n|pinyin'
+Select-String -Path index.html -Pattern '<script'
+
+# Karakter rusak
+node -e "const fs=require('fs');const s=fs.readFileSync('js/youtube.js','utf8').split(/\n/)[263];console.log([...s].filter(c=>c.codePointAt(0)>127).map(c=>'U+'+c.codePointAt(0).toString(16).toUpperCase()).join(' '))"
+
+# Secret hardcoded
+git grep -n -I -E '(api[_-]?key|secret|token|password|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY)'
+```
+
+Catatan: `npm ls` pada mesin audit mengembalikan `ELSPROBLEMS` karena `@vercel/analytics` tidak ada di `node_modules` lokal. Ini bukan kegagalan kode, melainkan ketidaksesuaian environment.
+
+---
+
+## Lampiran B — Berkas berubah, alasan, verifikasi, risiko residual
+
+### Berkas berubah
+
+- **`docs/audit/00-audit.md`** — baru. Satu-satunya perubahan yang ditulis oleh audit P0.
+- **`PLAN.md`** dan **`CODE_OF_CONDUCT.md`** — berasal dari commit `da09764` di `origin/main` yang di-pull untuk membaca `PLAN.md`; bukan perubahan yang ditulis audit ini.
+
+Tidak ada perubahan pada kode aplikasi, konfigurasi build, dependency, audio engine, atau perilaku playback.
+
+### Alasan
+
+P0 meminta audit read-only dengan keluaran berupa dokumen audit. Dokumen ini mencatat temuan, bukti file/perintah, risiko, dan pertanyaan terbuka agar pekerjaan P1+ dimulai dari fakta yang sama.
+
+### Cara memverifikasi
+
+```powershell
+git status --short
+# Harus hanya menampilkan direktori audit sebagai untracked:
+# ?? docs/audit/
+
+git status --short --untracked-files=all
+# Harus menampilkan tepat satu berkas:
+# ?? docs/audit/00-audit.md
+
+git diff --stat
+# Harus kosong (tidak ada perubahan file tracked)
+```
+
+Verifikasi tambahan yang tidak mengubah state:
+
+```powershell
+node --check js/app.js
+node --check js/player.js
+node --check electron/main.js
+```
+
+### Risiko residual
+
+- Audit ini **statis**; tidak membuktikan perilaku runtime (pemutaran, EQ, updater, service worker) benar.
+- Temuan keamanan `innerHTML` belum diverifikasi satu per satu; perlu review atau test XSS.
+- Ukuran build dapat berubah setelah `npm ci` bersih dan build ulang.
+- Status legal/ToS sumber audio belum diverifikasi.
+- `PLAN.md` sudah ada di root repo, tetapi `PLAN.md` masih berstatus draft dan beberapa angka/kondisinya perlu diperbarui dengan hasil audit ini (lihat Lampiran C).
+
+---
+
+## Lampiran C — Sinkronisasi dengan `PLAN.md`
+
+`PLAN.md` v0.2 (4 Desember 2026, commit `da09764`) menyebut dirinya sebagai rancangan, bukan audit source code. Lampiran ini memetakan Phase 0 di `PLAN.md` ke temuan audit, mencatat koreksi faktual, dan menunjukkan konflik yang perlu diputuskan.
+
+### C.1 Phase 0 — exit criteria vs audit
+
+| Exit criteria `PLAN.md` | Status di audit ini | Bukti |
+|---|---|---|
+| Inventori dependency | Terisi: Electron 45.4.1, electron-builder 26.18.0, electron-updater 6.8.11, `@vercel/analytics` 2.0.1 (tidak terpasang lokal). | Bagian 1, 5; `package.json`, `package-lock.json` |
+| Ukuran baseline | Terisi: installer 117,50 MiB, unpacked 360,80 MiB, `app.asar` 3,82 MiB, 55 locale 48,82 MiB. | Bagian 7 |
+| Diagram runtime aktual | Terisi sebagai diagram teks di C.2. | Bagian 1, 3, 5 |
+| Risiko kritis playback dan keamanan | Terisi: A2 (EQ tidak berlaku di iframe), S1 (CSP), S3 (root dev), R1–R10. | Bagian 2, 3, 9 |
+
+### C.2 Diagram runtime (teks)
+
+**Web (Vercel):**
+
+```text
+Browser
+  index.html + js/*.js + css/*.css
+  ├─ /api/search, /api/radio, /api/lossless, /api/health  → Vercel Functions
+  │     ├─ InnerTube (youtubei.googleapis.com)
+  │     ├─ Invidious (yt.chocolatemoo53.com)
+  │     └─ Tracks (tracks.monochrome.st)
+  ├─ <audio>  → file lokal/blob/FLAC/URL http (bisa masuk Web Audio/EQ)
+  └─ YouTube IFrame API → audio YouTube (tidak masuk Web Audio/EQ)
+```
+
+**Desktop (Electron):**
+
+```text
+Electron main
+  ├─ electron/server.js → 127.0.0.1:41730
+  │     ├─ static: index.html, js, css, assets
+  │     └─ /api/* → api/*.js (InnerTube, Invidious, Tracks)
+  ├─ BrowserWindow (sandbox, contextIsolation, nodeIntegration=false)
+  │     └─ preload.js → window.vinylDesktop (update API)
+  └─ electron-updater → GitHub Releases
+```
+
+Perbedaan utama web vs desktop: desktop memakai server lokal dan bisa memakai resolver `proxy`; web memakai Vercel dan Invidious. UI-nya sama, runtime-nya berbeda.
+
+### C.3 Koreksi faktual untuk `PLAN.md`
+
+| Klaim di `PLAN.md` | Fakta audit | Rekomendasi |
+|---|---|---|
+| "Installer Windows sekitar 200 MB" | Installer 1.2.0 = **117,50 MiB** (123.209.588 byte); `win-unpacked` = 360,80 MiB. | Bedakan "installer" vs "setelah terpasang"; perbarui angka. |
+| "Equalizer memakai API khusus" | EQ memakai **Web Audio API** native: `BiquadFilterNode` 10 pita, `DynamicsCompressorNode`, `ChannelSplitter/Merger` untuk mono. Tidak ada API EQ eksternal. | Perjelas DEC-005: yang dimaksud adalah graf Web Audio yang ada, bukan layanan pihak ketiga. |
+| "Most Played dan Recently Played masih perlu disempurnakan" | Benar: `playCount` hanya lokal, `type: "top"` tanpa UI, riwayat 30 detik/500 entri. | Jadikan P1 dengan definisi play yang sama untuk web/desktop. |
+| "Konten web dan desktop pada dasarnya sama" | UI sama; runtime berbeda (server lokal vs Vercel/Invidious). | Dokumentasikan perbedaan adapter. |
+| "Fitur inti sebagian besar sudah ada" | Benar secara statis: impor, playlist, favorit, riwayat, online, FLAC, lirik, radio, unduhan, EQ, i18n, PWA, updater. | Tidak ada perubahan. |
+| "Bukan tujuan: mengambil stream dari layanan yang tidak mengizinkan" | Jalur `proxy`/Invidious saat ini mengekstrak audio YouTube. | Konflik kebijakan; lihat C.4. |
+| "Phase 0 audit ..." | Audit ini memenuhi sebagian besar exit criteria. | Tambahkan tautan ke `docs/audit/00-audit.md` di `PLAN.md`. |
+
+### C.4 Konflik yang perlu diputuskan
+
+`PLAN.md` menyatakan sebagai **bukan tujuan**: "Mengambil atau mengekstrak stream dari layanan yang tidak mengizinkannya." Namun kode saat ini memakai InnerTube/VISIONOS dan Invidious untuk mengambil audio YouTube. Ini bukan sekadar risiko teknis, tetapi risiko kepatuhan.
+
+Pilihan yang tersedia:
+
+1. **Konservatif**: jadikan YouTube IFrame API (resmi) sebagai default web; `proxy`/Invidious hanya untuk eksperimen/opt-in, dengan dokumentasi jelas. EQ untuk YouTube di web tidak aktif sampai ada jalur resmi yang same-origin.
+2. **Pragmatis**: pertahankan `proxy`/Invidious sebagai fitur yang ada, tetapi tambahkan review legal, pembatasan, dan dokumentasi bahwa pengguna bertanggung jawab. Ini tidak menyelesaikan konflik dengan `PLAN.md`.
+3. **Hapus**: hapus jalur ekstraksi dan andalkan IFrame API + file lokal/FLAC yang sah. Fitur paling bersih secara hukum, tetapi mengurangi kemampuan offline/unduhan YouTube.
+
+Audit tidak memilih salah satu; keputusan ini perlu dibuat pemilik produk bersama review legal.
+
+### C.5 Saran perubahan `PLAN.md` (dokumentasi, bukan kode)
+
+- Perbarui angka installer/unpacked dengan baseline audit.
+- Perjelas DEC-005 (Web Audio API, bukan API eksternal).
+- Tambahkan tautan ke `docs/audit/00-audit.md` di bagian Phase 0.
+- Tambahkan catatan konflik `proxy`/Invidious vs non-goal.
+- Tambahkan keputusan pemilik produk 4 Desember 2026 (bagian 10.1) ke daftar keputusan.
+- Pindahkan `PLAN.md` ke `docs/PLAN.md` atau perbarui referensi prompt agar konsisten.
