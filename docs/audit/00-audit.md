@@ -69,7 +69,7 @@ Keputusan pemilik produk atas pertanyaan audit dicatat di bagian 10. Rekomendasi
 | S1 | **Tinggi** | Tidak ada CSP yang ditegakkan pada halaman. `index.html` tidak memuat meta CSP; `electron/server.js` hanya memasang `X-Content-Type-Options` dan `Referrer-Policy`. `vercel.json` memasang `Content-Security-Policy-Report-Only` dengan `script-src 'self'`, yang bila diubah menjadi enforced akan memblokir `https://www.youtube.com/iframe_api`. | `index.html:3-37` (tidak ada meta CSP); `electron/server.js:56-57`; `vercel.json:28-31`; `js/media.js:20` |
 | S2 | Sedang | Server lokal tidak memvalidasi header `Host` dan tidak punya autentikasi. Server hanya listen di `127.0.0.1`, dan seluruh API dibatasi GET/HEAD, sehingga dampak langsung terbatas; namun proses lokal mana pun dapat memanggil API dan mengambil data publik. | `electron/server.js:289`, `329`; tidak ada pemeriksaan `req.headers.host`; `electron/server.js:302` hanya mengizinkan GET/HEAD |
 | S3 | Sedang | Saat dijalankan dengan `npm start`, server statis memakai root repo (`path.join(__dirname, "..")`), sehingga `.git/`, `node_modules/`, `server.ps1`, dan `docs/` dapat diakses lewat HTTP lokal selama path berada di dalam root. Build paket tidak terkena karena `build.files` hanya memasukkan berkas whitelist ke `app.asar`. Pemilik produk membolehkan server dev, tetapi rekomendasinya tetap memakai whitelist seperti build paket. | `electron/server.js:241-246`, `287`; `withinRoot` `electron/server.js:155-160`; `package.json` (`build.files`) |
-| S4 | Sedang | Banyak sink `innerHTML` di UI. Fungsi `esc` tersedia (`utils.js`, `views.js`, `onboarding.js`), tetapi tidak diverifikasi bahwa semua interpolasi data impor/online sudah di-escape. Data judul/artis dari YouTube dan metadata file lokal adalah input tidak tepercaya. | `js/utils.js:20-22`; `js/views.js:16`; daftar `innerHTML` di `js/app.js` (mis. `373`, `1057`, `1778`, `3859`, `4048`, `4181`), `js/views.js` |
+| S4 | Sedang | Banyak sink `innerHTML` di UI. Fungsi `esc` tersedia (`utils.js`, `views.js`, `onboarding.js`), tetapi tidak diverifikasi bahwa semua interpolasi data impor/online sudah di-escape. Data judul/artis dari YouTube dan metadata file lokal adalah input tidak tepercaya. **Tindak lanjut:** sudah diverifikasi dan ditambah test regresi di `docs/audit/13-xss-escape.md`; tidak ditemukan jalur XSS aktif. | `js/utils.js:20-22`; `js/views.js:16`; daftar `innerHTML` di `js/app.js` (mis. `373`, `1057`, `1778`, `3859`, `4048`, `4181`), `js/views.js`; `test/views-xss.test.js` |
 | S5 | Info / positif | Tidak ada `eval` atau `new Function`; tidak ada inline `<script>` maupun atribut `on*=` di HTML. | `Select-String` untuk `eval\(|new Function\(` → kosong; `index.html` hanya memuat script eksternal `src`; grep `on[a-z]+=` → kosong |
 | S6 | Info / positif | Navigasi jendela dibatasi ke origin lokal; tautan luar dibuka di browser default hanya untuk `http`/`https`. | `electron/main.js:156-166`, `219-224` |
 | S7 | Info / positif | Permission request dibatasi hanya `fullscreen` dan `clipboard-sanitized-write`. | `electron/main.js:352-353` |
@@ -82,7 +82,7 @@ Keputusan pemilik produk atas pertanyaan audit dicatat di bagian 10. Rekomendasi
 
 - `Content-Security-Policy-Report-Only` di `vercel.json` bukan proteksi aktif. Saat ini ia hanya melaporkan pelanggaran (jika ada endpoint laporan), tidak memblokir.
 - Untuk mengaktifkan CSP tanpa merusak YouTube IFrame API, `frame-src`/`child-src` dan `script-src` perlu mengizinkan `https://www.youtube.com` dan `https://www.youtube-nocookie.com` (jika dipakai), serta `connect-src`/`media-src` untuk Invidious/Tracks.
-- Audit ini tidak menguji apakah semua `innerHTML` aman; ini perlu review terpisah atau test XSS.
+- Audit ini tidak menguji apakah semua `innerHTML` aman; ini perlu review terpisah atau test XSS. **Tindak lanjut:** review dan test XSS sudah dilakukan di `docs/audit/13-xss-escape.md`.
 
 ---
 
@@ -414,7 +414,7 @@ node --check electron/main.js
 ### Risiko residual
 
 - Audit ini **statis**; tidak membuktikan perilaku runtime (pemutaran, EQ, updater, service worker) benar.
-- Temuan keamanan `innerHTML` belum diverifikasi satu per satu; perlu review atau test XSS.
+- Temuan keamanan `innerHTML` sudah diverifikasi satu per satu dan ditambah test XSS (`docs/audit/13-xss-escape.md`); tidak ditemukan jalur aktif.
 - Ukuran build dapat berubah setelah `npm ci` bersih dan build ulang.
 - Status legal/ToS sumber audio belum diverifikasi.
 - `PLAN.md` sudah ada di root repo, tetapi `PLAN.md` masih berstatus draft dan beberapa angka/kondisinya perlu diperbarui dengan hasil audit ini (lihat Lampiran C).
