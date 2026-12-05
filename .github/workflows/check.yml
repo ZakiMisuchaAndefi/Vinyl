@@ -25,3 +25,6 @@ jobs:
 
       - name: Periksa sintaks JavaScript
         run: find js api electron -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+
+      - name: Jalankan test
+        run: npm test

@@ -59,6 +59,9 @@ jobs:
       - name: Pasang dependensi
         run: npm ci
 
+      - name: Jalankan test
+        run: npm test
+
       - name: Bangun dan terbitkan installer
         run: npm run release
         env:
@@ -90,6 +93,9 @@ jobs:
 
       - name: Pasang dependensi
         run: npm ci
+
+      - name: Jalankan test
+        run: npm test
 
       # Langkah ini tetap berjalan, tetapi isinya dilewati bila secret
       # sertifikat belum diisi. Tanpa sertifikat, build tetap dibuat dengan
