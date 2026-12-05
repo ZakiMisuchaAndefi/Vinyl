@@ -2218,7 +2218,19 @@
 
     if (!track || track.provider !== "youtube") {
       const message = "Format audio mungkin tidak didukung browser ini.";
+      // Jangan biarkan UI tetap terlihat "sedang diputar" setelah elemen audio
+      // menolak sumber lokal/online. Tandai gagal supaya event error berulang
+      // tidak menumpuk, lalu bersihkan sumber agar pemutaran berikutnya bersih.
+      state.pendingPlay = false;
+      state.isPlaying = false;
       state.playError = { code: "media-error", message };
+      if (track) track.audioFailed = true;
+      audio.removeAttribute("src");
+      try {
+        audio.load();
+      } catch (error) {
+        /* Abaikan. */
+      }
       emit("error", {
         track,
         error: Object.assign(new Error(message), {
@@ -2226,6 +2238,7 @@
           retryable: true
         })
       });
+      emit("statechange", getState());
       return;
     }
 

@@ -95,3 +95,16 @@ Lagu dengan ID video tidak valid dimasukkan ke antrean:
 1. P1-2: pipeline audio same-origin untuk web (proxy Invidious) + UI status EQ.
 2. P1-3: `playCount` untuk trek online, halaman Most Played, export/backup data.
 3. CI: jalankan `npm test` sebagai gate sebelum build/release.
+
+## 7. Pembaruan 5 Desember 2026 — status error media lokal/online
+
+`handleAudioError()` sebelumnya hanya mengisi `state.playError` untuk lagu non-YouTube, tanpa mematikan `isPlaying`, membersihkan `src`, atau menandai `track.audioFailed`. Akibatnya UI bisa tetap terlihat "sedang diputar" dan event error yang berulang bisa menumpuk.
+
+Sekarang jalur tersebut:
+
+- mengosongkan `state.pendingPlay` dan `state.isPlaying`;
+- membersihkan `audio.src` lalu memanggil `audio.load()`;
+- menandai `track.audioFailed = true` agar event error berikutnya diabaikan sampai `retryCurrent()`/`loadCurrent()` mereset penanda;
+- tetap mengirim `error` dan `statechange` supaya toast **Coba lagi** muncul.
+
+Verifikasi: `node --check js/player.js` dan `npm test` (40 lulus). Perilaku ini belum ditambah test otomatis karena `js/player.js` membutuhkan elemen audio dan Web Audio; verifikasi manual tetap disarankan saat menguji file lokal yang rusak.
