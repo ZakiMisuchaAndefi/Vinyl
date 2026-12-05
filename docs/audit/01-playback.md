@@ -108,3 +108,17 @@ Sekarang jalur tersebut:
 - tetap mengirim `error` dan `statechange` supaya toast **Coba lagi** muncul.
 
 Verifikasi: `node --check js/player.js` dan `npm test` (40 lulus). Perilaku ini belum ditambah test otomatis karena `js/player.js` membutuhkan elemen audio dan Web Audio; verifikasi manual tetap disarankan saat menguji file lokal yang rusak.
+
+## 8. Pembaruan 5 Desember 2026 — event `ended`/`error` dari sumber lama
+
+Saat berganti lagu, event `ended` atau `error` dari elemen/pemutar lama bisa datang terlambat. Tanpa penjaga, event itu bisa memajukan antrean sekali lagi (lagu baru ter-skip) atau menandai lagu baru sebagai gagal.
+
+Perubahan:
+
+| Berkas | Perubahan |
+|---|---|
+| `js/player.js` | `handleEnded()` mengabaikan event bila tidak ada lagu aktif, bila `loadedTrackId` belum sama dengan `currentId`, atau bila elemen audio aktif belum benar-benar `ended`. `handleAudioError()` mengabaikan error dari elemen audio lama yang tidak memiliki `error` aktif. |
+| `js/media.js` | Tambah `videoStarted`. Event `ENDED` hanya diteruskan setelah video saat ini pernah `PLAYING`; event ganda diabaikan. `handlePlayerError()` hanya berlaku di mode YouTube dan mengabaikan error untuk `video_id` yang berbeda. |
+| `test/media-guard.test.js` | Tiga test: ENDED lama/ganda diabaikan, error pemutar di mode audio diabaikan, error untuk video lain diabaikan. |
+
+Verifikasi: `npm test` → **43 test lulus**. `npm run smoke:playback` dan `npm run smoke:desktop` tetap menjadi verifikasi runtime manual.

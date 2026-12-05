@@ -2067,6 +2067,11 @@
   }
 
   function handleEnded() {
+    // Event dari sumber lama atau saat lagu baru masih disiapkan tidak boleh
+    // memajukan antrean: itu penyebab lagu berikutnya ter-skip.
+    if (!state.currentId) return;
+    if (state.loadedTrackId !== state.currentId) return;
+    if (audio.mode !== "youtube" && audio.element && audio.element.ended !== true) return;
     // Ramp fade-out sudah selesai dan memicu perpindahan sendiri: event
     // 'ended' lagu lama sudah basi — jangan maju dua kali.
     if (fadeAdvancing && !fadeTimerId) {
@@ -2166,6 +2171,10 @@
   async function handleAudioError() {
     if (!state.currentId) return;
     if (!audio.getAttribute("src")) return;
+    // Error dari elemen audio lama (mis. saat berganti lagu) tidak boleh
+    // menandai lagu yang baru dimuat sebagai gagal. Elemen aktif yang benar-
+    // benar error akan memiliki `error` yang terisi.
+    if (audio.mode !== "youtube" && (!audio.element || !audio.element.error)) return;
     const track = currentTrack();
     if (!track) return;
     // Satu kegagalan hanya boleh menghasilkan satu error final; retry manual

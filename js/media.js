@@ -126,6 +126,9 @@
       this.lastDuration = 0;
       this.metaEmitted = false;
       this.loadToken = 0;
+      // Menandai bahwa video YouTube saat ini sudah benar-benar PLAYING.
+      // Event ENDED dari video lama yang datang terlambat harus diabaikan.
+      this.videoStarted = false;
 
       this.bindElement();
     }
@@ -286,6 +289,7 @@
         this.pendingPlay = false;
         this.pendingSeek = null;
         this.videoId = "";
+        this.videoStarted = false;
         this.metaEmitted = false;
         this.lastDuration = 0;
         this.loadToken += 1;
@@ -354,6 +358,7 @@
 
       this.mode = "youtube";
       this.videoId = id;
+      this.videoStarted = false;
       this.lastDuration = 0;
       this.metaEmitted = false;
       this.state = -1;
@@ -407,6 +412,7 @@
       this.pendingPlay = false;
       this.pendingSeek = null;
       this.videoId = "";
+      this.videoStarted = false;
       this.metaEmitted = false;
       this.loadToken += 1;
       if (this.playerReady && this.player) {
@@ -512,6 +518,7 @@
 
       if (state === S.PLAYING) {
         this.pendingPlay = false;
+        this.videoStarted = true;
         window.clearTimeout(this.playRetryTimer);
         const duration = this.readDuration();
         if (duration > 0) this.lastDuration = duration;
@@ -532,6 +539,10 @@
       }
 
       if (state === S.ENDED) {
+        // Abaikan ENDED dari video sebelumnya yang datang setelah video baru
+        // di-cue, dan cegah event ENDED ganda memajukan dua lagu.
+        if (!this.videoStarted) return;
+        this.videoStarted = false;
         this.stopTicker();
         this.emit("ended", { state });
         return;
@@ -551,6 +562,19 @@
     }
 
     handlePlayerError(event) {
+      // Error dari pemutar YouTube lama tidak boleh menandai lagu audio/lagu
+      // YouTube berikutnya sebagai gagal.
+      if (this.mode !== "youtube") return;
+      try {
+        const data =
+          this.player && typeof this.player.getVideoData === "function"
+            ? this.player.getVideoData()
+            : null;
+        const current = data && data.video_id ? String(data.video_id) : "";
+        if (current && this.videoId && current !== this.videoId) return;
+      } catch (error) {
+        /* Abaikan; tetap laporkan error pemutar. */
+      }
       this.stopTicker();
       const code = event && event.data;
       const messages = {
