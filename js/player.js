@@ -60,6 +60,15 @@
   let fadeSavedVolume = null;
   let fadeAdvancing = false;
 
+  // Watchdog kebuntuan: bila posisi audio tidak maju padahal seharusnya
+  // diputar, muat ulang sumber yang sama di posisi terakhir. Tidak pernah
+  // melewati lagu — pengguna tetap di lagu yang sama.
+  const STALL_TICK_MS = 5000;
+  const STALL_TICKS = 4; // ~20 detik tanpa kemajuan
+  let stallTimerId = 0;
+  let stallLastPosition = 0;
+  let stallTicks = 0;
+
   const SNAPSHOT_KEY = "musik.playback.v1";
   let snapshotTimer = 0;
   let lastSnapshotAt = 0;
@@ -1702,6 +1711,9 @@
     track.audioRetryCount = 0;
     track.audioRetrying = false;
     track.iframeTried = false;
+    track.stallRetries = 0;
+    stallTicks = 0;
+    stallLastPosition = 0;
     emit("trackchange", { track });
     emit("format", { track, format: state.format });
     if (track.provider !== "youtube") enrichLocalFormat(track, trackId).catch(() => {});
@@ -1937,6 +1949,7 @@
       track.audioRetrying = false;
       track.iframeTried = false;
       track.losslessRetried = false;
+      track.stallRetries = 0;
       if (state.streamSource === "lossless") track.losslessUnavailable = false;
     }
     state.playError = null;
@@ -2391,6 +2404,85 @@
     emit("statechange", getState());
   }
 
+  // Deteksi kebuntuan: dipanggil berkala selama pemutaran. Bila posisi tidak
+  // maju beberapa kali berturut-turut padahal audio seharusnya berbunyi,
+  // muat ulang sumber yang sama (sekali atau dua kali) tanpa melewati lagu.
+  function checkStall() {
+    if (!state.currentId || !state.isPlaying || state.playError) {
+      stallTicks = 0;
+      stallLastPosition = 0;
+      return;
+    }
+    // Masih memuat lagu atau sedang seek: belum bisa dinilai.
+    if (state.loadedTrackId !== state.currentId || state.seeking) {
+      stallTicks = 0;
+      stallLastPosition = 0;
+      return;
+    }
+    // Pemutar YouTube resmi punya buffer sendiri; jangan diganggu.
+    if (audio.mode === "youtube") {
+      stallTicks = 0;
+      return;
+    }
+    if (audio.paused) {
+      stallTicks = 0;
+      stallLastPosition = 0;
+      return;
+    }
+    const position = Number(audio.currentTime) || 0;
+    if (position > stallLastPosition + 0.25) {
+      stallTicks = 0;
+      stallLastPosition = position;
+      return;
+    }
+    stallTicks += 1;
+    if (stallTicks < STALL_TICKS) return;
+    stallTicks = 0;
+    stallLastPosition = position;
+    recoverStall();
+  }
+
+  async function recoverStall() {
+    const track = currentTrack();
+    if (!track || audio.mode === "youtube") return;
+    const trackId = state.currentId;
+    const token = state.loadToken;
+    const attempts = Number(track.stallRetries) || 0;
+    if (attempts >= 2) {
+      // Jangan memuat ulang tanpa henti. Beri tahu pengguna dan biarkan
+      // mereka memilih Coba lagi atau lagu lain; jangan skip otomatis.
+      state.isPlaying = false;
+      state.pendingPlay = false;
+      state.playError = {
+        code: "stalled",
+        message: "Pemutaran terhenti karena koneksi lambat."
+      };
+      emit("error", {
+        track,
+        error: Object.assign(new Error(state.playError.message), {
+          code: "stalled",
+          retryable: true
+        })
+      });
+      emit("statechange", getState());
+      return;
+    }
+    const source = audio.getAttribute("src");
+    if (!source) return;
+    track.stallRetries = attempts + 1;
+    const position = Math.max(0, Number(audio.currentTime) || 0);
+    state.pendingSeek = position > 0 ? position : null;
+    emit("waiting", {});
+    try {
+      audio.src = source;
+      audio.load();
+      await audio.play();
+    } catch (error) {
+      if (state.loadToken !== token || state.currentId !== trackId) return;
+      reportPlayFailure(track, error);
+    }
+  }
+
   function rememberCurrentDuration() {
     const track = currentTrack();
     if (!track || track.online) return;
@@ -2554,6 +2646,11 @@
 
     window.addEventListener("beforeunload", () => writeSnapshot(true));
     window.addEventListener("pagehide", () => writeSnapshot(true));
+
+    // Mulai watchdog kebuntuan sekali saja.
+    if (!stallTimerId) {
+      stallTimerId = window.setInterval(checkStall, STALL_TICK_MS);
+    }
 
     settingsReady = true;
     emit("statechange", getState());

@@ -11,6 +11,7 @@ function fakeElement() {
   const listeners = new Map();
   return {
     ended: false,
+    paused: false,
     error: null,
     pause() {},
     load() {},
@@ -115,4 +116,22 @@ test("error pemutar YouTube untuk video lain diabaikan", function () {
   };
   engine.handlePlayerError({ data: 100 });
   assert.equal(errors, 0);
+});
+
+test("getter paused mengikuti elemen audio dan status pemutar YouTube", function () {
+  const AM = boot();
+  const element = fakeElement();
+  const engine = AM.Media.create(element);
+
+  engine.mode = "audio";
+  element.paused = true;
+  assert.equal(engine.paused, true);
+  element.paused = false;
+  assert.equal(engine.paused, false);
+
+  engine.mode = "youtube";
+  engine.state = 1; // PLAYING
+  assert.equal(engine.paused, false);
+  engine.state = 2; // PAUSED
+  assert.equal(engine.paused, true);
 });

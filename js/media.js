@@ -707,6 +707,13 @@
       this.pendingSeek = seconds;
     }
 
+    get paused() {
+      if (this.mode !== "youtube") return !!this.element.paused;
+      const YT = window.YT || {};
+      const S = YT.PlayerState || {};
+      return this.state !== S.PLAYING;
+    }
+
     get duration() {
       if (this.mode !== "youtube") return Number(this.element.duration) || 0;
       const value = this.readDuration();

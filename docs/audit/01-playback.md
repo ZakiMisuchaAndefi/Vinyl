@@ -122,3 +122,23 @@ Perubahan:
 | `test/media-guard.test.js` | Tiga test: ENDED lama/ganda diabaikan, error pemutar di mode audio diabaikan, error untuk video lain diabaikan. |
 
 Verifikasi: `npm test` → **43 test lulus**. `npm run smoke:playback` dan `npm run smoke:desktop` tetap menjadi verifikasi runtime manual.
+
+## 9. Pembaruan 5 Desember 2026 — watchdog kebuntuan (stall)
+
+Bila koneksi terputus di tengah lagu, elemen audio bisa berhenti di posisi yang sama tanpa memicu `error`. Sebelumnya tidak ada yang mendeteksi kondisi ini, sehingga lagu tampak "diputar" tetapi diam selamanya.
+
+Perubahan:
+
+| Berkas | Perubahan |
+|---|---|
+| `js/player.js` | Watchdog interval 5 detik: bila posisi tidak maju > 0,25 detik selama 4 kali berturut-turut (~20 detik) saat `isPlaying` dan elemen tidak paused, sumber yang sama dimuat ulang di posisi terakhir. Tidak pernah memanggil `next()`, jadi lagu tidak ter-skip. Setelah 2 percobaan reload gagal, watchdog berhenti dan memunculkan toast **Coba lagi/Lewati** (tidak skip otomatis). |
+| `js/media.js` | Getter `paused` untuk mode audio (membaca `element.paused`) dan mode YouTube (membandingkan status pemutar). |
+| `test/media-guard.test.js` | Test getter `paused` untuk kedua mode. |
+
+Catatan perilaku:
+
+- Watchdog dilewati saat lagu masih dimuat (`loadedTrackId !== currentId`), saat seek, dan saat mode YouTube iframe (pemutar resmi punya buffer sendiri).
+- `stallRetries` direset setiap lagu baru dimuat dan setiap `retryCurrent()`, sehingga tidak ada loop reload lintas lagu.
+- Posisi disimpan di `state.pendingSeek` sebelum reload, lalu diterapkan pada `loadedmetadata`; pengguna kembali ke titik yang sama, bukan ke awal lagu.
+
+Verifikasi: `node --check js/player.js`, `node --check js/media.js`, `npm test` → **50 test lulus**, dan `npm run smoke:playback` tetap memutar audio normal (`playError: null`). Watchdog itu sendiri baru aktif setelah ~20 detik tanpa kemajuan, jadi tidak tersentuh oleh smoke test berdurasi singkat; verifikasi kebuntuan nyata masih manual (putuskan jaringan saat lagu berjalan).
