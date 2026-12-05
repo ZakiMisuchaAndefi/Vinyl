@@ -6,7 +6,7 @@
    disimpan di cache.
    ========================================================================== */
 
-const VERSION = "vinyl-v5";
+const VERSION = "vinyl-v6";
 const SHELL_CACHE = VERSION + "-shell";
 const RUNTIME_CACHE = VERSION + "-runtime";
 

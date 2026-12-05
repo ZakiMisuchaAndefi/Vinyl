@@ -1170,6 +1170,22 @@
     return value;
   }
 
+  function exportData() {
+    return {
+      tracks: state.tracks.map((track) => Object.assign({}, hydrateTrack(track))),
+      playlists: state.playlists.map((playlist) => ({
+        id: playlist.id,
+        name: playlist.name,
+        description: playlist.description || "",
+        trackIds: Array.isArray(playlist.trackIds) ? playlist.trackIds.slice() : [],
+        createdAt: Number(playlist.createdAt) || 0,
+        updatedAt: Number(playlist.updatedAt) || 0
+      })),
+      history: state.history.map((entry) => Object.assign({}, entry)),
+      settings: Object.assign({}, state.settings)
+    };
+  }
+
   async function clearLibrary() {
     state.tracks = [];
     state.trackById.clear();
@@ -1254,6 +1270,7 @@
     search,
     getSetting,
     setSetting,
+    exportData,
     clearLibrary,
     albumKeyOf,
     artistKeyOf,

@@ -383,6 +383,11 @@
       "MP3, M4A, FLAC, WAV, OGG, and other audio formats your browser supports.",
     "Perpustakaan demo": "Demo library",
     "Penyimpanan": "Storage",
+    "Cadangkan data": "Back up data",
+    "Unduh metadata perpustakaan, playlist, riwayat, pengaturan, lagu suka, dan statistik putar sebagai file JSON. File audio tidak disertakan.":
+      "Download your library metadata, playlists, history, settings, liked songs, and play stats as a JSON file. Audio files aren't included.",
+    "Ekspor": "Export",
+    "Gagal membuat cadangan.": "Couldn't create the backup.",
     "Tambahkan 12 lagu contoh untuk mencoba semua fitur tanpa file pribadi.":
       "Add 12 sample songs to try every feature without your own files.",
     "Memori": "Memory",
@@ -950,6 +955,11 @@
     numberRule("^" + NUMBER + "\\s+lagu diimpor ke perpustakaan\\.$", (n) => n + (n === "1" ? " song imported to your library." : " songs imported to your library.")),
     numberRule("^" + NUMBER + "\\s+lagu ditambahkan ke perpustakaanmu$", (n) => n + (n === "1" ? " song added to your library" : " songs added to your library")),
     numberRule("^Tambah \\(" + NUMBER + "\\)$", (n) => "Add (" + n + ")"),
+    numberRule("^Cadangan JSON diunduh: " + NUMBER + "\\s+lagu\\s+·\\s+" + NUMBER + "\\s+playlist\\s+·\\s+" + NUMBER + "\\s+lagu suka\\.$", (tracks, lists, likes) =>
+      "Backup JSON downloaded: " +
+      tracks + (tracks === "1" ? " song" : " songs") + " · " +
+      lists + (lists === "1" ? " playlist" : " playlists") + " · " +
+      likes + (likes === "1" ? " liked song" : " liked songs") + "."),
 
     /* Durasi & waktu */
     numberRule("^" + NUMBER + "\\s+j\\s+" + NUMBER + "\\s+mnt$", (h, m) => h + " hr " + m + " min"),

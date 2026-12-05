@@ -2943,6 +2943,14 @@
       case "settings-demo":
         closeSettingsForAction(() => loadDemo());
         return;
+      case "settings-export":
+        try {
+          exportBackup();
+        } catch (error) {
+          console.error("[app] gagal membuat cadangan:", error);
+          toast("Gagal membuat cadangan.", { type: "error" });
+        }
+        return;
       case "settings-clear":
         return clearLibraryInteractive();
       case "settings-shortcuts":
@@ -4788,6 +4796,7 @@
     { id: "import", label: "Impor musik", section: "data", keywords: "impor musik file upload mp3 m4a flac wav ogg" },
     { id: "demo", label: "Perpustakaan demo", section: "data", keywords: "demo contoh lagu percobaan" },
     { id: "storage", label: "Penyimpanan", section: "data", keywords: "penyimpanan storage kuota indexeddb memori data" },
+    { id: "backup", label: "Cadangkan data", section: "data", keywords: "cadangkan backup ekspor export json unduh simpan data riwayat statistik" },
     { id: "clear", label: "Hapus semua data", section: "data", keywords: "hapus semua data reset bersihkan" },
     isDesktopApp()
       ? { id: "update", label: "Versi aplikasi", section: "tentang", keywords: "versi pembaruan update aplikasi windows tentang" }
@@ -4950,6 +4959,15 @@
       '<div class="settings-row__action"><span class="settings-row__sub">' +
       (L.state.storage === "indexeddb" ? "IndexedDB" : "Memori") +
       "</span></div></div>"
+    );
+  }
+
+  function settingsBackupRow() {
+    return (
+      '<div class="settings-row" data-setting="backup"><div class="settings-row__text"><div class="settings-row__title">Cadangkan data</div><div class="settings-row__sub">Unduh metadata perpustakaan, playlist, riwayat, pengaturan, lagu suka, dan statistik putar sebagai file JSON. File audio tidak disertakan.</div></div>' +
+      '<div class="settings-row__action"><button class="btn btn--secondary btn--small" type="button" data-action="settings-export">' +
+      icon("download") +
+      "Ekspor</button></div></div>"
     );
   }
 
@@ -5161,7 +5179,7 @@
       case "audiolab":
         return settingsAudioLabRows();
       case "data":
-        return settingsNameRow() + settingsImportRow() + settingsDemoRow() + settingsStorageRow() + settingsClearRow();
+        return settingsNameRow() + settingsImportRow() + settingsDemoRow() + settingsStorageRow() + settingsBackupRow() + settingsClearRow();
       case "tentang":
         return settingsAboutHTML();
       default:
@@ -5546,6 +5564,52 @@
       body,
       footer: UI.makeButton("Tutup", { primary: true, onClick: () => modal.close() })
     });
+  }
+
+  function downloadJSON(data, fileName) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+      type: "application/json"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.rel = "noopener";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    try {
+      link.click();
+    } finally {
+      window.setTimeout(() => link.remove(), 0);
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
+  }
+
+  function exportBackup() {
+    const library = L.exportData();
+    const online =
+      O && typeof O.exportData === "function"
+        ? O.exportData()
+        : { likes: [], plays: [] };
+    const backup = {
+      format: "vinyl-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      library,
+      online
+    };
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadJSON(backup, "vinyl-backup-" + stamp + ".json");
+    toast(
+      "Cadangan JSON diunduh: " +
+        library.tracks.length +
+        " lagu · " +
+        library.playlists.length +
+        " playlist · " +
+        online.likes.length +
+        " lagu suka.",
+      { type: "success" }
+    );
   }
 
   async function clearLibraryInteractive() {

@@ -142,3 +142,21 @@ test("entri tanpa jumlah putar valid tidak dimasukkan", () => {
     { id: "youtube:eeeeeeeeeee", playCount: 3, title: "Sah" }
   ]);
 });
+
+test("exportData memuat lagu suka dan statistik putar", () => {
+  const online = loadOnline();
+  const likedId = "youtube:aaaaaaaaaaa";
+  const playedId = "youtube:bbbbbbbbbbb";
+  online.remember(track(likedId, "Suka"));
+  online.remember(track(playedId, "Main"));
+  online.toggleLike(likedId);
+  online.markPlayed(playedId);
+
+  const data = online.exportData();
+  assert.equal(data.likes.length, 1);
+  assert.equal(data.likes[0].id, likedId);
+  assert.equal(data.likes[0].liked, true);
+  assert.equal(data.plays.length, 1);
+  assert.equal(data.plays[0].id, playedId);
+  assert.equal(data.plays[0].playCount, 1);
+});

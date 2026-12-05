@@ -353,6 +353,25 @@
     return topTracks(limit).map((track) => track.id);
   }
 
+  function exportData() {
+    const likes = likedOrder
+      .map((id) => {
+        const live = tracks.get(id);
+        const clean = plainTrack(live || likedMap.get(id));
+        if (!clean) return null;
+        clean.liked = true;
+        return clean;
+      })
+      .filter(Boolean);
+    const plays = topTracks().map((track) => {
+      const clean = plainTrack(track);
+      clean.playCount = Math.max(0, Math.floor(Number(track.playCount) || 0));
+      clean.lastPlayedAt = Math.max(0, Number(track.lastPlayedAt) || 0);
+      return clean;
+    });
+    return { likes, plays };
+  }
+
   function rememberResultSet(provider, query, list, meta) {
     const key = keyFor(provider, query);
     const info = meta || {};
@@ -824,6 +843,7 @@
     markPlayed,
     getPlayCount,
     topTracks,
-    topTrackIds
+    topTrackIds,
+    exportData
   };
 })(window.AM = window.AM || {});
