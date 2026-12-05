@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const lib = require("./_lossless");
+const { guard } = require("./_ratelimit");
 
 // Mencari versi FLAC dari metadata lagu. URL audio yang dikembalikan diputar
 // langsung oleh browser (endpoint katalog mendukung Range + CORS), jadi tidak
 // perlu proxy audio di server.
 module.exports = async (req, res) => {
+  if (!guard(req, res, "lossless", 60)) return;
+
   const title = String(req.query.title || "").replace(/\s+/g, " ").trim().slice(0, 120);
   if (!title) return res.status(400).json({ error: "Judul lagu kosong" });
 

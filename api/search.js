@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const { search, searchMore } = require("./_innertube");
+const { guard } = require("./_ratelimit");
 
 const TTL = 5 * 60 * 1000;
 const MAX_ENTRIES = 100;
@@ -14,6 +15,10 @@ function remember(key, payload, ttl) {
 }
 
 module.exports = async (req, res) => {
+  // Pencarian memanggil InnerTube (mahal). Batasi per instance; hasil cache
+  // tetap dihitung supaya klien yang membanjiri tetap dibatasi.
+  if (!guard(req, res, "search", 60)) return;
+
   const query = String(req.query.q || "")
     .replace(/\s+/g, " ")
     .trim()

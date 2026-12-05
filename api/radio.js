@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const lib = require("./_lib");
+const { guard } = require("./_ratelimit");
 const cache = new Map();
 const SKIP = /full album|compilation|kompilasi|podcast|medley|nonstop|non-stop|greatest hits|mega hits|dj mix|megamix/i;
 
@@ -101,6 +102,8 @@ async function getRadioTracks(id) {
 }
 
 module.exports = async (req, res) => {
+  if (!guard(req, res, "radio", 30)) return;
+
   const id = String(req.query.id || "");
   if (!lib.ID.test(id)) return res.status(400).json({ error: "ID video tidak valid" });
 

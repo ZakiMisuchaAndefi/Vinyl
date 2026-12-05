@@ -74,7 +74,7 @@ Keputusan pemilik produk atas pertanyaan audit dicatat di bagian 10. Rekomendasi
 | S6 | Info / positif | Navigasi jendela dibatasi ke origin lokal; tautan luar dibuka di browser default hanya untuk `http`/`https`. | `electron/main.js:156-166`, `219-224` |
 | S7 | Info / positif | Permission request dibatasi hanya `fullscreen` dan `clipboard-sanitized-write`. | `electron/main.js:352-353` |
 | S8 | Info / positif | Tidak ada secret hardcoded di repo; referensi secret hanya di workflow GitHub Actions. | `git grep -n -I -E '(api[_-]?key|secret|token|password|BEGIN ... PRIVATE KEY)'` (hanya `.github/workflows/release.yml` dan komentar/token kontinuasi YouTube) |
-| S9 | Rendah | Tidak ada rate limiting di `api/*` (Vercel). Endpoint publik dapat dipanggil berulang selama kuota Vercel tersedia. | `api/search.js`, `api/stream.js`, `api/download.js`, `api/radio.js`, `api/lossless.js` tidak memuat rate limiter |
+| S9 | Rendah | Tidak ada rate limiting di `api/*` (Vercel). Endpoint publik dapat dipanggil berulang selama kuota Vercel tersedia. **Tindak lanjut:** rate limiter per instance ditambahkan di `api/_ratelimit.js` dan dipakai `search`/`radio`/`resolve`/`lossless`/`download`; `/api/stream` sengaja tidak dibatasi agar byte-range playback tidak terputus (`docs/audit/15-rate-limiting.md`). | `api/_ratelimit.js`; `api/search.js`, `api/radio.js`, `api/resolve.js`, `api/lossless.js`, `api/download.js`; `test/ratelimit.test.js` |
 | S10 | Info / positif | Proxy audio membatasi URL keluar ke `https://*.googlevideo.com`; redirect dibatasi 5 dan divalidasi ulang. | `api/_lib.js:445-455`; `api/stream.js:10-30`; `api/download.js:30-56` |
 | S11 | Rendah | Server lokal tidak memasang `X-Frame-Options`/`frame-ancestors`; `vercel.json` memasang `X-Frame-Options: DENY`. Untuk desktop, halaman tidak seharusnya di-frame, tetapi ini pertahanan berlapis yang hilang. | `electron/server.js:56-57`; `vercel.json:26` |
 
@@ -243,7 +243,7 @@ Catatan: memperluas `/api/stream` untuk mem-proxy Invidious berarti `api/_lib.js
 | R7 | Rendah | Precache service worker tidak lengkap. | Pengalaman offline pertama rusak sebagian. | Tambahkan `i18n.js` dan `vendor/pinyin-pro.js` ke `SHELL`, atau hapus dari daftar script kritis. |
 | R8 | Rendah | Monolit `app.js`/`views.js` dan duplikasi `server.ps1` vs `api/*`. | Sulit dirawat dan rawan drift. | Pecah modul, satukan logika resolver, tambah test kontrak. |
 | R9 | Info | Supply chain: Dependabot sudah ada, lockfile ada, tetapi `node_modules` lokal tidak konsisten. | Build lokal bisa berbeda dari CI. | Jalankan `npm ci` bersih; jangan mengandalkan `node_modules` lama. |
-| R10 | Rendah | Tidak ada rate limiting API. | Penyalahgunaan kuota Vercel. | Tambah rate limit sederhana di endpoint mahal (`stream`, `download`, `search`). |
+| R10 | Rendah | Tidak ada rate limiting API. **Tindak lanjut:** sudah ditambahkan per instance; `/api/stream` dikecualikan dengan sengaja. | Penyalahgunaan kuota Vercel (sebagian dimitigasi). | `docs/audit/15-rate-limiting.md` |
 
 ---
 

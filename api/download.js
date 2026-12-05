@@ -19,6 +19,7 @@
 
 const lossless = require("./_lossless");
 const lib = require("./_lib");
+const { guard } = require("./_ratelimit");
 
 const FLAC_CHUNK = 4 * 1024 * 1024;
 const YOUTUBE_CHUNK = 1024 * 1024;
@@ -135,6 +136,11 @@ function extensionFor(type, flac) {
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
+
+  // Unduhan diambil per potongan (1–4 MB), jadi batasnya lebih longgar agar
+  // satu berkas besar tidak terputus di tengah jalan. Tetap dibatasi supaya
+  // endpoint tidak bisa dipakai sebagai proxy unduhan tanpa henti.
+  if (!guard(req, res, "download", 120)) return;
 
   const track = String(req.query.track || "").trim();
   const video = String(req.query.video || "").trim();
