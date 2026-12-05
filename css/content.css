@@ -999,6 +999,20 @@
   white-space: nowrap;
 }
 
+.track-row__badge {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
 .track-row__artist,
 .track-row__album {
   color: var(--text-2);

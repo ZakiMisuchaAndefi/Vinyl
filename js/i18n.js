@@ -388,6 +388,27 @@
       "Download your library metadata, playlists, history, settings, liked songs, and play stats as a JSON file. Audio files aren't included.",
     "Ekspor": "Export",
     "Gagal membuat cadangan.": "Couldn't create the backup.",
+    "Pulihkan cadangan": "Restore backup",
+    "Gabungkan atau ganti data dari file cadangan Vinyl. Lagu lokal tetap perlu file audio aslinya untuk diputar.":
+      "Merge or replace data from a Vinyl backup file. Local songs still need their original audio files to play.",
+    "File audio belum ada": "Audio file missing",
+    "Pilih cara memulihkan file cadangan.": "Choose how to restore the backup file.",
+    "Gabungkan": "Merge",
+    "Ganti data": "Replace data",
+    "Cadangan ini berisi:": "This backup contains:",
+    "Gabungkan menambahkan data baru tanpa menghapus koleksi saat ini. Ganti data menghapus koleksi, playlist, dan riwayat yang ada lebih dulu.":
+      "Merge adds new data without deleting your current collection. Replace data deletes the current collection, playlists, and history first.",
+    "Lagu lokal di cadangan tidak membawa file audio. Setelah dipulihkan, impor ulang file musiknya agar bisa diputar.":
+      "Local songs in the backup don't include audio files. After restoring, import the music files again to play them.",
+    "Berkas cadangan terlalu besar (maksimal 25 MB).": "The backup file is too large (25 MB maximum).",
+    "File cadangan tidak bisa dibaca.": "Couldn't read the backup file.",
+    "File ini bukan cadangan Vinyl.": "This isn't a Vinyl backup.",
+    "Versi cadangan ini belum didukung.": "This backup version isn't supported yet.",
+    "Isi cadangan tidak lengkap.": "The backup is incomplete.",
+    "Gagal memulihkan cadangan.": "Couldn't restore the backup.",
+    "dipulihkan dengan file audio.": "restored with their audio files.",
+    "Koleksi, playlist, riwayat, dan statistik saat ini akan diganti dengan isi cadangan. File audio asli di perangkatmu tidak terhapus, tetapi lagu perlu diimpor ulang untuk diputar.":
+      "Your current collection, playlists, history, and stats will be replaced with the backup contents. Your original audio files aren't deleted, but songs need to be imported again to play.",
     "Tambahkan 12 lagu contoh untuk mencoba semua fitur tanpa file pribadi.":
       "Add 12 sample songs to try every feature without your own files.",
     "Memori": "Memory",
@@ -702,6 +723,7 @@
     "Lepaskan untuk mengimpor": "Drop to import",
     "Hapus semua data": "Delete all data",
     "Hapus semua data?": "Delete all data?",
+    "Ganti semua data?": "Replace all data?",
     "Seluruh lagu, sampul, playlist, dan riwayat di aplikasi ini akan dihapus. File asli di perangkatmu tetap aman. Tindakan ini tidak bisa dibatalkan.":
       "All songs, artwork, playlists, and history in this app will be deleted. Your original files stay safe. This can't be undone.",
     "Semua data perpustakaan dihapus.": "All library data deleted.",
@@ -731,6 +753,9 @@
     "Lagu ini tidak bisa diputar": "This song can't be played",
     "Lagu ini tidak ditemukan di perpustakaan. Pilih lagu lain atau hapus dari antrean.":
       "This song isn't in your library. Pick another song or remove it from the queue.",
+    "File audio lagu ini belum ada di perangkat.": "This song's audio file isn't on this device yet.",
+    "File audio lagu ini belum ada di perangkat. Impor ulang file musiknya untuk memutar.":
+      "This song's audio file isn't on this device yet. Import the music file again to play it.",
     "Tidak dapat memutar": "Couldn't play",
     "dari internet. Periksa koneksi lalu coba lagi.": "from the internet. Check your connection and try again.",
     ". Format mungkin tidak didukung browser.": ". The format may not be supported by your browser.",
@@ -960,6 +985,30 @@
       tracks + (tracks === "1" ? " song" : " songs") + " · " +
       lists + (lists === "1" ? " playlist" : " playlists") + " · " +
       likes + (likes === "1" ? " liked song" : " liked songs") + "."),
+    [
+      new RegExp("^Cadangan (dipulihkan|digabungkan): " + NUMBER + "\\s+lagu baru\\s+·\\s+" + NUMBER + "\\s+lagu diperbarui\\s+·\\s+" + NUMBER + "\\s+playlist baru\\s+·\\s+" + NUMBER + "\\s+lagu suka\\s+·\\s+" + NUMBER + "\\s+statistik putar\\.$"),
+      function (match, action, newTracks, updatedTracks, newPlaylists, likes, plays) {
+        return (
+          "Backup " + (action === "dipulihkan" ? "restored" : "merged") + ": " +
+          newTracks + (newTracks === "1" ? " new song" : " new songs") + " · " +
+          updatedTracks + (updatedTracks === "1" ? " song updated" : " songs updated") + " · " +
+          newPlaylists + (newPlaylists === "1" ? " new playlist" : " new playlists") + " · " +
+          likes + (likes === "1" ? " liked song" : " liked songs") + " · " +
+          plays + (plays === "1" ? " play stat" : " play stats") + "."
+        );
+      }
+    ],
+    numberRule("^" + NUMBER + "\\s+lagu dipulihkan dengan file audio\\.$", (n) =>
+      n + (n === "1" ? " song restored with its audio file." : " songs restored with their audio files.")),
+    numberRule("^" + NUMBER + "\\s+lagu lokal belum punya file audio\\. Impor ulang file musiknya untuk memutar\\.$", (n) =>
+      n + (n === "1" ? " local song doesn't have an audio file yet." : " local songs don't have audio files yet.") +
+      " Import the music files again to play them."),
+    numberRule("^" + NUMBER + "\\s+playlist$", (n) => n + (n === "1" ? " playlist" : " playlists")),
+    numberRule("^" + NUMBER + "\\s+entri riwayat$", (n) =>
+      n + (n === "1" ? " history entry" : " history entries")),
+    numberRule("^" + NUMBER + "\\s+lagu suka$", (n) => n + (n === "1" ? " liked song" : " liked songs")),
+    numberRule("^" + NUMBER + "\\s+statistik putar$", (n) =>
+      n + (n === "1" ? " play stat" : " play stats")),
 
     /* Durasi & waktu */
     numberRule("^" + NUMBER + "\\s+j\\s+" + NUMBER + "\\s+mnt$", (h, m) => h + " hr " + m + " min"),
@@ -1230,6 +1279,9 @@
   function isSkipped(element) {
     if (!element || element === document.body || element === document.documentElement) return false;
     try {
+      // Badge status seperti "File audio belum ada" adalah teks antarmuka,
+      // bukan metadata pengguna, walau berada di dalam sel judul.
+      if (element.closest("#view .track-row__badge")) return false;
       return !!element.closest(SKIP_SELECTOR);
     } catch (error) {
       return false;

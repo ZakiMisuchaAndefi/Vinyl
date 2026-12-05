@@ -160,3 +160,76 @@ test("exportData memuat lagu suka dan statistik putar", () => {
   assert.equal(data.plays[0].id, playedId);
   assert.equal(data.plays[0].playCount, 1);
 });
+
+test("importData menggabungkan data tanpa menggandakan statistik", () => {
+  const online = loadOnline();
+  const likedId = "youtube:aaaaaaaaaaa";
+  const playedId = "youtube:bbbbbbbbbbb";
+  const played = track(playedId, "Main");
+  played.playCount = 2;
+  played.lastPlayedAt = 100;
+
+  online.importData(
+    { likes: [track(likedId, "Suka")], plays: [played] },
+    { mode: "merge" }
+  );
+  assert.equal(online.isLiked(likedId), true);
+  assert.equal(online.getPlayCount(playedId), 2);
+
+  const lower = track(playedId, "Main");
+  lower.playCount = 1;
+  lower.lastPlayedAt = 50;
+  online.importData(
+    { likes: [track(likedId, "Suka")], plays: [lower] },
+    { mode: "merge" }
+  );
+  assert.equal(online.getPlayCount(playedId), 2);
+  assert.equal(online.likesCount(), 1);
+});
+
+test("importData mode replace mengganti data lama", () => {
+  const online = loadOnline();
+  const oldId = "youtube:aaaaaaaaaaa";
+  const newId = "youtube:bbbbbbbbbbb";
+  online.remember(track(oldId, "Lama"));
+  online.toggleLike(oldId);
+  online.markPlayed(oldId);
+
+  const fresh = track(newId, "Baru");
+  fresh.playCount = 3;
+  fresh.lastPlayedAt = 200;
+  online.importData(
+    { likes: [track(newId, "Baru")], plays: [fresh] },
+    { mode: "replace" }
+  );
+
+  assert.equal(online.isLiked(oldId), false);
+  assert.equal(online.isLiked(newId), true);
+  assert.equal(online.getPlayCount(oldId), 0);
+  assert.equal(online.getPlayCount(newId), 3);
+});
+
+test("importData mode replace dengan data kosong membersihkan penyimpanan", () => {
+  const storage = memoryStorage();
+  const online = loadOnline(storage);
+  const id = "youtube:aaaaaaaaaaa";
+  const played = track(id, "Lama");
+  played.playCount = 4;
+  played.lastPlayedAt = 100;
+  online.remember(track(id, "Lama"));
+  online.toggleLike(id);
+  online.importData(
+    { likes: [track(id, "Lama")], plays: [played] },
+    { mode: "merge" }
+  );
+
+  assert.ok(storage.getItem("musik.online.likes.v1"));
+  assert.ok(storage.getItem(PLAYS_KEY));
+
+  online.importData({ likes: [], plays: [] }, { mode: "replace" });
+
+  assert.equal(online.isLiked(id), false);
+  assert.equal(online.getPlayCount(id), 0);
+  assert.deepEqual(JSON.parse(storage.getItem("musik.online.likes.v1")).tracks, []);
+  assert.deepEqual(JSON.parse(storage.getItem(PLAYS_KEY)).tracks, []);
+});

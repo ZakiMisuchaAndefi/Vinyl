@@ -1651,6 +1651,33 @@
       return;
     }
 
+    if (!track.online && track.missingFile) {
+      // Metadata dari cadangan bisa ada tanpa berkas audio. Jangan memicu
+      // retry berulang: beri tahu sekali dan biarkan pengguna memilih.
+      state.loadingTrackId = null;
+      state.loadedTrackId = null;
+      state.pendingPlay = false;
+      state.isPlaying = false;
+      state.pendingSeek = null;
+      state.playError = {
+        code: "file-missing",
+        message: "File audio lagu ini belum ada di perangkat."
+      };
+      finishRestore();
+      emit("error", {
+        track,
+        trackId,
+        error: Object.assign(
+          new Error(
+            "File audio lagu ini belum ada di perangkat. Impor ulang file musiknya untuk memutar."
+          ),
+          { code: "file-missing", retryable: false }
+        )
+      });
+      emit("statechange", getState());
+      return;
+    }
+
     const startAt = opts.startAt != null ? Math.max(0, Number(opts.startAt) || 0) : 0;
     state.currentId = trackId;
     state.loadToken += 1;

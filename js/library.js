@@ -37,6 +37,64 @@
     statsForNerds: false
   };
 
+  // Hanya pengaturan yang dikenal yang boleh dipulihkan dari berkas cadangan.
+  // Ini mencegah kunci asing seperti "__proto__" masuk ke objek settings.
+  const RESTORABLE_SETTINGS = new Set([
+    "theme",
+    "volume",
+    "muted",
+    "shuffle",
+    "repeat",
+    "demoLoaded",
+    "streamQuality",
+    "downloadQuality",
+    "statsForNerds",
+    "playbackSpeed",
+    "preservePitch",
+    "crossfadeSeconds",
+    "eqEnabled",
+    "eqPreset",
+    "eqGains",
+    "monoAudio",
+    "compressor",
+    "language",
+    "displayName",
+    "onboardingDone"
+  ]);
+
+  function sanitizeSetting(key, value) {
+    if (key === "eqGains") {
+      if (!Array.isArray(value) || value.length !== 10) return undefined;
+      return value.map((item) => {
+        const number = Number(item);
+        return Number.isFinite(number) ? number : 0;
+      });
+    }
+    if (key === "language") return value === "id" || value === "en" ? value : undefined;
+    if (key === "theme") return value === "light" ? "light" : "dark";
+    if (key === "repeat") {
+      return value === "off" || value === "one" || value === "all" ? value : undefined;
+    }
+    if (
+      key === "muted" ||
+      key === "shuffle" ||
+      key === "demoLoaded" ||
+      key === "statsForNerds" ||
+      key === "preservePitch" ||
+      key === "eqEnabled" ||
+      key === "monoAudio" ||
+      key === "compressor" ||
+      key === "onboardingDone"
+    ) {
+      return !!value;
+    }
+    if (key === "volume" || key === "playbackSpeed" || key === "crossfadeSeconds") {
+      const number = Number(value);
+      return Number.isFinite(number) ? number : undefined;
+    }
+    return typeof value === "string" ? value : undefined;
+  }
+
   const state = {
     ready: false,
     storage: "memory",
@@ -594,6 +652,7 @@
     const summary = {
       total,
       added: 0,
+      restored: 0,
       skipped: 0,
       failed: 0,
       unsupported: items.length - total,
@@ -654,8 +713,48 @@
         ].join("|");
 
         if (knownFingerprints.has(fingerprint)) {
-          summary.skipped += 1;
           const existingId = knownFingerprints.get(fingerprint);
+          const existing = existingId ? state.trackById.get(existingId) : null;
+          // Lagu hasil pemulihan cadangan belum punya berkas audio. Saat file
+          // aslinya diimpor lagi, tempelkan berkas ke lagu yang sama agar
+          // metadata, playlist, dan statistik tidak terduplikasi.
+          if (existing && existing.missingFile) {
+            const now = Date.now();
+            const restoredTrack = Object.assign({}, existing, {
+              missingFile: false,
+              fileName: file.name || existing.fileName || existing.title,
+              fileType: file.type || existing.fileType || "",
+              size: file.size || existing.size || 0,
+              updatedAt: now
+            });
+            await store.putMany("tracks", [restoredTrack], {
+              files: [
+                {
+                  id: existingId,
+                  blob: file,
+                  name: file.name || existing.title,
+                  type: file.type || "",
+                  size: file.size || 0,
+                  lastModified: file.lastModified || now
+                }
+              ]
+            });
+            state.trackById.set(existingId, restoredTrack);
+            const trackIndex = state.tracks.findIndex((track) => track.id === existingId);
+            if (trackIndex >= 0) state.tracks[trackIndex] = restoredTrack;
+            if (!summary.existingIds.includes(existingId)) summary.existingIds.push(existingId);
+            summary.restored += 1;
+            invalidate();
+            emit("trackupdate", { track: restoredTrack });
+            emit("importprogress", {
+              current: index + 1,
+              total,
+              name: file.name,
+              stage: "File audio dipulihkan"
+            });
+            continue;
+          }
+          summary.skipped += 1;
           if (existingId && !summary.existingIds.includes(existingId)) {
             summary.existingIds.push(existingId);
           }
@@ -1186,6 +1285,170 @@
     };
   }
 
+  async function importData(payload, options) {
+    const opts = options || {};
+    const mode = opts.mode === "replace" ? "replace" : "merge";
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Data cadangan tidak valid.");
+    }
+
+    const incomingTracks = Array.isArray(payload.tracks) ? payload.tracks : [];
+    const incomingPlaylists = Array.isArray(payload.playlists) ? payload.playlists : [];
+    const incomingHistory = Array.isArray(payload.history) ? payload.history : [];
+    const incomingSettings =
+      payload.settings && typeof payload.settings === "object" ? payload.settings : {};
+    const summary = {
+      mode,
+      addedTracks: 0,
+      mergedTracks: 0,
+      missingTracks: 0,
+      addedPlaylists: 0,
+      mergedPlaylists: 0,
+      historyEntries: 0,
+      settingsApplied: 0
+    };
+
+    if (mode === "replace") await clearLibrary();
+
+    const now = Date.now();
+    const seenTracks = new Set();
+    const trackById = new Map(state.tracks.map((track) => [track.id, track]));
+    const tracksToStore = [];
+
+    incomingTracks.forEach((raw) => {
+      if (!raw || typeof raw.id !== "string" || !raw.id) return;
+      if (AM.Online && AM.Online.isOnlineId && AM.Online.isOnlineId(raw.id)) return;
+      if (seenTracks.has(raw.id)) return;
+      seenTracks.add(raw.id);
+
+      const incoming = hydrateTrack(raw);
+      incoming.id = raw.id;
+      incoming.fingerprint =
+        typeof raw.fingerprint === "string" ? raw.fingerprint : incoming.fingerprint || "";
+      const existing = trackById.get(incoming.id);
+
+      if (existing) {
+        const merged = hydrateTrack(
+          Object.assign({}, incoming, existing, {
+            liked: !!(existing.liked || incoming.liked),
+            playCount: Math.max(
+              Number(existing.playCount) || 0,
+              Number(incoming.playCount) || 0
+            ),
+            lastPlayedAt: Math.max(
+              Number(existing.lastPlayedAt) || 0,
+              Number(incoming.lastPlayedAt) || 0
+            ),
+            fingerprint: existing.fingerprint || incoming.fingerprint,
+            missingFile: existing.missingFile === true
+          })
+        );
+        if (!merged.lyrics && incoming.lyrics) merged.lyrics = incoming.lyrics;
+        trackById.set(merged.id, merged);
+        tracksToStore.push(merged);
+        summary.mergedTracks += 1;
+        return;
+      }
+
+      incoming.missingFile = true;
+      incoming.addedAt = Number(incoming.addedAt) || now;
+      incoming.updatedAt = Number(incoming.updatedAt) || now;
+      trackById.set(incoming.id, incoming);
+      tracksToStore.push(incoming);
+      summary.addedTracks += 1;
+    });
+
+    if (tracksToStore.length) await store.putMany("tracks", tracksToStore);
+    state.trackById = trackById;
+    state.tracks = Array.from(trackById.values()).sort(
+      (a, b) => (b.addedAt || 0) - (a.addedAt || 0)
+    );
+
+    const localIds = new Set(state.tracks.map((track) => track.id));
+    const playlistById = new Map(state.playlists.map((playlist) => [playlist.id, playlist]));
+    const playlistsToStore = [];
+    incomingPlaylists.forEach((raw) => {
+      if (!raw || typeof raw.id !== "string" || !raw.id) return;
+      const ids = Array.isArray(raw.trackIds)
+        ? raw.trackIds
+            .map((id) => String(id || ""))
+            .filter((id) => localIds.has(id))
+        : [];
+      const existing = playlistById.get(raw.id);
+      if (existing) {
+        existing.trackIds = Array.from(new Set(existing.trackIds.concat(ids)));
+        existing.description = existing.description || String(raw.description || "").trim();
+        existing.updatedAt = Math.max(
+          Number(existing.updatedAt) || 0,
+          Number(raw.updatedAt) || 0,
+          now
+        );
+        playlistsToStore.push(existing);
+        summary.mergedPlaylists += 1;
+        return;
+      }
+      const playlist = {
+        id: raw.id,
+        name: String(raw.name || "Playlist tanpa nama").trim() || "Playlist tanpa nama",
+        description: String(raw.description || "").trim(),
+        trackIds: Array.from(new Set(ids)),
+        createdAt: Number(raw.createdAt) || now,
+        updatedAt: Number(raw.updatedAt) || now
+      };
+      playlistById.set(playlist.id, playlist);
+      playlistsToStore.push(playlist);
+      summary.addedPlaylists += 1;
+    });
+    if (playlistsToStore.length) await store.putMany("playlists", playlistsToStore);
+    state.playlistById = playlistById;
+    state.playlists = Array.from(playlistById.values()).sort(
+      (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)
+    );
+
+    const historyById = new Map(state.history.map((entry) => [entry.id, entry]));
+    incomingHistory.forEach((raw) => {
+      const entry = hydrateHistory(raw);
+      if (!entry.id) return;
+      const existing = historyById.get(entry.id);
+      if (!existing || (entry.playedAt || 0) > (existing.playedAt || 0)) {
+        historyById.set(entry.id, entry);
+      }
+    });
+    state.history = Array.from(historyById.values())
+      .sort((a, b) => (b.playedAt || 0) - (a.playedAt || 0))
+      .slice(0, HISTORY_MAX);
+    summary.historyEntries = state.history.length;
+    if (state.history.length) await store.putMany("history", state.history);
+    state.history.forEach((entry) => {
+      if (!entry.online || !AM.Online || typeof AM.Online.remember !== "function") return;
+      AM.Online.remember(historyOnlineTrack(entry));
+    });
+
+    if (mode === "replace") {
+      const keys = Object.keys(incomingSettings).filter((key) => RESTORABLE_SETTINGS.has(key));
+      for (const key of keys) {
+        const value = sanitizeSetting(key, incomingSettings[key]);
+        if (value === undefined) continue;
+        // eslint-disable-next-line no-await-in-loop
+        await setSetting(key, value);
+        summary.settingsApplied += 1;
+      }
+    }
+
+    let missingTracks = 0;
+    seenTracks.forEach((id) => {
+      const track = state.trackById.get(id);
+      if (track && track.missingFile) missingTracks += 1;
+    });
+    summary.missingTracks = missingTracks;
+
+    invalidate();
+    emit("change", { reason: "import" });
+    emit("playlistschange", {});
+    emit("historychange", { history: state.history.slice() });
+    return summary;
+  }
+
   async function clearLibrary() {
     state.tracks = [];
     state.trackById.clear();
@@ -1271,6 +1534,7 @@
     getSetting,
     setSetting,
     exportData,
+    importData,
     clearLibrary,
     albumKeyOf,
     artistKeyOf,

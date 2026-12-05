@@ -414,6 +414,9 @@
       '">' +
       (query ? U.highlight(track.title, query) : esc(track.title)) +
       "</button>" +
+      (track.missingFile
+        ? '<span class="track-row__badge">File audio belum ada</span>'
+        : "") +
       (mobileSub ? '<div class="track-row__mobile-sub">' + esc(mobileSub) + "</div>" : "") +
       "</div>" +
       "</div>" +

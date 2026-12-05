@@ -372,6 +372,67 @@
     return { likes, plays };
   }
 
+  function importData(payload, options) {
+    const opts = options || {};
+    const mode = opts.mode === "replace" ? "replace" : "merge";
+    const likes = Array.isArray(payload && payload.likes) ? payload.likes : [];
+    const plays = Array.isArray(payload && payload.plays) ? payload.plays : [];
+    const summary = { mode, likes: 0, plays: 0 };
+
+    if (mode === "replace") {
+      likedMap.clear();
+      likedOrder = [];
+      playMap.clear();
+    }
+
+    likes.forEach((raw) => {
+      const clean = plainTrack(raw);
+      if (!clean || !isOnlineId(clean.id)) return;
+      clean.liked = true;
+      if (!likedMap.has(clean.id)) {
+        likedMap.set(clean.id, clean);
+        likedOrder.push(clean.id);
+        summary.likes += 1;
+      }
+      if (!tracks.has(clean.id)) tracks.set(clean.id, clean);
+    });
+    likedOrder = Array.from(new Set(likedOrder)).slice(0, LIKES_MAX);
+    if (mode === "replace" || likes.length) persistLikes();
+
+    plays.forEach((raw) => {
+      const clean = playSnapshot(raw);
+      if (!clean) return;
+      const existing = playMap.get(clean.id);
+      if (existing) {
+        clean.playCount = Math.max(
+          Number(existing.playCount) || 0,
+          Number(clean.playCount) || 0
+        );
+        clean.lastPlayedAt = Math.max(
+          Number(existing.lastPlayedAt) || 0,
+          Number(clean.lastPlayedAt) || 0
+        );
+      }
+      playMap.set(clean.id, clean);
+      summary.plays += 1;
+    });
+    if (plays.length) {
+      if (playMap.size > PLAYS_MAX) {
+        const ordered = Array.from(playMap.entries()).sort(
+          (a, b) => (b[1].lastPlayedAt || 0) - (a[1].lastPlayedAt || 0)
+        );
+        playMap.clear();
+        ordered.slice(0, PLAYS_MAX).forEach((entry) => playMap.set(entry[0], entry[1]));
+      }
+      playMap.forEach((entry) => rememberTrack(entry));
+    }
+    if (mode === "replace" || plays.length) persistPlays();
+
+    emit("likeschange", { imported: summary.likes });
+    emit("playschange", { imported: summary.plays });
+    return summary;
+  }
+
   function rememberResultSet(provider, query, list, meta) {
     const key = keyFor(provider, query);
     const info = meta || {};
@@ -844,6 +905,7 @@
     getPlayCount,
     topTracks,
     topTrackIds,
-    exportData
+    exportData,
+    importData
   };
 })(window.AM = window.AM || {});

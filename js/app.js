@@ -350,6 +350,7 @@
     els.dropOverlay = $("#dropOverlay");
     els.fileInput = $("#fileInput");
     els.folderInput = $("#folderInput");
+    els.backupInput = $("#backupInput");
   }
 
   /* ------------------------------------------------------------------------
@@ -1178,19 +1179,22 @@
       const trackId = (track && track.id) || (detail && detail.trackId) || "";
       const title = track ? '"' + track.title + '"' : "Lagu ini";
       const missing = !!(error && error.code === "track-missing");
+      const fileMissing = !!(error && error.code === "file-missing");
       const message = missing
         ? "Lagu ini tidak ditemukan di perpustakaan. Pilih lagu lain atau hapus dari antrean."
-        : error && error.code === "audio-unavailable" && error.message
-          ? error.message
-          : track && track.online
-            ? "Tidak dapat memutar " + title + " dari internet. Periksa koneksi lalu coba lagi."
-            : "Tidak dapat memutar " + title + ". Format mungkin tidak didukung browser.";
+        : fileMissing
+          ? "File audio lagu ini belum ada di perangkat. Impor ulang file musiknya untuk memutar."
+          : error && error.code === "audio-unavailable" && error.message
+            ? error.message
+            : track && track.online
+              ? "Tidak dapat memutar " + title + " dari internet. Periksa koneksi lalu coba lagi."
+              : "Tidak dapat memutar " + title + ". Format mungkin tidak didukung browser.";
 
       // Penting: jangan pernah melompat otomatis ke lagu berikutnya. Pengguna
       // harus tetap di lagu ini, melihat penyebabnya, dan memilih sendiri.
       dismissYoutubeErrorToast();
       const actions = [];
-      if (!missing && track && (!error || error.retryable !== false)) {
+      if (!missing && !fileMissing && track && (!error || error.retryable !== false)) {
         actions.push({
           label: "Coba lagi",
           onClick: () => {
@@ -2542,6 +2546,9 @@
         if (files.length) startImport(files);
       });
     }
+    if (els.backupInput) {
+      els.backupInput.addEventListener("change", handleBackupInputChange);
+    }
 
     const skip = $(".skip-link");
     if (skip) {
@@ -2950,6 +2957,9 @@
           console.error("[app] gagal membuat cadangan:", error);
           toast("Gagal membuat cadangan.", { type: "error" });
         }
+        return;
+      case "settings-import-backup":
+        pickBackupFile();
         return;
       case "settings-clear":
         return clearLibraryInteractive();
@@ -4343,6 +4353,11 @@
         summaryRow("check", "<strong>" + summary.added + " lagu</strong> berhasil diimpor ke perpustakaan.")
       );
     }
+    if (summary.restored) {
+      rows.push(
+        summaryRow("check", "<strong>" + summary.restored + " lagu</strong> dipulihkan dengan file audio.")
+      );
+    }
     if (summary.skipped) {
       rows.push(summaryRow("info", "<strong>" + summary.skipped + " lagu</strong> dilewati karena sudah ada."));
     }
@@ -4397,7 +4412,8 @@
   function showImportSummary(modal, summary) {
     if (!modal || !modal.el || !modal.el.isConnected) return;
     const added = summary.added || 0;
-    const title = added
+    const restored = summary.restored || 0;
+    const title = added || restored
       ? "Impor selesai"
       : summary.cancelled
         ? "Impor dibatalkan"
@@ -4406,7 +4422,9 @@
       ? added +
         " lagu ditambahkan ke perpustakaanmu" +
         (summary.playlistName ? " dan playlist “" + summary.playlistName + "”." : ".")
-      : "Periksa detail di bawah ini.";
+      : restored
+        ? restored + " lagu dipulihkan dengan file audio."
+        : "Periksa detail di bawah ini.";
     modal.setTitle(title, sub);
     modal.setBody(importSummaryHTML(summary));
 
@@ -4471,6 +4489,7 @@
       summary = {
         total: audioCount,
         added: 0,
+        restored: 0,
         skipped: 0,
         failed: files.length,
         unsupported: 0,
@@ -4495,8 +4514,11 @@
           "”.",
         { type: "success" }
       );
-    } else if (summary.added) {
-      toast(summary.added + " lagu diimpor ke perpustakaan.", { type: "success" });
+    } else if (summary.added || summary.restored) {
+      const parts = [];
+      if (summary.added) parts.push(summary.added + " lagu diimpor ke perpustakaan.");
+      if (summary.restored) parts.push(summary.restored + " lagu dipulihkan dengan file audio.");
+      toast(parts.join(" "), { type: "success" });
     } else if (summary.failed || summary.errors.length) {
       toast("Impor selesai dengan masalah. " + summary.failed + " file gagal.", { type: "error" });
     }
@@ -4797,6 +4819,7 @@
     { id: "demo", label: "Perpustakaan demo", section: "data", keywords: "demo contoh lagu percobaan" },
     { id: "storage", label: "Penyimpanan", section: "data", keywords: "penyimpanan storage kuota indexeddb memori data" },
     { id: "backup", label: "Cadangkan data", section: "data", keywords: "cadangkan backup ekspor export json unduh simpan data riwayat statistik" },
+    { id: "restore", label: "Pulihkan cadangan", section: "data", keywords: "pulihkan restore impor import backup cadangan json gabungkan ganti" },
     { id: "clear", label: "Hapus semua data", section: "data", keywords: "hapus semua data reset bersihkan" },
     isDesktopApp()
       ? { id: "update", label: "Versi aplikasi", section: "tentang", keywords: "versi pembaruan update aplikasi windows tentang" }
@@ -4968,6 +4991,15 @@
       '<div class="settings-row__action"><button class="btn btn--secondary btn--small" type="button" data-action="settings-export">' +
       icon("download") +
       "Ekspor</button></div></div>"
+    );
+  }
+
+  function settingsRestoreRow() {
+    return (
+      '<div class="settings-row" data-setting="restore"><div class="settings-row__text"><div class="settings-row__title">Pulihkan cadangan</div><div class="settings-row__sub">Gabungkan atau ganti data dari file cadangan Vinyl. Lagu lokal tetap perlu file audio aslinya untuk diputar.</div></div>' +
+      '<div class="settings-row__action"><button class="btn btn--secondary btn--small" type="button" data-action="settings-import-backup">' +
+      icon("upload") +
+      "Impor</button></div></div>"
     );
   }
 
@@ -5179,7 +5211,7 @@
       case "audiolab":
         return settingsAudioLabRows();
       case "data":
-        return settingsNameRow() + settingsImportRow() + settingsDemoRow() + settingsStorageRow() + settingsBackupRow() + settingsClearRow();
+        return settingsNameRow() + settingsImportRow() + settingsDemoRow() + settingsStorageRow() + settingsBackupRow() + settingsRestoreRow() + settingsClearRow();
       case "tentang":
         return settingsAboutHTML();
       default:
@@ -5610,6 +5642,203 @@
         " lagu suka.",
       { type: "success" }
     );
+  }
+
+  function pickBackupFile() {
+    const input = els.backupInput;
+    if (!input) {
+      // Fallback bila elemen statis tidak ada (mis. HTML lama di cache).
+      const fallback = document.createElement("input");
+      fallback.type = "file";
+      fallback.accept = "application/json,.json";
+      fallback.style.display = "none";
+      document.body.appendChild(fallback);
+      fallback.addEventListener(
+        "change",
+        () => {
+          const file = fallback.files && fallback.files[0];
+          window.setTimeout(() => fallback.remove(), 0);
+          if (file) readBackupFile(file);
+        },
+        { once: true }
+      );
+      fallback.click();
+      return;
+    }
+    // Reset nilai agar memilih berkas yang sama dua kali tetap memicu change.
+    input.value = "";
+    input.click();
+  }
+
+  function handleBackupInputChange() {
+    if (!els.backupInput) return;
+    const file = els.backupInput.files && els.backupInput.files[0];
+    els.backupInput.value = "";
+    if (file) readBackupFile(file);
+  }
+
+  function validateBackup(data) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      return "File ini bukan cadangan Vinyl.";
+    }
+    if (data.format !== "vinyl-backup") return "File ini bukan cadangan Vinyl.";
+    if (data.version !== 1) return "Versi cadangan ini belum didukung.";
+    const library = data.library;
+    if (!library || typeof library !== "object" || !Array.isArray(library.tracks)) {
+      return "Isi cadangan tidak lengkap.";
+    }
+    return "";
+  }
+
+  function chooseBackupMode(counts) {
+    return new Promise((resolve) => {
+      let mode = null;
+      const body = document.createElement("div");
+      body.innerHTML =
+        "<p>Cadangan ini berisi:</p>" +
+        "<ul>" +
+        "<li><strong>" + counts.tracks + " lagu</strong></li>" +
+        "<li><strong>" + counts.playlists + " playlist</strong></li>" +
+        "<li><strong>" + counts.history + " entri riwayat</strong></li>" +
+        "<li><strong>" + counts.likes + " lagu suka</strong></li>" +
+        "<li><strong>" + counts.plays + " statistik putar</strong></li>" +
+        "</ul>" +
+        "<p>Gabungkan menambahkan data baru tanpa menghapus koleksi saat ini. Ganti data menghapus koleksi, playlist, dan riwayat yang ada lebih dulu.</p>" +
+        '<p class="settings-row__sub">Lagu lokal di cadangan tidak membawa file audio. Setelah dipulihkan, impor ulang file musiknya agar bisa diputar.</p>';
+
+      const footer = document.createElement("div");
+      footer.className = "inline-actions";
+      footer.appendChild(
+        UI.makeButton("Batal", {
+          onClick: () => modal.close()
+        })
+      );
+      footer.appendChild(
+        UI.makeButton("Gabungkan", {
+          onClick: () => {
+            mode = "merge";
+            modal.close();
+          }
+        })
+      );
+      footer.appendChild(
+        UI.makeButton("Ganti data", {
+          danger: true,
+          onClick: () => {
+            mode = "replace";
+            modal.close();
+          }
+        })
+      );
+
+      const modal = UI.openModal({
+        title: "Pulihkan cadangan",
+        eyebrow: "Data",
+        sub: "Pilih cara memulihkan file cadangan.",
+        body,
+        footer,
+        width: "narrow",
+        onClose: () => resolve(mode)
+      });
+    });
+  }
+
+  function applyImportedSettings() {
+    if (AM.I18n && typeof AM.I18n.hydrate === "function") {
+      AM.I18n.hydrate(L.getSetting("language", null));
+    }
+    applyTheme(L.getSetting("theme", "dark"), false);
+    P.setVolume(Number(L.getSetting("volume", 0.8)), { persist: false });
+    P.setMuted(!!L.getSetting("muted", false));
+    P.setPlaybackSpeed(L.getSetting("playbackSpeed", 1));
+    P.setPreservePitch(L.getSetting("preservePitch", true) !== false);
+    P.setShuffle(!!L.getSetting("shuffle", false));
+    P.setRepeat(L.getSetting("repeat", "off"));
+  }
+
+  async function restoreBackup(data, mode) {
+    const replace = mode === "replace";
+    state.suppressRefresh = true;
+    try {
+      if (replace) P.clearQueue();
+      const librarySummary = await L.importData(data.library, { mode });
+      const onlineSummary =
+        O && typeof O.importData === "function"
+          ? O.importData(data.online, { mode })
+          : { likes: 0, plays: 0 };
+      if (replace) applyImportedSettings();
+      updateStorageInfo();
+      renderSidebarPlaylists();
+      refreshView({ keepScroll: true });
+      toast(
+        (replace ? "Cadangan dipulihkan: " : "Cadangan digabungkan: ") +
+          librarySummary.addedTracks +
+          " lagu baru · " +
+          librarySummary.mergedTracks +
+          " lagu diperbarui · " +
+          librarySummary.addedPlaylists +
+          " playlist baru · " +
+          onlineSummary.likes +
+          " lagu suka · " +
+          onlineSummary.plays +
+          " statistik putar.",
+        { type: "success", duration: 6500 }
+      );
+      if (librarySummary.missingTracks) {
+        toast(
+          librarySummary.missingTracks +
+            " lagu lokal belum punya file audio. Impor ulang file musiknya untuk memutar.",
+          { icon: "info", duration: 9000 }
+        );
+      }
+    } catch (error) {
+      console.error("[app] gagal memulihkan cadangan:", error);
+      toast("Gagal memulihkan cadangan.", { type: "error", duration: 8000 });
+    } finally {
+      state.suppressRefresh = false;
+    }
+  }
+
+  async function readBackupFile(file) {
+    if (file.size > 25 * 1024 * 1024) {
+      toast("Berkas cadangan terlalu besar (maksimal 25 MB).", { type: "error" });
+      return;
+    }
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch (error) {
+      toast("File cadangan tidak bisa dibaca.", { type: "error" });
+      return;
+    }
+    const invalid = validateBackup(data);
+    if (invalid) {
+      toast(invalid, { type: "error" });
+      return;
+    }
+    const counts = {
+      tracks: data.library.tracks.length,
+      playlists: Array.isArray(data.library.playlists) ? data.library.playlists.length : 0,
+      history: Array.isArray(data.library.history) ? data.library.history.length : 0,
+      likes:
+        data.online && Array.isArray(data.online.likes) ? data.online.likes.length : 0,
+      plays:
+        data.online && Array.isArray(data.online.plays) ? data.online.plays.length : 0
+    };
+    const mode = await chooseBackupMode(counts);
+    if (!mode) return;
+    if (mode === "replace") {
+      const ok = await UI.confirm({
+        title: "Ganti semua data?",
+        message:
+          "Koleksi, playlist, riwayat, dan statistik saat ini akan diganti dengan isi cadangan. File audio asli di perangkatmu tidak terhapus, tetapi lagu perlu diimpor ulang untuk diputar.",
+        confirmLabel: "Ganti data",
+        danger: true,
+        icon: "alert"
+      });
+      if (!ok) return;
+    }
+    await restoreBackup(data, mode);
   }
 
   async function clearLibraryInteractive() {
