@@ -100,7 +100,24 @@ async function readModalTitle(page) {
   return page.locator(".modal-layer .modal").last().locator(".modal__title").textContent();
 }
 
-test("cadangkan, hapus, lalu pulihkan seluruh data", async ({ page }, testInfo) => {
+async function exportBackup(page, testInfo, fileName) {
+  await page.goto("/settings/data");
+  await waitForApp(page);
+  await expect(page.locator('[data-action="settings-export"]')).toBeVisible();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator('[data-action="settings-export"]').click();
+  const download = await downloadPromise;
+
+  const backupPath = testInfo.outputPath(fileName);
+  await fs.mkdir(path.dirname(backupPath), { recursive: true });
+  await download.saveAs(backupPath);
+
+  const backup = JSON.parse(await fs.readFile(backupPath, "utf8"));
+  return { backupPath, backup };
+}
+
+test.beforeEach(async ({ page }) => {
   // Jangan bergantung pada jaringan eksternal saat test.
   await page.route("**/*", (route) => {
     const url = route.request().url();
@@ -116,7 +133,9 @@ test("cadangkan, hapus, lalu pulihkan seluruh data", async ({ page }, testInfo) 
 
   await page.goto("/");
   await dismissOnboarding(page);
+});
 
+test("cadangkan, hapus, lalu pulihkan seluruh data", async ({ page }, testInfo) => {
   // --- 1. Siapkan data awal -------------------------------------------------
   const trackId = await seedLocalTrack(page, "E2E Track.wav", "E2E Track");
   const seeded = await page.evaluate(
@@ -162,19 +181,8 @@ test("cadangkan, hapus, lalu pulihkan seluruh data", async ({ page }, testInfo) 
   expect(seeded.playlistId).toBeTruthy();
 
   // --- 2. Ekspor lewat UI ---------------------------------------------------
-  await page.goto("/settings/data");
-  await waitForApp(page);
-  await expect(page.locator('[data-action="settings-export"]')).toBeVisible();
+  const { backupPath, backup } = await exportBackup(page, testInfo, "vinyl-backup.json");
 
-  const downloadPromise = page.waitForEvent("download");
-  await page.locator('[data-action="settings-export"]').click();
-  const download = await downloadPromise;
-
-  const backupPath = testInfo.outputPath("vinyl-backup.json");
-  await fs.mkdir(path.dirname(backupPath), { recursive: true });
-  await download.saveAs(backupPath);
-
-  const backup = JSON.parse(await fs.readFile(backupPath, "utf8"));
   expect(backup.format).toBe("vinyl-backup");
   expect(backup.version).toBe(1);
   expect(typeof backup.exportedAt).toBe("string");
@@ -368,4 +376,200 @@ test("cadangkan, hapus, lalu pulihkan seluruh data", async ({ page }, testInfo) 
       likes: ["youtube:e2eLiked"],
       plays: [{ id: "youtube:e2ePlayed", playCount: 7 }]
     });
+});
+
+test("mode gabungkan mempertahankan data saat ini", async ({ page }, testInfo) => {
+  // Data A yang akan dicadangkan.
+  const trackA = await seedLocalTrack(page, "Merge A.wav", "Merge A");
+  await page.evaluate(async (id) => {
+    window.AM.Library.createPlaylist("Playlist A", [id]);
+    await window.AM.Library.setSetting("theme", "light");
+    await window.AM.Library.setSetting("volume", 0.42);
+    await window.AM.Library.setSetting("shuffle", true);
+    await window.AM.Library.setSetting("repeat", "all");
+    window.AM.Online.importData(
+      {
+        likes: [
+          {
+            id: "youtube:mergeA",
+            title: "Merge A Liked",
+            artist: "E2E Artist",
+            provider: "youtube",
+            sourceId: "mergeA",
+            duration: 100
+          }
+        ],
+        plays: [
+          {
+            id: "youtube:mergeAPlay",
+            title: "Merge A Played",
+            artist: "E2E Artist",
+            provider: "youtube",
+            sourceId: "mergeAPlay",
+            duration: 100,
+            playCount: 3,
+            lastPlayedAt: 100
+          }
+        ]
+      },
+      { mode: "replace" }
+    );
+  }, trackA);
+
+  const { backupPath, backup } = await exportBackup(page, testInfo, "merge-backup.json");
+  expect(backup.library.tracks.map((track) => track.id)).toEqual([trackA]);
+  expect(backup.online.likes.map((item) => item.id)).toContain("youtube:mergeA");
+
+  // Ganti isi perangkat dengan data B.
+  await page.evaluate(async () => {
+    await window.AM.Library.clearLibrary();
+    window.AM.Online.importData({ likes: [], plays: [] }, { mode: "replace" });
+    await window.AM.Library.setSetting("theme", "dark");
+    await window.AM.Library.setSetting("volume", 0.7);
+    await window.AM.Library.setSetting("shuffle", false);
+    await window.AM.Library.setSetting("repeat", "off");
+  });
+
+  const trackB = await seedLocalTrack(page, "Merge B.wav", "Merge B");
+  await page.evaluate(async (id) => {
+    window.AM.Library.createPlaylist("Playlist B", [id]);
+    window.AM.Online.importData(
+      {
+        likes: [
+          {
+            id: "youtube:mergeB",
+            title: "Merge B Liked",
+            artist: "E2E Artist",
+            provider: "youtube",
+            sourceId: "mergeB",
+            duration: 200
+          },
+          // Duplikat id yang juga ada di cadangan: tidak boleh muncul dua kali.
+          {
+            id: "youtube:mergeA",
+            title: "Merge A Liked",
+            artist: "E2E Artist",
+            provider: "youtube",
+            sourceId: "mergeA",
+            duration: 100
+          }
+        ],
+        plays: [
+          {
+            id: "youtube:mergeBPlay",
+            title: "Merge B Played",
+            artist: "E2E Artist",
+            provider: "youtube",
+            sourceId: "mergeBPlay",
+            duration: 200,
+            playCount: 5,
+            lastPlayedAt: 200
+          },
+          // Statistik lama untuk id yang sama: nilai terbesar yang dipakai.
+          {
+            id: "youtube:mergeAPlay",
+            title: "Merge A Played",
+            artist: "E2E Artist",
+            provider: "youtube",
+            sourceId: "mergeAPlay",
+            duration: 100,
+            playCount: 1,
+            lastPlayedAt: 50
+          }
+        ]
+      },
+      { mode: "merge" }
+    );
+  }, trackB);
+
+  await expect
+    .poll(() => page.evaluate(() => window.AM.Library.state.tracks.length))
+    .toBe(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.AM.Library.state.playlists[0] && window.AM.Library.state.playlists[0].name)
+    )
+    .toBe("Playlist B");
+
+  // Impor mode Gabungkan.
+  await page.setInputFiles("#backupInput", backupPath);
+  await expect
+    .poll(() => readModalTitle(page))
+    .toMatch(/Pulihkan cadangan|Restore backup/);
+  await page.locator(".modal-layer .modal").last().locator(".modal__foot .btn").nth(1).click();
+
+  await expect(
+    page.locator(".toast", { hasText: /Backup merged|Cadangan digabungkan/ })
+  ).toBeVisible({ timeout: 20 * 1000 });
+
+  // Kedua koleksi tetap ada.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.AM.Library.state.tracks
+          .map((track) => ({
+            id: track.id,
+            title: track.title,
+            missingFile: !!track.missingFile
+          }))
+          .sort((a, b) => a.title.localeCompare(b.title))
+      )
+    )
+    .toEqual([
+      { id: trackA, title: "Merge A", missingFile: true },
+      { id: trackB, title: "Merge B", missingFile: false }
+    ]);
+
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.AM.Library.state.playlists
+          .map((playlist) => ({ name: playlist.name, trackIds: playlist.trackIds }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      )
+    )
+    .toEqual([
+      { name: "Playlist A", trackIds: [trackA] },
+      { name: "Playlist B", trackIds: [trackB] }
+    ]);
+
+  // Pengaturan saat ini tidak ditimpa oleh mode gabungkan.
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        theme: window.AM.Library.getSetting("theme", null),
+        volume: window.AM.Library.getSetting("volume", null),
+        shuffle: window.AM.Library.getSetting("shuffle", null),
+        repeat: window.AM.Library.getSetting("repeat", null)
+      }))
+    )
+    .toEqual({ theme: "dark", volume: 0.7, shuffle: false, repeat: "off" });
+
+  // Lagu suka tidak duplikat; statistik memakai nilai terbesar.
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const data = window.AM.Online.exportData();
+        return {
+          likes: data.likes.map((item) => item.id).sort(),
+          plays: data.plays
+            .map((item) => ({ id: item.id, playCount: item.playCount }))
+            .sort((a, b) => a.id.localeCompare(b.id))
+        };
+      })
+    )
+    .toEqual({
+      likes: ["youtube:mergeA", "youtube:mergeB"],
+      plays: [
+        { id: "youtube:mergeAPlay", playCount: 3 },
+        { id: "youtube:mergeBPlay", playCount: 5 }
+      ]
+    });
+
+  // Setelah muat ulang, dua lagu tetap ada dan hanya lagu A yang kehilangan audio.
+  await page.goto("/songs");
+  await waitForApp(page);
+  await expect(page.locator(".track-row")).toHaveCount(2);
+  await expect(page.locator(".track-row__badge")).toHaveCount(1);
+  await expect(page.locator(".track-row__badge")).toHaveText(/File audio belum ada|Audio file missing/);
 });

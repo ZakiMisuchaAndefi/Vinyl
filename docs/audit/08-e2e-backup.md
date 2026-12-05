@@ -18,7 +18,7 @@ Status: selesai dan terverifikasi lokal
 |---|---|
 | `test/e2e/server.js` | Server statis Node bawaan tanpa dependensi. Menyajikan root repo, MIME type yang benar, `Cache-Control: no-store`, fallback SPA ke `index.html`, dan menolak `/api/*` serta berkas internal. |
 | `playwright.config.js` | Konfigurasi Chromium, `baseURL` `http://127.0.0.1:4173`, satu worker, `serviceWorkers: "block"`, trace/screenshot saat gagal, dan `webServer` otomatis. |
-| `test/e2e/backup-restore.spec.js` | Test E2E: siapkan lagu WAV lokal, playlist, pengaturan, lagu suka, dan statistik putar → ekspor lewat tombol → hapus lewat UI → tambah data pengganggu → impor mode **Ganti data** → verifikasi hasil dan badge file audio hilang. |
+| `test/e2e/backup-restore.spec.js` | Dua test E2E: (1) ekspor → hapus lewat UI → data pengganggu → impor **Ganti data**; (2) ekspor → ganti isi perangkat → impor **Gabungkan**. Keduanya memverifikasi track, playlist, pengaturan, lagu suka, statistik putar, dan badge file audio hilang. |
 | `package.json` | Tambah script `test:e2e`; ubah `test` menjadi `node --test "test/*.test.js"` agar folder E2E tidak ikut dipindai. |
 | `.gitignore` | Abaikan `test-results/`, `playwright-report/`, dan `blob-report/`. |
 | `.github/workflows/check.yml` | Job `e2e` terpisah: `npm ci`, pasang Chromium Playwright, jalankan `npm run test:e2e`, unggah laporan bila gagal. |
@@ -49,12 +49,26 @@ Status: selesai dan terverifikasi lokal
 
 Test memblokir permintaan ke host selain `127.0.0.1`, `data:`, dan `blob:` supaya tidak bergantung pada jaringan eksternal.
 
+### Skenario mode Gabungkan
+
+1. Siapkan data A: lagu lokal, playlist, pengaturan `light`/`0.42`/shuffle/repeat, satu lagu suka, dan satu statistik putar.
+2. Ekspor data A.
+3. Kosongkan perpustakaan, lalu siapkan data B: lagu lain, playlist lain, pengaturan `dark`/`0.7`, serta data online B.
+4. Tambahkan juga id lagu suka dan statistik yang sama dengan data A tetapi dengan nilai lebih rendah.
+5. Impor cadangan A dengan mode **Gabungkan**.
+6. Verifikasi:
+   - lagu dan playlist A serta B sama-sama ada;
+   - pengaturan perangkat tetap milik B karena mode gabungkan tidak menerapkan pengaturan cadangan;
+   - lagu suka tidak duplikat;
+   - statistik putar memakai nilai terbesar (`max`), bukan dijumlahkan;
+   - hanya lagu A yang mendapat badge file audio hilang.
+
 ## 4. Perintah dan hasil
 
 ```powershell
 npx playwright install chromium
 npm run test:e2e
-# 1 passed (21.5s)
+# 2 passed (22.2s)
 
 npm test
 # tests 30, pass 30, fail 0
@@ -74,6 +88,7 @@ git diff --check
 
 ## 6. Tindak lanjut
 
-- Tambah skenario E2E untuk mode **Gabungkan** bila alur dasar ini sudah stabil di CI.
+- Pantau job `e2e` di CI pada push/PR berikutnya; bila stabil, pertimbangkan menjadikannya gate rilis.
+- Tambah smoke test desktop Electron dengan Playwright `_electron.launch()` bila dibutuhkan.
 - Evaluasi kembali proxy Invidious saat ada instance publik yang stabil.
 - Lanjutkan review packaging, code signing, dan kepatuhan legal sesuai backlog audit.
