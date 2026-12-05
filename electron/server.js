@@ -52,12 +52,35 @@ const MIME = {
    Pembantu respons
    -------------------------------------------------------------------------- */
 
+// CSP untuk aplikasi desktop. `script-src` sengaja tidak memakai
+// 'unsafe-inline' karena index.html tidak memuat skrip inline. YouTube IFrame
+// API butuh host resmi di script-src/frame-src. `img-src`, `media-src`, dan
+// `connect-src` memakai `https:` karena host Invidious/lossless dipilih saat
+// runtime dan tidak bisa didaftar tetap.
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob: data: https:",
+  "connect-src 'self' https:",
+  "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'"
+].join("; ");
+
 function applyCommonHeaders(res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
   // Halaman aplikasi tidak boleh dibingkai. Ini pertahanan berlapis terhadap
   // clickjacking, sama seperti `X-Frame-Options: DENY` di vercel.json.
   res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Content-Security-Policy", CONTENT_SECURITY_POLICY);
 }
 
 function sendJson(res, statusCode, payload) {

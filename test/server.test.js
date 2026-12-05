@@ -47,6 +47,12 @@ test("server lokal menyajikan berkas aplikasi dan header keamanan", async (t) =>
     assert.match(response.headers.get("content-type"), /text\/html/);
     assert.equal(response.headers.get("x-frame-options"), "DENY");
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    const csp = response.headers.get("content-security-policy") || "";
+    assert.match(csp, /default-src 'self'/);
+    assert.match(csp, /script-src 'self' https:\/\/www\.youtube\.com/);
+    assert.match(csp, /frame-src https:\/\/www\.youtube\.com/);
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
     assert.match(await response.text(), /Vinyl test/);
 
     for (const file of ["/css/base.css", "/js/app.js", "/assets/icon.svg", "/sw.js"]) {
