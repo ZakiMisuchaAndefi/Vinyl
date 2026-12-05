@@ -5,13 +5,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function loadYoutube() {
+function loadYoutube(options) {
+  const opts = options || {};
+  const health = opts.health || { engine: "proxy", innertube: true };
   const source = fs.readFileSync(path.join(__dirname, "..", "js", "youtube.js"), "utf8");
   const window = {
     location: {
-      search: "",
-      hostname: "localhost",
-      origin: "http://127.0.0.1:41730"
+      search: opts.search || "",
+      hostname: opts.hostname || "localhost",
+      origin: opts.origin || "http://127.0.0.1:41730"
     },
     API_BASE: "",
     setTimeout,
@@ -19,7 +21,7 @@ function loadYoutube() {
     fetch: () =>
       Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({ engine: "proxy", innertube: true })
+        json: () => Promise.resolve(health)
       })
   };
   window.window = window;
@@ -119,4 +121,26 @@ test("extractVideoId menerima ID dan beberapa bentuk tautan", () => {
   );
   assert.equal(YT.extractVideoId("https://youtu.be/dQw4w9WgXcQ"), "dQw4w9WgXcQ");
   assert.equal(YT.extractVideoId("bukan tautan"), null);
+});
+
+test("fallbackToIframe memindahkan mesin ke iframe untuk sisa sesi", async () => {
+  const YT2 = loadYoutube({
+    hostname: "vinyl.example",
+    origin: "https://vinyl.example",
+    health: { engine: "invidious", instance: "inv.example.com", innertube: true }
+  });
+
+  await YT2.checkLocalResolver();
+  assert.equal(YT2.getStreamEngine(), "invidious");
+  assert.equal(YT2.getInvidiousHost(), "inv.example.com");
+  assert.match(
+    YT2.audioStreamUrl("dQw4w9WgXcQ"),
+    /^https:\/\/inv\.example\.com\/latest_version\?/
+  );
+
+  assert.equal(YT2.fallbackToIframe(), true);
+  assert.equal(YT2.getStreamEngine(), "iframe");
+  assert.equal(YT2.audioStreamUrl("dQw4w9WgXcQ"), "yt:dQw4w9WgXcQ");
+  // Panggilan kedua tidak mengubah apa pun dan tidak memicu toast lagi.
+  assert.equal(YT2.fallbackToIframe(), false);
 });

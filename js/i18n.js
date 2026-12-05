@@ -382,8 +382,8 @@
       "Removes every song, cover, and playlist from the app. Your original files are untouched.",
     "Volume meluncur turun di akhir lagu lalu naik perlahan di awal lagu berikutnya, jadi perpindahan antar lagu terasa mulus. Bekerja di semua sumber, termasuk FLAC dan YouTube.":
       "Volume fades down at the end of a song and rises gently at the start of the next, so transitions feel seamless. Works with every source, including FLAC and YouTube.",
-    "Koreksi sepuluh pita frekuensi (31 Hz – 16 kHz) lewat Web Audio. Berlaku untuk lagu yang diputar lewat server Vinyl atau file lokal; FLAC dari katalog diputar langsung tanpa pemrosesan.":
-      "Ten-band frequency correction (31 Hz – 16 kHz) through Web Audio. Applies to songs played through the Vinyl server or local files; catalog FLAC plays straight through without processing.",
+    "Koreksi sepuluh pita frekuensi (31 Hz - 16 kHz) lewat Web Audio. Berlaku untuk lagu yang diputar lewat server Vinyl atau file lokal; sumber lintas-origin dan pemutar YouTube iframe diputar langsung tanpa pemrosesan.":
+      "Ten-band frequency correction (31 Hz - 16 kHz) through Web Audio. Applies to songs played through the Vinyl server or local files; cross-origin sources and the YouTube iframe player play straight through without processing.",
     "Titik awal kurva; kamu bisa menyetel tiap pita lewat slider di bawah.":
       "Starting point for the curve; you can adjust each band with the sliders below.",
     "Datar": "Flat",
@@ -587,6 +587,12 @@
     "Standar": "Standard",
     "Terbaik": "Best",
     "Graf Web Audio aktif untuk lagu saat ini.": "The Web Audio graph is active for the current song.",
+    "Pemutar YouTube resmi (iframe) tidak mendukung EQ, kompresor, atau mono. Lagu lokal dan proxy same-origin tetap diproses.":
+      "The official YouTube player (iframe) doesn't support EQ, compressor, or mono. Local songs and the same-origin proxy are still processed.",
+    "Graf Web Audio aktif. Putar lagu untuk melihat apakah sumbernya bisa diproses.":
+      "The Web Audio graph is active. Play a song to see whether its source can be processed.",
+    "Graf aktif, tetapi sumber audio ini lintas-origin sehingga EQ, kompresor, dan mono tidak berlaku untuk lagu ini.":
+      "The graph is active, but this audio source is cross-origin, so EQ, compressor, and mono don't apply to this song.",
     "Graf aktif. FLAC dari katalog diputar tanpa pemrosesan (server katalog tidak mengirim CORS); lagu lain tetap diproses.":
       "Graph active. Catalog FLAC plays without processing (the catalog server doesn't send CORS); other songs are still processed.",
     "Graf audio belum aktif — akan menyala untuk lagu berikutnya.":
@@ -718,6 +724,8 @@
     "Format audio mungkin tidak didukung browser ini.": "This browser may not support the audio format.",
     "Pemutaran diblokir browser. Tekan tombol putar untuk memulai.":
       "Playback was blocked by the browser. Press play to start.",
+    "Beralih ke pemutar YouTube resmi untuk sesi ini. EQ tidak aktif untuk sumber ini.":
+      "Switched to the official YouTube player for this session. EQ is off for this source.",
     "Pemutar HTML5 tidak didukung browser ini": "This browser doesn't support the HTML5 player",
     "Semua lagu YouTube di antrean tidak bisa diputar.": "None of the YouTube songs in the queue can be played.",
     "Video tidak ditemukan atau bersifat privat": "Video not found or private",

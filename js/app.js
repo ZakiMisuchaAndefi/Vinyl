@@ -1231,6 +1231,12 @@
         duration: 5000
       });
     });
+    document.addEventListener("vinyl:engine-fallback", () => {
+      toast("Beralih ke pemutar YouTube resmi untuk sesi ini. EQ tidak aktif untuk sumber ini.", {
+        icon: "info",
+        duration: 7000
+      });
+    });
   }
 
   function dismissYoutubeErrorToast() {
@@ -4979,7 +4985,7 @@
         );
       }).join("") +
       "</div></div></div>" +
-      '<div class="settings-row" data-setting="eq"><div class="settings-row__text"><div class="settings-row__title">Equalizer</div><div class="settings-row__sub">Koreksi sepuluh pita frekuensi (31 Hz – 16 kHz) lewat Web Audio. Berlaku untuk lagu yang diputar lewat server Vinyl atau file lokal; FLAC dari katalog diputar langsung tanpa pemrosesan.</div></div>' +
+      '<div class="settings-row" data-setting="eq"><div class="settings-row__text"><div class="settings-row__title">Equalizer</div><div class="settings-row__sub">Koreksi sepuluh pita frekuensi (31 Hz - 16 kHz) lewat Web Audio. Berlaku untuk lagu yang diputar lewat server Vinyl atau file lokal; sumber lintas-origin dan pemutar YouTube iframe diputar langsung tanpa pemrosesan.</div></div>' +
       '<div class="settings-row__action"><div class="segmented">' +
       '<button class="segmented__btn' + (eqEnabled ? "" : " is-active") + '" type="button" data-action="set-eq" data-value="false">Mati</button>' +
       '<button class="segmented__btn' + (eqEnabled ? " is-active" : "") + '" type="button" data-action="set-eq" data-value="true">Aktif</button>' +

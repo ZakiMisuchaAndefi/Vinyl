@@ -85,6 +85,12 @@
     }
   }
 
+  // "yt:" bukan URL biasa: audio diputar oleh iframe resmi YouTube, yang
+  // tidak pernah melewati graf Web Audio.
+  function isIframeSource(url) {
+    return /^yt:/.test(String(url || ""));
+  }
+
   function eqGains() {
     const stored = setting("eqGains", null);
     const preset = String(setting("eqPreset", "datar"));
@@ -275,8 +281,14 @@
     if (!graphReady()) {
       return "Graf audio belum aktif — akan menyala untuk lagu berikutnya.";
     }
+    if (isIframeSource(lastPreparedUrl)) {
+      return "Pemutar YouTube resmi (iframe) tidak mendukung EQ, kompresor, atau mono. Lagu lokal dan proxy same-origin tetap diproses.";
+    }
+    if (!lastPreparedUrl) {
+      return "Graf Web Audio aktif. Putar lagu untuk melihat apakah sumbernya bisa diproses.";
+    }
     if (!sameOriginSafe(lastPreparedUrl)) {
-      return "Graf aktif. FLAC dari katalog diputar tanpa pemrosesan (server katalog tidak mengirim CORS); lagu lain tetap diproses.";
+      return "Graf aktif, tetapi sumber audio ini lintas-origin sehingga EQ, kompresor, dan mono tidak berlaku untuk lagu ini.";
     }
     return "Graf Web Audio aktif untuk lagu saat ini.";
   }

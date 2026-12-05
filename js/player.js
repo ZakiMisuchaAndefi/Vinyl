@@ -2209,9 +2209,11 @@
     // Pemutar YouTube (iframe) tidak perlu diulang: error di sana berarti
     // video itu memang tidak boleh diputar di luar YouTube.
     const iframeEngine = audio.mode === "youtube" || engine === "iframe";
-    // Invidious punya beberapa format audio; proxy/iframe cukup dua percobaan.
     const invidiousEngine = engine === "invidious" || engine === "unknown";
-    const maxRetries = invidiousEngine ? 4 : 2;
+    // Invidious punya beberapa format audio, tetapi jangan menunggu terlalu
+    // lama: dua format terbaik sudah cukup. Bila keduanya gagal, pemutar
+    // resmi YouTube dipakai untuk sisa sesi (lihat fallbackToIframe).
+    const maxRetries = 2;
 
     if (track.audioRetrying) return;
     const retryCount = Number(track.audioRetryCount) || 0;
@@ -2265,7 +2267,14 @@
       track.iframeTried = true;
       track.audioRetryCount = 0;
       track.audioRetrying = false;
+      // Ingat kegagalan ini untuk sisa sesi: lagu berikutnya langsung memakai
+      // pemutar resmi, bukan mengulang empat percobaan Invidious yang sama.
+      if (typeof AM.Youtube.fallbackToIframe === "function") {
+        AM.Youtube.fallbackToIframe();
+      }
       const sourceId = track.audioVideoId || track.sourceId;
+      state.streamSource = "iframe";
+      if (AM.AudioLab) AM.AudioLab.prepare("yt:" + sourceId);
       audio.src = "yt:" + sourceId;
       setFormat(null, trackId);
       try {

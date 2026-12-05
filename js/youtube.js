@@ -899,6 +899,28 @@
     return track;
   }
 
+  // Invidious gagal total untuk satu lagu. Pindah ke pemutar resmi YouTube
+  // untuk sisa sesi agar lagu berikutnya tidak menunggu retry yang sama.
+  // Kembali ke Invidious saat halaman dimuat ulang (health check baru).
+  function fallbackToIframe() {
+    if (streamEngine === "iframe") return false;
+    streamEngine = "iframe";
+    try {
+      if (
+        typeof document !== "undefined" &&
+        typeof document.dispatchEvent === "function" &&
+        typeof CustomEvent !== "undefined"
+      ) {
+        document.dispatchEvent(
+          new CustomEvent("vinyl:engine-fallback", { detail: { engine: "iframe" } })
+        );
+      }
+    } catch (error) {
+      /* Event hanya untuk UI; abaikan bila tidak didukung. */
+    }
+    return true;
+  }
+
   AM.Youtube = {
     extractVideoId,
     extractPlaylistId,
@@ -919,6 +941,7 @@
     sessionTracks,
     getStreamEngine: () => streamEngine,
     getInvidiousHost: () => invidiousHost,
+    fallbackToIframe,
     setStreamEngine(mode) {
       if (mode === "iframe" || mode === "proxy" || mode === "invidious") streamEngine = mode;
       return streamEngine;
