@@ -97,6 +97,32 @@ test("server lokal melayani fallback SPA untuk path bersih", async (t) => {
   });
 });
 
+test("server lokal menolak Host yang bukan loopback", async (t) => {
+  await withServer(t, async function (url) {
+    const status = await new Promise(function (resolve, reject) {
+      const parsed = new URL(url);
+      const request = require("node:http").request(
+        {
+          host: parsed.hostname,
+          port: parsed.port,
+          method: "GET",
+          path: "/index.html",
+          headers: { Host: "evil.example" }
+        },
+        function (response) {
+          response.resume();
+          response.on("end", function () {
+            resolve(response.statusCode);
+          });
+        }
+      );
+      request.on("error", reject);
+      request.end();
+    });
+    assert.equal(status, 421);
+  });
+});
+
 test("server lokal menolak traversal keluar root", async (t) => {
   await withServer(t, async function (url) {
     // Pakai http.request agar path dikirim apa adanya; fetch menormalkan

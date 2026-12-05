@@ -10,6 +10,7 @@ Status: selesai dan terverifikasi dengan test otomatis
 | S3 | Saat `npm start`, server statis memakai root repo sehingga `.git/`, `node_modules/`, `docs/`, dan `server.ps1` dapat dibaca lewat HTTP lokal. | `electron/server.js` memakai `path.join(__dirname, "..")`; `withinRoot` hanya mencegah traversal, tidak membatasi daftar berkas. |
 | S11 | Server lokal tidak memasang `X-Frame-Options`, padahal `vercel.json` memasang `DENY`. | `applyCommonHeaders` hanya memasang `X-Content-Type-Options` dan `Referrer-Policy`. |
 | S1 | Tidak ada CSP yang ditegakkan di halaman desktop. | `index.html` tidak memuat meta CSP; server lokal tidak memasang header CSP. |
+| S2 | Server lokal tidak memvalidasi header `Host`. | Tidak ada pemeriksaan `req.headers.host`; server hanya listen di `127.0.0.1`. |
 
 Build paket tidak terkena S3 karena `build.files` sudah memakai whitelist, tetapi mode pengembangan tetap membuka seluruh root repo.
 
@@ -17,8 +18,8 @@ Build paket tidak terkena S3 karena `build.files` sudah memakai whitelist, tetap
 
 | Berkas | Perubahan |
 |---|---|
-| `electron/server.js` | Tambah `STATIC_ALLOWLIST` (`index.html`, `manifest.webmanifest`, `sw.js`, `css/`, `js/`, `assets/`) dan `isAllowedStaticFile()`. Path di luar whitelist tidak pernah dibaca: path berekstensi dijawab 404, path bersih tetap mendapat fallback SPA ke `index.html`. Tambah `X-Frame-Options: DENY` dan CSP yang kompatibel dengan YouTube IFrame. `startServer` menerima `port: 0` agar test memakai port bebas. |
-| `test/server.test.js` | Empat test: berkas aplikasi + header, penolakan berkas di luar whitelist, fallback SPA, dan penolakan traversal keluar root. Test juga memeriksa direktif CSP penting. |
+| `electron/server.js` | Tambah `STATIC_ALLOWLIST` (`index.html`, `manifest.webmanifest`, `sw.js`, `css/`, `js/`, `assets/`) dan `isAllowedStaticFile()`. Path di luar whitelist tidak pernah dibaca: path berekstensi dijawab 404, path bersih tetap mendapat fallback SPA ke `index.html`. Tambah `X-Frame-Options: DENY`, CSP yang kompatibel dengan YouTube IFrame, dan validasi `Host` loopback. `startServer` menerima `port: 0` agar test memakai port bebas. |
+| `test/server.test.js` | Lima test: berkas aplikasi + header, penolakan berkas di luar whitelist, fallback SPA, penolakan `Host` asing, dan penolakan traversal keluar root. Test juga memeriksa direktif CSP penting. |
 
 `withinRoot` tetap dipertahankan sebagai lapisan pertama. Whitelist diperiksa pada path hasil resolve, jadi trik seperti `/css/../package.json` tetap ditolak.
 
@@ -31,6 +32,7 @@ Build paket tidak terkena S3 karena `build.files` sudah memakai whitelist, tetap
 | `/css/*`, `/js/*`, `/assets/*` | `200` |
 | `/package.json`, `/docs/*.md`, `/server.ps1`, `/node_modules/*` | `404` |
 | `/%2e%2e%2fpackage.json` | `403` |
+| `Host: evil.example` | `421 Misdirected Request` |
 | Semua respons | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, dan header `Content-Security-Policy` |
 
 CSP yang dipasang:
@@ -62,7 +64,7 @@ frame-ancestors 'none'
 node --check electron/server.js
 node --check test/server.test.js
 node --test test/server.test.js
-# 4 passed
+# 5 passed
 
 npm test
 # tests 34, pass 34, fail 0

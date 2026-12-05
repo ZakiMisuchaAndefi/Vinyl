@@ -204,6 +204,18 @@ function isAllowedStaticFile(root, target) {
   return STATIC_ALLOWLIST.has(relative.split("/")[0]);
 }
 
+// Tolak Host yang bukan loopback. Ini mencegah DNS rebinding: situs jahat yang
+// mengarahkan domainnya ke 127.0.0.1 tetap tidak bisa memakai server lokal.
+function isLoopbackHost(hostHeader, port) {
+  const value = String(hostHeader || "").toLowerCase();
+  const suffix = ":" + port;
+  return (
+    value === "127.0.0.1" + suffix ||
+    value === "localhost" + suffix ||
+    value === "[::1]" + suffix
+  );
+}
+
 function parseRange(header, size) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(String(header || "").trim());
   if (!match) return null;
@@ -341,13 +353,19 @@ function startServer(options) {
   // `port: 0` membiarkan OS memilih port bebas; berguna untuk test.
   const port = opts.port == null ? 41730 : Number(opts.port);
   const host = "127.0.0.1";
+  let boundPort = port;
 
   const server = http.createServer(function (req, res) {
     applyCommonHeaders(res);
 
+    if (!isLoopbackHost(req.headers.host, boundPort)) {
+      sendJson(res, 421, { error: "Host tidak valid." });
+      return;
+    }
+
     let url;
     try {
-      url = new URL(req.url, "http://" + host + ":" + port);
+      url = new URL(req.url, "http://" + host + ":" + boundPort);
     } catch (error) {
       sendJson(res, 400, { error: "Permintaan tidak valid." });
       return;
@@ -385,6 +403,7 @@ function startServer(options) {
       const address = server.address();
       const actualPort =
         address && typeof address === "object" ? address.port : port;
+      boundPort = actualPort;
       resolve({
         server: server,
         port: actualPort,
