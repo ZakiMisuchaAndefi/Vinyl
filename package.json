@@ -26,7 +26,8 @@
   "main": "electron/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.js\"",
+    "test:e2e": "playwright test",
     "dist": "electron-builder --win nsis",
     "dist:portable": "electron-builder --win portable",
     "dist:mac": "electron-builder --mac",
@@ -38,6 +39,7 @@
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "electron": "^45.4.1",
     "electron-builder": "^26.18.0"
   },

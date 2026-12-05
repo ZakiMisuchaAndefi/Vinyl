@@ -7,3 +7,6 @@ dist/
 !.env.example
 Thumbs.db
 .DS_Store
+test-results/
+playwright-report/
+blob-report/
