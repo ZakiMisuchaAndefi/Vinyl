@@ -1572,6 +1572,115 @@
   }
 
   /* ------------------------------------------------------------------------
+     Halaman: Sering Diputar
+     ------------------------------------------------------------------------ */
+
+  function topPlayedView(route) {
+    const localTracks = L.tracksByAdded()
+      .filter((track) => (track.playCount || 0) > 0)
+      .sort(
+        (a, b) =>
+          (b.playCount || 0) - (a.playCount || 0) ||
+          (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0)
+      );
+    const onlineTracks =
+      AM.Online && typeof AM.Online.topTracks === "function"
+        ? AM.Online.topTracks()
+        : [];
+    const total = localTracks.length + onlineTracks.length;
+    const localPlays = localTracks.reduce(
+      (sum, track) => sum + (track.playCount || 0),
+      0
+    );
+    const onlinePlays = onlineTracks.reduce(
+      (sum, track) => sum + (track.playCount || 0),
+      0
+    );
+    const totalPlays = localPlays + onlinePlays;
+
+    if (!total) {
+      return {
+        title: "Sering Diputar",
+        html:
+          '<div class="page page--panel">' +
+          pageHead("Sering Diputar", {
+            eyebrow: "Perpustakaan",
+            sub: "Lagu yang paling sering kamu putar."
+          }) +
+          emptyState({
+            icon: "chart",
+            title: "Belum ada lagu yang sering diputar",
+            text: "Putar beberapa lagu — lokal atau dari YouTube — lalu kembali ke halaman ini untuk melihat peringkatnya.",
+            actions:
+              '<a class="btn btn--primary" href="/search">' +
+              icon("search") +
+              "<span>Cari lagu</span></a>" +
+              '<a class="btn btn--secondary" href="/browse">' +
+              icon("compass") +
+              "<span>Jelajahi</span></a>"
+          }) +
+          "</div>"
+      };
+    }
+
+    return {
+      title: "Sering Diputar",
+      html:
+        '<div class="page page--panel">' +
+        pageHead("Sering Diputar", {
+          eyebrow: "Perpustakaan",
+          sub:
+            plural(total, "lagu") +
+            " · " +
+            plural(totalPlays, "putaran") +
+            " · lokal dan YouTube",
+          actions:
+            '<button class="btn btn--primary btn--small" type="button" data-action="play-top">' +
+            icon("play") +
+            "<span>Putar</span></button>" +
+            '<button class="btn btn--secondary btn--small" type="button" data-action="shuffle-top">' +
+            icon("shuffle") +
+            "<span>Acak</span></button>"
+        }) +
+        (localTracks.length
+          ? section(
+              "Dari perpustakaan",
+              tracklist(localTracks, {
+                queue: { type: "top" },
+                showAlbum: true
+              }),
+              {
+                sub:
+                  plural(localTracks.length, "lagu") +
+                  " · " +
+                  plural(localPlays, "putaran")
+              }
+            )
+          : "") +
+        (onlineTracks.length
+          ? section(
+              "Dari YouTube",
+              onlineTracklist(onlineTracks, {
+                queue: {
+                  type: "top",
+                  provider: "youtube",
+                  label: "Sering Diputar"
+                }
+              }),
+              {
+                sub:
+                  plural(onlineTracks.length, "lagu") +
+                  " · " +
+                  plural(onlinePlays, "putaran") +
+                  " · tersimpan di perangkat ini"
+              }
+            )
+          : "") +
+        "</div>"
+    };
+  }
+
+  /* ------------------------------------------------------------------------
      Halaman: Artis
      ------------------------------------------------------------------------ */
 
@@ -2359,6 +2468,7 @@
     browse: browseView,
     radio: radioView,
     recent: recentView,
+    top: topPlayedView,
     settings: settingsView,
     artists: artistsView,
     albums: albumsView,

@@ -21,6 +21,7 @@
     "browse",
     "radio",
     "recent",
+    "top",
     "settings",
     "artists",
     "albums",
@@ -40,6 +41,7 @@
     browse: "browse",
     radio: "radio",
     recent: "recent",
+    top: "top",
     settings: "settings",
     artists: "artists",
     albums: "albums",
@@ -2741,6 +2743,10 @@
         return shuffleLibrary();
       case "shuffle-recent":
         return shuffleRecent();
+      case "play-top":
+        return playTop(false);
+      case "shuffle-top":
+        return playTop(true);
       case "clear-history":
         return clearHistoryInteractive();
       case "play-favorites":
@@ -3302,6 +3308,7 @@
     if (queue.type === "favorites") return "Suka";
     if (queue.type === "online-favorites") return "Suka · YouTube";
     if (queue.type === "recent") return "Terbaru";
+    if (queue.type === "top") return queue.label || "Sering Diputar";
     return "Perpustakaan";
   }
 
@@ -3441,6 +3448,20 @@
       return;
     }
     playQueueIds(ids, null, { type: "recent", label: "Riwayat" }, true);
+  }
+
+  async function playTop(shuffle) {
+    const ids = idsFromQueue({ type: "top" });
+    if (!ids.length) {
+      toast("Belum ada lagu yang sering diputar.", { icon: "info" });
+      return;
+    }
+    playQueueIds(
+      ids,
+      shuffle ? null : ids[0],
+      { type: "top", label: "Sering Diputar" },
+      shuffle
+    );
   }
 
   async function clearHistoryInteractive() {

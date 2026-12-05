@@ -261,6 +261,14 @@
       "Tap the heart on any song — including YouTube songs — to save it here.",
     "Semua lagu": "All songs",
     "Lagu teratas": "Top songs",
+    "Sering Diputar": "Most Played",
+    "Lagu yang paling sering kamu putar.": "The songs you play the most.",
+    "lokal dan YouTube": "local and YouTube",
+    "putaran": "plays",
+    "Belum ada lagu yang sering diputar": "No most-played songs yet",
+    "Belum ada lagu yang sering diputar.": "No most-played songs yet.",
+    "Putar beberapa lagu — lokal atau dari YouTube — lalu kembali ke halaman ini untuk melihat peringkatnya.":
+      "Play a few songs — local or from YouTube — then come back to this page to see the ranking.",
     "Lagu galau": "Sad songs",
     "Terbaru": "Newest",
     "A–Z": "A–Z",
@@ -923,6 +931,11 @@
     numberRule("^" + NUMBER + "\\s+lagu\\s+·\\s+tersimpan di perangkat ini$", (n) => n + (n === "1" ? " song" : " songs") + " · stored on this device"),
     numberRule("^" + NUMBER + "\\s+lagu\\s+·\\s+streaming penuh$", (n) => n + (n === "1" ? " song" : " songs") + " · full streaming"),
     numberRule("^" + NUMBER + "\\s+lagu\\s+yang kamu tandai$", (n) => n + (n === "1" ? " liked song" : " liked songs")),
+    numberRule("^" + NUMBER + "\\s+putaran$", (n) => n + (n === "1" ? " play" : " plays")),
+    numberRule("^" + NUMBER + "\\s+putaran\\s+·\\s+lokal dan YouTube$", (n) =>
+      n + (n === "1" ? " play" : " plays") + " · local and YouTube"),
+    numberRule("^" + NUMBER + "\\s+putaran\\s+·\\s+tersimpan di perangkat ini$", (n) =>
+      n + (n === "1" ? " play" : " plays") + " · stored on this device"),
     numberRule("^" + NUMBER + "\\s+lagu\\s+dalam riwayat\\s+·\\s+terbaru di atas$", (n) => n + (n === "1" ? " song" : " songs") + " in history · newest first"),
     numberRule("^" + NUMBER + "\\s+artis\\s+di koleksimu$", (n) => n + (n === "1" ? " artist" : " artists") + " in your collection"),
     numberRule("^Berikutnya\\s+·\\s+" + NUMBER + "\\s+lagu$", (n) => "Up next · " + n + (n === "1" ? " song" : " songs")),
