@@ -3158,10 +3158,34 @@
       return O.likedTrackIds();
     }
     if (type === "top") {
-      return L.tracksByAdded()
+      const rows = L.tracksByAdded()
         .filter((track) => (track.playCount || 0) > 0)
-        .sort((a, b) => (b.playCount || 0) - (a.playCount || 0))
-        .map((track) => track.id);
+        .map((track) => ({
+          id: track.id,
+          playCount: track.playCount || 0,
+          lastPlayedAt: track.lastPlayedAt || 0
+        }));
+      if (O && typeof O.topTracks === "function") {
+        O.topTracks().forEach((track) => {
+          rows.push({
+            id: track.id,
+            playCount: track.playCount || 0,
+            lastPlayedAt: track.lastPlayedAt || 0
+          });
+        });
+      }
+      const seen = new Set();
+      return rows
+        .sort((a, b) =>
+          (b.playCount || 0) - (a.playCount || 0) ||
+          (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0)
+        )
+        .filter((row) => {
+          if (!row.id || seen.has(row.id)) return false;
+          seen.add(row.id);
+          return true;
+        })
+        .map((row) => row.id);
     }
     if (type === "songs") {
       const sort = state.currentRoute && state.currentRoute.name === "songs"

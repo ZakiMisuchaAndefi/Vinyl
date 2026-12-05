@@ -2367,7 +2367,9 @@
       state.isPlaying = true;
       if (state.currentId && state.markedId !== state.currentId) {
         state.markedId = state.currentId;
-        if (!AM.Online || !AM.Online.isOnlineId(state.currentId)) {
+        if (AM.Online && AM.Online.isOnlineId(state.currentId)) {
+          AM.Online.markPlayed(state.currentId);
+        } else {
           AM.Library.markPlayed(state.currentId);
         }
       }

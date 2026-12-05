@@ -14,6 +14,8 @@
   const MAX_TRACKS = 3000;
   const LIKES_KEY = "musik.online.likes.v1";
   const LIKES_MAX = 500;
+  const PLAYS_KEY = "musik.online.plays.v1";
+  const PLAYS_MAX = 1000;
 
   const state = {
     provider: "youtube",
@@ -42,6 +44,7 @@
   const listeners = new Map();
   const likedMap = new Map();
   let likedOrder = [];
+  const playMap = new Map();
 
   /* ------------------------------------------------------------------------
      Event & helper
@@ -90,6 +93,11 @@
   function rememberTrack(track) {
     if (!track || !track.id) return;
     track.liked = likedMap.has(track.id);
+    const played = playMap.get(track.id);
+    if (played) {
+      track.playCount = played.playCount;
+      track.lastPlayedAt = played.lastPlayedAt;
+    }
     tracks.set(track.id, track);
     if (tracks.size > MAX_TRACKS) {
       const first = tracks.keys().next();
@@ -211,6 +219,138 @@
     persistLikes();
     emit("likeschange", { id, liked: nowLiked, track: source });
     return nowLiked;
+  }
+
+  /* ------------------------------------------------------------------------
+     Statistik putar lagu online
+     Disimpan terpisah dari lagu suka agar jumlah putar bertahan setelah
+     halaman dimuat ulang. Data lagu ikut disimpan supaya Most Played tetap
+     bisa diputar walau hasil pencarian sudah tidak ada di memori.
+     ------------------------------------------------------------------------ */
+
+  function playSnapshot(saved) {
+    const clean = plainTrack(saved);
+    if (!clean || !isOnlineId(clean.id)) return null;
+    const playCount = Math.floor(Number(saved && saved.playCount));
+    if (!Number.isFinite(playCount) || playCount <= 0) return null;
+    clean.playCount = playCount;
+    clean.lastPlayedAt = Math.max(0, Number(saved && saved.lastPlayedAt) || 0);
+    return clean;
+  }
+
+  function loadPlays() {
+    try {
+      const raw = window.localStorage.getItem(PLAYS_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      const list = Array.isArray(data)
+        ? data
+        : data && Array.isArray(data.tracks)
+          ? data.tracks
+          : [];
+      list.slice(0, PLAYS_MAX).forEach((saved) => {
+        const clean = playSnapshot(saved);
+        if (!clean || playMap.has(clean.id)) return;
+        playMap.set(clean.id, clean);
+        rememberTrack(clean);
+      });
+    } catch (error) {
+      console.warn("[online] gagal memuat statistik putar:", error);
+    }
+  }
+
+  function persistPlays() {
+    try {
+      const list = Array.from(playMap.values())
+        .sort((a, b) => (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0))
+        .slice(0, PLAYS_MAX)
+        .map((entry) => {
+          const clean = plainTrack(entry);
+          if (!clean) return null;
+          clean.playCount = Math.max(0, Math.floor(Number(entry.playCount) || 0));
+          clean.lastPlayedAt = Math.max(0, Number(entry.lastPlayedAt) || 0);
+          return clean;
+        })
+        .filter(Boolean);
+      window.localStorage.setItem(
+        PLAYS_KEY,
+        JSON.stringify({ version: 1, tracks: list })
+      );
+    } catch (error) {
+      console.warn("[online] gagal menyimpan statistik putar:", error);
+    }
+  }
+
+  function markPlayed(input) {
+    const id = typeof input === "string" ? input : input && input.id;
+    if (!id || !isOnlineId(id)) return 0;
+    const source =
+      (input && typeof input === "object" ? input : null) ||
+      tracks.get(id) ||
+      likedMap.get(id) ||
+      playMap.get(id);
+    if (!source) return 0;
+
+    const now = Date.now();
+    const previous = playMap.get(id);
+    const count =
+      Math.max(0, Math.floor(Number(previous && previous.playCount) || 0)) + 1;
+    const saved = plainTrack(source);
+    if (!saved) return 0;
+    saved.playCount = count;
+    saved.lastPlayedAt = now;
+    playMap.set(id, saved);
+
+    if (playMap.size > PLAYS_MAX) {
+      let oldestId = "";
+      let oldestAt = Infinity;
+      playMap.forEach((entry, key) => {
+        const at = Number(entry.lastPlayedAt) || 0;
+        if (at < oldestAt) {
+          oldestAt = at;
+          oldestId = key;
+        }
+      });
+      if (oldestId && oldestId !== id) playMap.delete(oldestId);
+    }
+
+    const live = tracks.get(id);
+    if (live) {
+      live.playCount = count;
+      live.lastPlayedAt = now;
+    }
+
+    persistPlays();
+    emit("playschange", { id, track: live || saved, playCount: count });
+    return count;
+  }
+
+  function getPlayCount(id) {
+    const entry = playMap.get(String(id || ""));
+    return entry ? entry.playCount : 0;
+  }
+
+  function topTracks(limit) {
+    const list = [];
+    playMap.forEach((entry, id) => {
+      const live = tracks.get(id);
+      const track = plainTrack(live || entry);
+      if (!track) return;
+      track.playCount = Math.max(0, Math.floor(Number(entry.playCount) || 0));
+      track.lastPlayedAt = Math.max(0, Number(entry.lastPlayedAt) || 0);
+      if (!track.playCount) return;
+      list.push(track);
+    });
+    list.sort((a, b) => {
+      const count = b.playCount - a.playCount;
+      if (count) return count;
+      return (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0);
+    });
+    return typeof limit === "number" ? list.slice(0, Math.max(0, limit)) : list;
+  }
+
+  function topTrackIds(limit) {
+    return topTracks(limit).map((track) => track.id);
   }
 
   function rememberResultSet(provider, query, list, meta) {
@@ -661,6 +801,7 @@
   }
 
   loadLikes();
+  loadPlays();
 
   AM.Online = {
     prepare,
@@ -679,6 +820,10 @@
     isLiked,
     likedTracks,
     likedTrackIds,
-    likesCount: () => likedOrder.length
+    likesCount: () => likedOrder.length,
+    markPlayed,
+    getPlayCount,
+    topTracks,
+    topTrackIds
   };
 })(window.AM = window.AM || {});
