@@ -19,6 +19,7 @@ Build paket tidak terkena S3 karena `build.files` sudah memakai whitelist, tetap
 | Berkas | Perubahan |
 |---|---|
 | `electron/server.js` | Tambah `STATIC_ALLOWLIST` (`index.html`, `manifest.webmanifest`, `sw.js`, `css/`, `js/`, `assets/`) dan `isAllowedStaticFile()`. Path di luar whitelist tidak pernah dibaca: path berekstensi dijawab 404, path bersih tetap mendapat fallback SPA ke `index.html`. Tambah `X-Frame-Options: DENY`, CSP yang kompatibel dengan YouTube IFrame, dan validasi `Host` loopback. `startServer` menerima `port: 0` agar test memakai port bebas. |
+| `vercel.json` | Selaraskan CSP `Report-Only` dengan kebijakan desktop: izinkan YouTube IFrame API di `script-src`/`frame-src`, `data:` di `media-src`, dan `worker-src`/`manifest-src`/`font-src`. |
 | `test/server.test.js` | Lima test: berkas aplikasi + header, penolakan berkas di luar whitelist, fallback SPA, penolakan `Host` asing, dan penolakan traversal keluar root. Test juga memeriksa direktif CSP penting. |
 
 `withinRoot` tetap dipertahankan sebagai lapisan pertama. Whitelist diperiksa pada path hasil resolve, jadi trik seperti `/css/../package.json` tetap ditolak.
@@ -89,7 +90,7 @@ Uji CSP dengan Playwright terhadap server lokal asli:
 
 ## 5. Yang belum dikerjakan
 
-- CSP baru dipasang di server lokal Electron. `vercel.json` masih memakai `Content-Security-Policy-Report-Only`; bila kebijakan yang sama mau ditegakkan di web, uji dulu di Vercel dengan domain produksi.
+- CSP baru dipasang sebagai enforced di server lokal Electron. `vercel.json` masih memakai `Content-Security-Policy-Report-Only`, tetapi kebijakannya sudah diselaraskan dengan versi desktop agar laporan tidak dipenuhi host YouTube yang sah. Bila mau ditegakkan di web, uji dulu di Vercel dengan domain produksi.
 - Whitelist ini hanya untuk server lokal Electron. `test/e2e/server.js` dan `server.ps1` punya kebutuhan sendiri dan tidak diubah di langkah ini.
 
 ## 6. Tindak lanjut
