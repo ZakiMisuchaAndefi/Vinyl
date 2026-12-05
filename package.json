@@ -28,6 +28,7 @@
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
     "test:e2e": "playwright test",
+    "check:size": "node scripts/check-size.js",
     "dist": "electron-builder --win nsis",
     "dist:portable": "electron-builder --win portable",
     "dist:mac": "electron-builder --mac",
@@ -52,6 +53,10 @@
       "buildResources": "build"
     },
     "afterPack": "scripts/after-pack-mac.js",
+    "electronLanguages": [
+      "en-US",
+      "id"
+    ],
     "files": [
       "index.html",
       "manifest.webmanifest",
@@ -59,6 +64,7 @@
       "css/**/*",
       "js/**/*",
       "assets/**/*",
+      "!assets/figma-ref/**/*",
       "api/**/*",
       "electron/**/*",
       "build/icon.ico",

@@ -68,6 +68,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
+      - name: Periksa ukuran build
+        run: npm run check:size
+
   macos:
     # Dijalankan setelah Windows supaya kedua job tidak mengunggah ke release
     # secara bersamaan.
