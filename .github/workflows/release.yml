@@ -62,11 +62,44 @@ jobs:
       - name: Jalankan test
         run: npm test
 
+      - name: Siapkan sertifikat Windows (opsional)
+        id: signing
+        shell: pwsh
+        env:
+          WIN_CERT_LINK_VALUE: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CERT_PASSWORD_VALUE: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          # Windows memakai WIN_CSC_LINK eksplisit; auto-discovery hanya untuk macOS.
+          "CSC_IDENTITY_AUTO_DISCOVERY=false" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          if ([string]::IsNullOrWhiteSpace($env:WIN_CERT_LINK_VALUE) -or [string]::IsNullOrWhiteSpace($env:WIN_CERT_PASSWORD_VALUE)) {
+            Write-Host "Sertifikat Windows tidak tersedia; build akan unsigned."
+            "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            exit 0
+          }
+          "WIN_CSC_LINK=$($env:WIN_CERT_LINK_VALUE)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "WIN_CSC_KEY_PASSWORD=$($env:WIN_CERT_PASSWORD_VALUE)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
       - name: Bangun dan terbitkan installer
         run: npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Verifikasi tanda tangan Windows
+        if: steps.signing.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem dist -Filter "Vinyl-Setup-*.exe" -File |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          if (-not $installer) {
+            throw "Installer tidak ditemukan di dist/."
+          }
+          $signature = Get-AuthenticodeSignature $installer.FullName
+          if ($signature.Status -ne "Valid") {
+            throw "Tanda tangan $($installer.Name) tidak valid: $($signature.Status)"
+          }
+          Write-Host "Tanda tangan valid: $($signature.SignerCertificate.Subject)"
 
       - name: Periksa ukuran build
         run: npm run check:size
