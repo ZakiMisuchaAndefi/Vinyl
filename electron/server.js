@@ -55,6 +55,9 @@ const MIME = {
 function applyCommonHeaders(res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
+  // Halaman aplikasi tidak boleh dibingkai. Ini pertahanan berlapis terhadap
+  // clickjacking, sama seperti `X-Frame-Options: DENY` di vercel.json.
+  res.setHeader("X-Frame-Options", "DENY");
 }
 
 function sendJson(res, statusCode, payload) {
@@ -159,6 +162,25 @@ function withinRoot(root, target) {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
+// Hanya berkas aplikasi yang boleh disajikan server lokal. Tanpa whitelist,
+// `npm start` ikut membuka `.git/`, `node_modules/`, `docs/`, `server.ps1`,
+// dan berkas lain di root repo. Daftar ini sama dengan `build.files` yang
+// dikemas ke app.asar.
+const STATIC_ALLOWLIST = new Set([
+  "index.html",
+  "manifest.webmanifest",
+  "sw.js",
+  "css",
+  "js",
+  "assets"
+]);
+
+function isAllowedStaticFile(root, target) {
+  const relative = path.relative(root, target).replace(/\\/g, "/");
+  if (!relative) return true;
+  return STATIC_ALLOWLIST.has(relative.split("/")[0]);
+}
+
 function parseRange(header, size) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(String(header || "").trim());
   if (!match) return null;
@@ -261,6 +283,14 @@ function serveStatic(req, res, root, pathname) {
     });
   }
 
+  if (!isAllowedStaticFile(root, target)) {
+    // Berkas di luar whitelist tidak pernah dibaca. Path bersih tetap
+    // mendapat fallback SPA; path berekstensi dijawab 404 tanpa membocorkan
+    // apakah berkas itu ada.
+    fallbackToIndex();
+    return;
+  }
+
   fs.stat(target, function (error, stats) {
     if (!error && stats.isDirectory()) {
       target = path.join(target, "index.html");
@@ -285,7 +315,8 @@ function serveStatic(req, res, root, pathname) {
 function startServer(options) {
   const opts = options || {};
   const root = path.resolve(opts.root || path.join(__dirname, ".."));
-  const port = Number(opts.port) || 41730;
+  // `port: 0` membiarkan OS memilih port bebas; berguna untuk test.
+  const port = opts.port == null ? 41730 : Number(opts.port);
   const host = "127.0.0.1";
 
   const server = http.createServer(function (req, res) {
@@ -328,10 +359,13 @@ function startServer(options) {
     server.once("error", reject);
     server.listen(port, host, function () {
       server.removeListener("error", reject);
+      const address = server.address();
+      const actualPort =
+        address && typeof address === "object" ? address.port : port;
       resolve({
         server: server,
-        port: port,
-        url: "http://" + host + ":" + port
+        port: actualPort,
+        url: "http://" + host + ":" + actualPort
       });
     });
   });
