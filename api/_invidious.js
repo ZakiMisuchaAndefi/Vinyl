@@ -5,13 +5,53 @@
    YouTube menolak permintaan audio dari IP datacenter Vercel, jadi pemutaran
    audio di browser memakai instance Invidious publik. Modul ini dipakai
    /api/health untuk menentukan mesin audio yang aktif.
+
+   Daftar instance dapat diganti operator lewat env INVIDIOUS_HOSTS
+   (pisahkan dengan koma/spasi). Secara default hanya instance bawaan yang
+   dipakai; audit mencatat bahwa menambah instance publik baru menimbulkan
+   risiko kepercayaan/legal, jadi itu tidak dilakukan otomatis.
    ========================================================================== */
 
-const INSTANCES = ["yt.chocolatemoo53.com"];
+const DEFAULT_HOSTS = ["yt.chocolatemoo53.com"];
 const PROBE_TIMEOUT = 3000;
 const CACHE_TTL = 5 * 60 * 1000;
+const HOST_PATTERN = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{2,5})?$/;
 
 let chosen = { host: "", at: 0 };
+
+// Normalisasi satu entri: buang skema dan garis miring akhir; tolak nilai
+// yang menyertakan path, query, atau karakter aneh.
+function normalizeHost(value) {
+  let host = String(value || "").trim().toLowerCase();
+  if (!host) return "";
+  host = host.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (!host || host.length > 253) return "";
+  if (host.includes("/") || host.includes("?") || host.includes("#")) return "";
+  if (!HOST_PATTERN.test(host)) return "";
+  return host;
+}
+
+// Ubah string env menjadi daftar host unik yang valid.
+function parseHosts(value) {
+  const seen = new Set();
+  const hosts = [];
+  for (const raw of String(value || "").split(/[,;\s]+/)) {
+    const host = normalizeHost(raw);
+    if (!host || seen.has(host)) continue;
+    seen.add(host);
+    hosts.push(host);
+  }
+  return hosts;
+}
+
+// Env menggantikan daftar bawaan bila berisi host valid; selain itu pakai
+// bawaan. Tidak pernah menggabungkan instance publik tambahan secara diam-diam.
+function resolveInstances(value) {
+  const configured = parseHosts(value);
+  return configured.length ? configured : DEFAULT_HOSTS.slice();
+}
+
+const INSTANCES = resolveInstances(process.env.INVIDIOUS_HOSTS);
 
 async function reachable(host) {
   const controller = new AbortController();
@@ -45,4 +85,4 @@ async function pick(force) {
   return "";
 }
 
-module.exports = { pick };
+module.exports = { pick, parseHosts, resolveInstances, DEFAULT_HOSTS };
