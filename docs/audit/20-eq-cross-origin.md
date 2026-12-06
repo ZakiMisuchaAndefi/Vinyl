@@ -73,3 +73,19 @@ Hasil:
 - Jalur `graph-cors` tidak diuji end-to-end di CI karena membutuhkan sumber media lintas-origin yang hidup dan mengirim CORS. Fallback ke elemen langsung adalah jaring pengamannya.
 - Cache kegagalan CORS berlaku 10 menit; bila instance mulai mengirim CORS, percobaan berikutnya setelah TTL akan memakai graf lagi.
 - Kegagalan non-CORS (mis. codec tidak didukung) pada rute CORS juga memicu satu percobaan langsung sebelum penanganan error biasa; ini menambah satu request, bukan kegagalan pemutaran.
+
+## 7. Retry dan fallback juga memilih ulang rute
+
+Setiap kali pemutar mengganti sumber ke URL baru, rute elemen ditentukan lagi
+sebelum `audio.src` disetel:
+
+| Jalur | Sebelum | Sesudah |
+|---|---|---|
+| FLAC gagal lalu kembali ke audio YouTube | elemen bisa tetap langsung (tanpa EQ) | `prepare(streamUrl)` → same-origin memakai graf |
+| Retry format Invidious berikutnya | rute lama terbawa | `prepare(streamUrl)` memakai host/format baru |
+| Kandidat video YouTube lain | rute lama terbawa | `prepare(candidateUrl)` |
+| `tryCorsFallback` | — | sengaja `useRouted(false)` tanpa prepare agar tidak mencoba CORS lagi |
+| Reload setelah stall | — | URL sama, rute tidak berubah |
+
+Dengan begitu EQ tidak hilang hanya karena lagu melewati jalur cadangan, dan
+`crossOrigin` dari sumber lama tidak terbawa ke sumber baru.

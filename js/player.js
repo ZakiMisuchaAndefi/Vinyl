@@ -2260,6 +2260,9 @@
     if (state.streamSource === "lossless" && track && track.provider === "youtube" && AM.Youtube) {
       if (!track.losslessRetried && state.losslessUrl) {
         track.losslessRetried = true;
+        if (AM.AudioLab && typeof AM.AudioLab.prepare === "function") {
+          AM.AudioLab.prepare(state.losslessUrl);
+        }
         audio.src = state.losslessUrl;
         audio.load();
         try {
@@ -2279,6 +2282,12 @@
         typeof AM.Youtube.audioStreamUrl === "function" ? AM.Youtube.audioStreamUrl(sourceId) : "";
       if (streamUrl) {
         const shouldPlay = state.pendingPlay || state.isPlaying;
+        // Sumber pengganti bisa berada di origin berbeda dari FLAC (mis.
+        // /api/stream same-origin). Pilih ulang rute agar EQ tetap berlaku
+        // dan crossOrigin lama tidak terbawa.
+        if (AM.AudioLab && typeof AM.AudioLab.prepare === "function") {
+          AM.AudioLab.prepare(streamUrl);
+        }
         audio.src = streamUrl;
         audio.load();
         if (typeof AM.Youtube.formatFor === "function") {
@@ -2362,6 +2371,11 @@
         return;
       }
       if (streamUrl) {
+        // Format Invidious berikutnya bisa punya perilaku CORS yang berbeda;
+        // tentukan rute sebelum src disetel.
+        if (AM.AudioLab && typeof AM.AudioLab.prepare === "function") {
+          AM.AudioLab.prepare(streamUrl);
+        }
         audio.src = streamUrl;
         audio.load();
         if (typeof AM.Youtube.formatFor === "function") {
@@ -2419,6 +2433,9 @@
         track.audioRetrying = true;
         track.audioFailed = false;
         state.playError = null;
+        if (AM.AudioLab && typeof AM.AudioLab.prepare === "function") {
+          AM.AudioLab.prepare(candidateUrl);
+        }
         audio.src = candidateUrl;
         audio.load();
         if (typeof AM.Youtube.formatFor === "function") {
