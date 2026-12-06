@@ -14,6 +14,12 @@
   // Harus di bawah batas respons Vercel (4,5 MB).
   const CHUNK = 4 * 1024 * 1024;
 
+  // Status HTTP sementara (server sibuk/jaringan) yang layak dicoba ulang.
+  // Status lain seperti 400/404/416 dianggap final dan langsung dilaporkan.
+  const RETRY_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+  const RETRY_LIMIT = 3;
+  const RETRY_BASE_DELAY = 400;
+
   const active = new Map();
 
   function toast(message, options) {
@@ -129,6 +135,64 @@
      Pengambilan berkas per potongan
      ------------------------------------------------------------------------ */
 
+  function delay(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  // Ambil satu potongan (fetch + baca body). Kegagalan jaringan dan body
+  // setengah terkirim dibiarkan tanpa tanda `permanent` agar dicoba ulang;
+  // penolakan server yang jelas ditandai `permanent` agar tidak diulang.
+  async function fetchChunk(url, start, end) {
+    const response = await fetch(url, {
+      headers: { Range: "bytes=" + start + "-" + end },
+      cache: "no-store"
+    });
+
+    if (!response.ok) {
+      if (RETRY_STATUS.has(response.status)) {
+        try {
+          if (response.body && typeof response.body.cancel === "function") {
+            await response.body.cancel();
+          }
+        } catch (error) {
+          /* Abaikan; koneksi akan dibuang saat dicoba ulang. */
+        }
+        throw new Error("Server sibuk (" + response.status + ").");
+      }
+      const data = await response.json().catch(() => null);
+      const error = new Error((data && data.error) || "Server tidak dapat mengambil audio.");
+      error.permanent = true;
+      throw error;
+    }
+
+    // Body bisa terputus di tengah; error ini juga layak dicoba ulang.
+    const buffer = await response.arrayBuffer();
+    return {
+      buffer,
+      type: response.headers.get("content-type") || "",
+      range: /^bytes\s+\d+-\d+\/(\d+|\*)$/i.exec(
+        String(response.headers.get("content-range") || "")
+      )
+    };
+  }
+
+  // Ulangi potongan yang sama (posisi `start` tidak berubah) sampai batas
+  // percobaan. `onRetry` opsional dipakai untuk memberi tahu pengguna.
+  async function fetchChunkWithRetry(url, start, end, onRetry) {
+    let attempt = 0;
+    for (;;) {
+      try {
+        return await fetchChunk(url, start, end);
+      } catch (error) {
+        if (error && error.permanent) throw error;
+        if (attempt >= RETRY_LIMIT) throw error;
+        attempt += 1;
+        if (onRetry) onRetry(attempt, error);
+        await delay(RETRY_BASE_DELAY * Math.pow(2, attempt - 1));
+      }
+    }
+  }
+
   async function fetchBlob(url, options) {
     const opts = options || {};
     const parts = [];
@@ -138,35 +202,21 @@
 
     for (let guard = 0; guard < 500; guard += 1) {
       const end = start + CHUNK - 1;
-      const response = await fetch(url, {
-        headers: { Range: "bytes=" + start + "-" + end },
-        cache: "no-store"
-      });
+      const chunk = await fetchChunkWithRetry(url, start, end, opts.onRetry);
 
-      if (!response.ok) {
-        const data = await response.json().catch(() => null);
-        throw new Error((data && data.error) || "Server tidak dapat mengambil audio.");
+      if (!type && chunk.type && !chunk.type.includes("application/octet-stream")) {
+        type = chunk.type;
       }
+      if (chunk.range && chunk.range[1] !== "*") total = Number(chunk.range[1]) || total;
 
-      if (!type) {
-        const header = response.headers.get("content-type") || "";
-        if (header && !header.includes("application/octet-stream")) type = header;
-      }
-
-      const buffer = await response.arrayBuffer();
-      const range = /^bytes\s+\d+-\d+\/(\d+|\*)$/i.exec(
-        String(response.headers.get("content-range") || "")
-      );
-      if (range && range[1] !== "*") total = Number(range[1]) || total;
-
-      if (!buffer.byteLength) break;
-      parts.push(buffer);
-      start += buffer.byteLength;
+      if (!chunk.buffer.byteLength) break;
+      parts.push(chunk.buffer);
+      start += chunk.buffer.byteLength;
       if (opts.onProgress) opts.onProgress(start, total);
 
       if (total > 0 && start >= total) break;
       // Server mengirim seluruh berkas dalam satu respons.
-      if (!range) break;
+      if (!chunk.range) break;
     }
 
     if (!parts.length) throw new Error("Berkas audio kosong.");
@@ -191,7 +241,11 @@
         apiBase() + "/api/download?track=" + encodeURIComponent(result.id),
         {
           type: "audio/flac",
-          onProgress: (done, total) => progress(handle, track, "FLAC", done, total)
+          onProgress: (done, total) => progress(handle, track, "FLAC", done, total),
+          onRetry: (attempt) => updateToast(
+            handle,
+            "Koneksi terputus. Mencoba lagi “" + track.title + "” (" + attempt + "/" + RETRY_LIMIT + ")…"
+          )
         }
       );
       const name = fileName(track, extensionOf(file.type, ".flac"));
@@ -228,7 +282,11 @@
 
     updateToast(handle, "Mengunduh “" + track.title + "” · audio 0%");
     const file = await fetchBlob(apiBase() + base, {
-      onProgress: (done, total) => progress(handle, track, "audio", done, total)
+      onProgress: (done, total) => progress(handle, track, "audio", done, total),
+      onRetry: (attempt) => updateToast(
+        handle,
+        "Koneksi terputus. Mencoba lagi “" + track.title + "” (" + attempt + "/" + RETRY_LIMIT + ")…"
+      )
     });
     const extension = extensionOf(file.type, ".webm");
     const name = fileName(track, extension);
