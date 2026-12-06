@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const { Readable } = require("stream");
 const lib = require("./_lib");
-
-// Setiap respons dibatasi 1 MB (206 Partial Content). Browser otomatis meminta
-// potongan berikutnya. Penting: Google Video menolak (403) permintaan byte-range
-// yang lebih besar dari ~1 MB untuk URL InnerTube, jadi jangan dinaikkan.
-const CHUNK = 1024 * 1024;
+const { buildRange } = require("./_range");
 
 async function fetchAllowedRange(target, range, headers) {
   let current = target;
@@ -57,30 +53,15 @@ module.exports = async (req, res) => {
     entry = { url: target, headers: { "User-Agent": lib.VISIONOS_UA } };
   }
 
-  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ""));
   const total = Number(new URL(entry.url).searchParams.get("clen"));
-  const hasTotal = Number.isSafeInteger(total) && total > 0;
-  let range;
-  if (m && m[1] === "" && m[2] !== "") {
-    const requested = Number(m[2]);
-    if (hasTotal && Number.isSafeInteger(requested) && requested > 0) {
-      const length = Math.min(requested, CHUNK, total);
-      range = "bytes=" + (total - length) + "-" + (total - 1);
-    } else {
-      range = "bytes=-" + m[2];
-    }
-  } else {
-    const start = m && m[1] ? parseInt(m[1], 10) : 0;
-    const asked = m && m[2] ? parseInt(m[2], 10) : Infinity;
-    if (hasTotal && start >= total) {
-      res.statusCode = 416;
-      res.setHeader("Content-Range", "bytes */" + total);
-      res.setHeader("Accept-Ranges", "bytes");
-      return res.end();
-    }
-    const end = Math.min(asked, start + CHUNK - 1, hasTotal ? total - 1 : Infinity);
-    range = "bytes=" + start + "-" + end;
+  const parsed = buildRange(req.headers.range, total);
+  if (parsed.invalid) {
+    res.statusCode = 416;
+    res.setHeader("Content-Range", "bytes */" + total);
+    res.setHeader("Accept-Ranges", "bytes");
+    return res.end();
   }
+  const range = parsed.range;
 
   try {
     const upstream = await fetchAllowedRange(entry.url, range, entry.headers);
