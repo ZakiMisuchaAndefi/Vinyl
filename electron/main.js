@@ -16,6 +16,7 @@ const path = require("path");
 const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { startServer } = require("./server");
+const diagnostics = require("./diagnostics");
 
 const PORT = 41730;
 const APP_URL = "http://127.0.0.1:" + PORT + "/";
@@ -341,6 +342,8 @@ function fail(message, detail) {
 }
 
 app.whenReady().then(function () {
+  // Log lokal untuk mendiagnosis crash. Tidak mengubah perilaku aplikasi.
+  const diag = diagnostics.install(app);
   app.setAboutPanelOptions({
     applicationName: "Vinyl",
     applicationVersion: app.getVersion(),
@@ -368,6 +371,12 @@ app.whenReady().then(function () {
     })
     .catch(function (error) {
       const taken = error && (error.code === "EADDRINUSE" || error.code === "EACCES");
+      if (diag) {
+        diag.log("error", "server-gagal", {
+          code: error && error.code,
+          message: error && error.message
+        });
+      }
       fail(
         "Vinyl tidak bisa dijalankan",
         taken
