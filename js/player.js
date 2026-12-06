@@ -1710,6 +1710,7 @@
     track.audioFailed = false;
     track.audioRetryCount = 0;
     track.audioRetrying = false;
+    track.audioCorsFallbackTried = false;
     track.iframeTried = false;
     track.stallRetries = 0;
     stallTicks = 0;
@@ -1947,6 +1948,7 @@
       track.audioFailed = false;
       track.audioRetryCount = 0;
       track.audioRetrying = false;
+      track.audioCorsFallbackTried = false;
       track.iframeTried = false;
       track.losslessRetried = false;
       track.stallRetries = 0;
@@ -2180,6 +2182,41 @@
   /* ------------------------------------------------------------------------
      Event audio
      ------------------------------------------------------------------------ */
+
+  // Sumber lintas-origin yang dicoba lewat graf bisa gagal karena CORS.
+  // Jangan langsung menandai lagu gagal: pindah ke elemen langsung (tanpa
+  // graf, tanpa crossOrigin) di posisi yang sama, lalu mainkan. Host yang
+  // menolak CORS diingat agar lagu berikutnya langsung memakai rute langsung.
+  function tryCorsFallback() {
+    if (!AM.AudioLab || typeof AM.AudioLab.markCors !== "function") return false;
+    if (!audio.element || audio.mode === "youtube") return false;
+    if (audio.element.crossOrigin !== "anonymous") return false;
+    const track = currentTrack();
+    if (!track || track.audioCorsFallbackTried) return false;
+    const source = audio.getAttribute("src");
+    if (!source) return false;
+
+    track.audioCorsFallbackTried = true;
+    AM.AudioLab.markCors(source, false);
+
+    const position = Math.max(0, Number(audio.currentTime) || 0);
+    if (state.pendingSeek == null && position > 0) state.pendingSeek = position;
+
+    // Elemen routed sudah menempel graf dan tidak bisa dilepas; elemen
+    // langsung tidak pernah menempel graf sehingga audio tetap terdengar.
+    audio.useRouted(false);
+    audio.src = source;
+    audio.load();
+    try {
+      const attempt = audio.play();
+      if (attempt && typeof attempt.catch === "function") {
+        attempt.catch((error) => reportPlayFailure(track, error));
+      }
+    } catch (error) {
+      reportPlayFailure(track, error);
+    }
+    return true;
+  }
 
   async function handleAudioError() {
     if (!state.currentId) return;
@@ -2572,6 +2609,7 @@
     audio.addEventListener("ended", handleEnded);
 
     audio.addEventListener("error", () => {
+      if (tryCorsFallback()) return;
       handleAudioError();
     });
 
@@ -2587,6 +2625,17 @@
       const token = state.loadToken;
       const trackId = state.currentId;
       refreshFormat(trackId, token).catch(() => {});
+      // Rute CORS yang berhasil diputar dicatat agar pengaturan status
+      // menampilkan informasi yang benar dan host yang sama dipakai lagi.
+      if (
+        AM.AudioLab &&
+        typeof AM.AudioLab.markCors === "function" &&
+        audio.element &&
+        audio.element.crossOrigin === "anonymous"
+      ) {
+        const source = audio.getAttribute("src");
+        if (source) AM.AudioLab.markCors(source, true);
+      }
       // Fade-in setelah perpindahan otomatis bermula di sini, saat lagu
       // berikutnya benar-benar berbunyi.
       if (state.fadeInPending) {

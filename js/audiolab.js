@@ -53,6 +53,12 @@
   let gestureArmed = false;
   let lastPreparedUrl = "";
 
+  // Sumber lintas-origin hanya bisa diproses bila mengirim header CORS.
+  // Status per origin diingat sebentar agar lagu berikutnya tidak mencoba
+  // rute yang sudah terbukti gagal.
+  const CORS_TTL = 10 * 60 * 1000;
+  const corsHosts = new Map();
+
   /* ---------------------------------------------------------------- util */
 
   function setting(key, fallback) {
@@ -89,6 +95,49 @@
   // tidak pernah melewati graf Web Audio.
   function isIframeSource(url) {
     return /^yt:/.test(String(url || ""));
+  }
+
+  function originOf(url) {
+    const value = String(url || "");
+    if (!value) return "";
+    try {
+      const u = new URL(value, window.location.href);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+      return u.origin;
+    } catch (error) {
+      return "";
+    }
+  }
+
+  // Boleh mencoba rute CORS bila origin belum pernah gagal (atau cache sudah
+  // kedaluwarsa). Same-origin selalu boleh.
+  function canAttemptCors(url) {
+    const origin = originOf(url);
+    if (!origin) return false;
+    if (origin === window.location.origin) return true;
+    const cached = corsHosts.get(origin);
+    if (!cached) return true;
+    if (Date.now() - cached.at >= CORS_TTL) return true;
+    return cached.ok === true;
+  }
+
+  function markCors(url, ok) {
+    const origin = originOf(url);
+    if (!origin || origin === window.location.origin) return false;
+    corsHosts.set(origin, { ok: !!ok, at: Date.now() });
+    return true;
+  }
+
+  // Keputusan rute murni (tanpa menyentuh elemen): "graph", "graph-cors",
+  // atau "direct". Dipakai prepare() dan bisa diuji terpisah.
+  function routeFor(url) {
+    const value = String(url || "");
+    if (!wantsGraph()) return "direct";
+    if (isIframeSource(value)) return "direct";
+    if (!sameOriginSafe(value)) {
+      return canAttemptCors(value) ? "graph-cors" : "direct";
+    }
+    return "graph";
   }
 
   function eqGains() {
@@ -244,12 +293,8 @@
     const engine = AM.Media && AM.Media.instance;
     if (!engine || typeof engine.useRouted !== "function") return false;
 
-    if (!wantsGraph()) {
-      engine.useRouted(false);
-      return false;
-    }
-    if (!sameOriginSafe(lastPreparedUrl)) {
-      // FLAC lintas-origin: rute langsung agar tetap terdengar.
+    const route = routeFor(lastPreparedUrl);
+    if (route === "direct") {
       engine.useRouted(false);
       return false;
     }
@@ -260,7 +305,10 @@
       engine.useRouted(false);
       return false;
     }
-    engine.useRouted(true);
+    // Sumber lintas-origin memerlukan crossOrigin="anonymous" agar Web Audio
+    // tidak menghasilkan senyap. Bila ternyata CORS ditolak, player akan
+    // kembali ke elemen langsung (lihat tryCorsFallback di player.js).
+    engine.useRouted(true, { crossOrigin: route === "graph-cors" });
     applySettings();
     return true;
   }
@@ -288,7 +336,12 @@
       return "Graf Web Audio aktif. Putar lagu untuk melihat apakah sumbernya bisa diproses.";
     }
     if (!sameOriginSafe(lastPreparedUrl)) {
-      return "Graf aktif, tetapi sumber audio ini lintas-origin sehingga EQ, kompresor, dan mono tidak berlaku untuk lagu ini.";
+      const origin = originOf(lastPreparedUrl);
+      const cached = origin ? corsHosts.get(origin) : null;
+      if (cached && cached.ok === false) {
+        return "Graf aktif, tetapi sumber ini menolak CORS sehingga EQ, kompresor, dan mono tidak berlaku. Audio tetap diputar langsung.";
+      }
+      return "Graf aktif. Sumber lintas-origin diproses bila mengizinkan CORS; bila tidak, audio diputar langsung tanpa efek.";
     }
     return "Graf Web Audio aktif untuk lagu saat ini.";
   }
@@ -298,6 +351,8 @@
     PRESETS,
     eqGains,
     prepare,
+    routeFor,
+    markCors,
     activate,
     applySettings,
     setBand,

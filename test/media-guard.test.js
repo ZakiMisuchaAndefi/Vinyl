@@ -19,6 +19,7 @@ function fakeElement() {
     getAttribute() {
       return null;
     },
+    setAttribute() {},
     addEventListener(type, handler) {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type).add(handler);
@@ -116,6 +117,23 @@ test("error pemutar YouTube untuk video lain diabaikan", function () {
   };
   engine.handlePlayerError({ data: 100 });
   assert.equal(errors, 0);
+});
+
+test("useRouted menyetel crossOrigin hanya saat rute CORS diminta", function () {
+  const AM = boot();
+  const engine = AM.Media.create(fakeElement());
+  const routed = engine.routedElement();
+
+  engine.useRouted(true, { crossOrigin: true });
+  assert.equal(engine.element, routed);
+  assert.equal(routed.crossOrigin, "anonymous");
+
+  engine.useRouted(false);
+  assert.equal(engine.element, engine.directElement);
+  assert.equal(engine.element.crossOrigin, null);
+
+  engine.useRouted(true, { crossOrigin: false });
+  assert.equal(engine.element.crossOrigin, null);
 });
 
 test("getter paused mengikuti elemen audio dan status pemutar YouTube", function () {

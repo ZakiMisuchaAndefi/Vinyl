@@ -216,8 +216,17 @@
 
     // Tukar elemen aktif. Dipanggil AM.AudioLab.prepare() di antara lagu,
     // sebelum audio.src disetel, jadi tidak ada pemutaran yang terpotong.
-    useRouted(routed) {
+    // `options.crossOrigin` menyalakan mode CORS untuk sumber lintas-origin
+    // yang mengizinkan Web Audio; atribut harus disetel sebelum src.
+    useRouted(routed, options) {
       const target = routed ? this.routedElement() : this.directElement;
+      const crossOrigin = !!(options && options.crossOrigin);
+      try {
+        if (crossOrigin) target.crossOrigin = "anonymous";
+        else target.crossOrigin = null;
+      } catch (error) {
+        /* Atribut crossOrigin tidak didukung; rute tetap dicoba. */
+      }
       if (target === this.element) return this.element;
 
       const previous = this.element;
