@@ -541,6 +541,22 @@
     AM.Library.recordHistory(track);
   }
 
+  // Jumlah putar dihitung saat lagu benar-benar diputar (ambang sama dengan
+  // riwayat), bukan begitu elemen audio mulai bersuara. Dengan begitu skip
+  // beberapa detik tidak menambah "Sering Diputar". Sekali per pemuatan;
+  // memutar ulang lagu yang sama di sesi berikutnya tetap dihitung.
+  function maybeMarkPlayed() {
+    const track = currentTrack();
+    if (!track || !track.id) return;
+    if (state.markedId === track.id) return;
+    state.markedId = track.id;
+    if (AM.Online && AM.Online.isOnlineId(track.id)) {
+      AM.Online.markPlayed(track.id);
+    } else {
+      AM.Library.markPlayed(track.id);
+    }
+  }
+
   /* ------------------------------------------------------------------------
      Snapshot pemutaran
      Lagu lokal dipulihkan dari perpustakaan, lagu online membutuhkan salinan
@@ -2106,7 +2122,12 @@
     // Lagu pendek (< 30 detik) dicatat saat selesai, karena ambang 30 detik
     // tidak akan pernah tercapai.
     const track = currentTrack();
-    if (track && track.duration > 0 && track.duration < 30) maybeRecordHistory();
+    if (track && track.duration > 0 && track.duration < 30) {
+      // Lagu pendek tidak akan mencapai ambang 30 detik, jadi akhir lagu
+      // adalah bukti sah bahwa lagu benar-benar diputar.
+      maybeMarkPlayed();
+      maybeRecordHistory();
+    }
     if (sleepMode === "track") {
       finishSleep();
       return;
@@ -2543,14 +2564,6 @@
     audio.addEventListener("play", () => {
       state.pendingPlay = false;
       state.isPlaying = true;
-      if (state.currentId && state.markedId !== state.currentId) {
-        state.markedId = state.currentId;
-        if (AM.Online && AM.Online.isOnlineId(state.currentId)) {
-          AM.Online.markPlayed(state.currentId);
-        } else {
-          AM.Library.markPlayed(state.currentId);
-        }
-      }
       updateMediaSession(currentTrack());
       emit("statechange", getState());
       writeSnapshot(true);
@@ -2575,7 +2588,14 @@
         buffered: bufferedRatio()
       });
       writeSnapshot();
-      if (state.currentTime >= 30) maybeRecordHistory();
+      const counted =
+        AM.PlaybackPolicy && typeof AM.PlaybackPolicy.shouldCountPlay === "function"
+          ? AM.PlaybackPolicy.shouldCountPlay(state.currentTime, false)
+          : state.currentTime >= 30;
+      if (counted) {
+        maybeMarkPlayed();
+        maybeRecordHistory();
+      }
       // Transisi lagu: cek apakah lagu hampir habis dan fade harus mulai.
       tickCrossfade();
     });
