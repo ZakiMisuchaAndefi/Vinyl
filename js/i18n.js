@@ -309,7 +309,6 @@
     "Lagu dihapus dari perpustakaan.": "Song removed from your library.",
     "Lagu dihapus dari playlist.": "Song removed from the playlist.",
     "Hapus dari Suka": "Remove from Liked",
-    "Hapus dari suka": "Remove from Liked",
     "Sukai semua lagu": "Like all songs",
     "Sukai album": "Like album",
     "Diperbarui": "Updated",
@@ -435,7 +434,6 @@
     "Saat kecepatan diubah, nada tetap seperti aslinya. Berlaku di pemutar elemen audio; pemutar YouTube IFrame selalu mempertahankan nada.":
       "When the speed changes, the pitch stays as it was. Applies to the audio-element player; the YouTube IFrame player always preserves pitch.",
     "Status pemrosesan": "Processing status",
-    "Datar": "Flat",
     "Bass": "Bass",
     "Rock": "Rock",
     "Vinyl sudah terpasang": "Vinyl is installed",
@@ -541,7 +539,6 @@
     "Disarankan": "Suggested",
     "Atur Timer tidur": "Set sleep timer",
     "Batalkan timer": "Cancel timer",
-    "Belum tidur": "Still up",
     "Maksimal": "Maximum",
     "Equalizer": "Equalizer",
     "Transisi lagu": "Crossfade",
@@ -570,7 +567,6 @@
     "Berkas lokal": "Local file",
     "Berkas lokal (browser)": "Local file (browser)",
     "berkas lokal": "local file",
-    "Mendeteksi…": "Detecting…",
     "Mendeteksi.": "Detecting…",
     "internet": "the internet",
     "Proxy audio lokal": "Local audio proxy",
@@ -675,7 +671,6 @@
     "Lagu sudah ada di playlist yang dipilih.": "The song is already in the selected playlist.",
     "Masukkan nama": "Enter a name",
     "Misalnya: Lagu untuk malam": "For example: Songs for the night",
-    "Maksimal": "Maximum",
     "Pilih lagu untuk melihat lirik": "Pick a song to see the lyrics",
     "Ketuk baris untuk melompat": "Tap a line to jump",
     "Ketuk baris mana pun untuk melompat ke bagian lagu itu.":
@@ -733,7 +728,6 @@
     "Gagal menyimpan data.": "Couldn't save the data.",
     "Penyimpanan dibatalkan.": "Storage canceled.",
     "Menyimpan ke perangkat": "Saving to device",
-    "tersimpan di browser.": "saved in the browser.",
     "Tersimpan di perangkat ini.": "Stored on this device.",
     "Koleksi tersimpan di IndexedDB browser ini": "Collection stored in this browser's IndexedDB",
     "Penyimpanan browser tidak tersedia. Impor hanya bertahan selama tab ini terbuka. Jalankan lewat server lokal untuk penyimpanan permanen.":
@@ -798,7 +792,6 @@
     "Tidak ada lagu baru yang ditambahkan.": "No new songs were added.",
     "Antrean kosong.": "The queue is empty.",
     "Antrean dibersihkan.": "Queue cleared.",
-    "Tidak ada yang diputar": "Nothing playing",
 
     /* PWA */
     "Pasang lewat menu browser: ⋮ → “Pasang aplikasi” atau “Instal Vinyl”.":
@@ -837,7 +830,6 @@
       "Just a first name or nickname. Stored on this device.",
     "Nama panggilan": "Display name",
     "Nama kamu": "Your name",
-    "Nama panggilan": "Display name",
     "Pilih tampilan": "Choose your",
     "favoritmu.": "favorite look.",
     "Bisa diganti kapan saja di Pengaturan → Tampilan.":
@@ -853,16 +845,12 @@
     "Di perangkat ini": "On this device",
     "Disukai": "Liked",
     "Pertanyaan": "Question",
-    "Putar": "Play",
     "Musik": "Music",
-    "Impor musik": "Import music",
-    "Nama panggilan": "Display name",
     "Maksimal 24 karakter.": "Maximum 24 characters.",
     "Maksimal 24 karakter": "Maximum 24 characters",
     "Vinyl menyapamu dengan": "Vinyl greets you with",
 
     /* Format & istilah audio */
-    "Format audio:": "Audio format:",
     "Format audio:": "Audio format:",
     "Kodek": "Codec",
     "Codec": "Codec",
@@ -883,7 +871,6 @@
     "Lokal": "Local",
     "Online": "Online",
     "Tersimpan": "Saved",
-    "Diperbarui": "Updated",
     "Ditambahkan": "Added",
     "Baru ditambahkan": "Newly added",
     "Direkomendasikan": "Recommended",
@@ -892,7 +879,6 @@
     "Harian": "Daily",
     "Semua": "All",
     "Satu": "One",
-    "Lagu ini": "This song",
 
     /* Frasa status umum */
     "Berhasil": "Success",
@@ -916,7 +902,6 @@
       "The link you opened may no longer exist, or the album/playlist was deleted.",
     "Kembali ke Beranda": "Back to Home",
     "Belum ada apa-apa di sini": "Nothing here yet",
-    "Lainnya": "Others"
   };
 
   /* ------------------------------------------------------------------------

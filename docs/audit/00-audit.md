@@ -221,7 +221,7 @@ Catatan: memperluas `/api/stream` untuk mem-proxy Invidious berarti `api/_lib.js
 | F5 | **Sedang** | Precache service worker tidak memuat `js/i18n.js` dan `js/vendor/pinyin-pro.js`, padahal keduanya dimuat oleh `index.html`. Pada kunjungan offline pertama, terjemahan/romanisasi bisa gagal sampai runtime cache terisi. **Tindak lanjut:** `sw.js` `SHELL` kini memuat keduanya (`sw.js:28-29`). | `sw.js:28-29`; `index.html:474-476` |
 | F6 | Rendah | Karakter rusak di `js/youtube.js:264` (lihat A9) juga berdampak pada kualitas parsing judul hasil pencarian. | `js/youtube.js:264` |
 | F7 | Info | Dokumentasi yang ada: `README.md`, `CHANGELOG.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `CODE_OF_CONDUCT.md`, `PLAN.md` (root), template GitHub, Dependabot. `docs/testing/` dan `docs/decisions/` belum ada; `docs/` hanya berisi `preview-home.png` dan audit ini. | `git ls-files`; `docs/` |
-| F8 | Rendah | Tidak ada test kelengkapan terjemahan i18n; `js/i18n.js` 1.366 baris dan menjadi salah satu berkas terbesar. | `js/i18n.js` |
+| F8 | Rendah | Tidak ada test kelengkapan terjemahan i18n; `js/i18n.js` 1.366 baris dan menjadi salah satu berkas terbesar. **Tindak lanjut:** `test/i18n.test.js` memeriksa kunci duplikat, nilai kosong, dan pemetaan inti. Test menemukan **15 entri duplikat** (nilai identik) yang sudah dihapus. | `js/i18n.js`; `test/i18n.test.js`; `docs/audit/17-i18n-dedupe.md` |
 
 ### Catatan
 
