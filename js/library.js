@@ -150,6 +150,16 @@
     });
   }
 
+  // Kegagalan menulis data tidak boleh hilang diam-diam. Saat penyimpanan
+  // penuh, peristiwa `storagefull` dipancarkan agar UI bisa memberi tahu
+  // pengguna bahwa perubahan terbaru mungkin tidak bertahan setelah reload.
+  function reportStorageFailure(operation, error) {
+    console.warn("[library] gagal menyimpan " + operation + ":", error);
+    if (AM.StorageHealth && AM.StorageHealth.isQuotaError(error)) {
+      emit("storagefull", { operation });
+    }
+  }
+
   function invalidate() {
     derived.albums = null;
     derived.artists = null;
@@ -522,9 +532,7 @@
       .slice(0, HISTORY_MAX);
     invalidate();
     emit("historychange", { entry, history: state.history.slice() });
-    store.put("history", entry).catch((error) => {
-      console.warn("[library] gagal menyimpan riwayat:", error);
-    });
+    store.put("history", entry).catch((error) => reportStorageFailure("riwayat", error));
     return entry;
   }
 
@@ -842,6 +850,9 @@
         summary.addedIds.push(trackId);
       } catch (error) {
         console.error("[library] gagal mengimpor", file && file.name, error);
+        if (AM.StorageHealth && AM.StorageHealth.isQuotaError(error)) {
+          emit("storagefull", { operation: "impor" });
+        }
         summary.failed += 1;
         summary.errors.push({
           name: (file && file.name) || "File",
@@ -934,7 +945,7 @@
     try {
       await store.put("tracks", track);
     } catch (error) {
-      console.warn("[library] gagal menyimpan durasi", error);
+      reportStorageFailure("durasi lagu", error);
     }
     return true;
   }
@@ -975,7 +986,7 @@
     try {
       await store.put("tracks", track);
     } catch (error) {
-      console.warn("[library] gagal menyimpan favorit", error);
+      reportStorageFailure("favorit", error);
     }
     return track.liked;
   }
@@ -988,7 +999,7 @@
     track.updatedAt = track.lastPlayedAt;
     invalidate();
     emit("trackupdate", { track });
-    store.put("tracks", track).catch(() => {});
+    store.put("tracks", track).catch((error) => reportStorageFailure("statistik putar", error));
   }
 
   async function updateTrack(trackId, patch) {
@@ -1081,9 +1092,7 @@
     };
     state.playlists.unshift(playlist);
     state.playlistById.set(playlist.id, playlist);
-    store.put("playlists", playlist).catch((error) => {
-      console.warn("[library] gagal menyimpan playlist", error);
-    });
+    store.put("playlists", playlist).catch((error) => reportStorageFailure("playlist", error));
     emit("playlistschange", { playlist });
     emit("change", { reason: "playlist", playlistId: playlist.id });
     return playlist;
@@ -1104,7 +1113,7 @@
     try {
       await store.put("playlists", playlist);
     } catch (error) {
-      console.warn("[library] gagal menyimpan playlist", error);
+      reportStorageFailure("playlist", error);
     }
     emit("playlistschange", { playlist });
     emit("change", { reason: "playlist", playlistId });
@@ -1140,7 +1149,7 @@
     });
     if (added) {
       playlist.updatedAt = Date.now();
-      await store.put("playlists", playlist).catch(() => {});
+      await store.put("playlists", playlist).catch((error) => reportStorageFailure("playlist", error));
       emit("playlistschange", { playlist });
       emit("change", { reason: "playlist-tracks", playlistId });
     }
@@ -1156,7 +1165,7 @@
     const removed = before - playlist.trackIds.length;
     if (removed) {
       playlist.updatedAt = Date.now();
-      await store.put("playlists", playlist).catch(() => {});
+      await store.put("playlists", playlist).catch((error) => reportStorageFailure("playlist", error));
       emit("playlistschange", { playlist });
       emit("change", { reason: "playlist-tracks", playlistId });
     }
@@ -1172,7 +1181,7 @@
     ids.splice(toIndex, 0, moved);
     playlist.trackIds = ids;
     playlist.updatedAt = Date.now();
-    await store.put("playlists", playlist).catch(() => {});
+    await store.put("playlists", playlist).catch((error) => reportStorageFailure("playlist", error));
     emit("playlistschange", { playlist });
     emit("change", { reason: "playlist-order", playlistId });
   }
@@ -1264,7 +1273,7 @@
     try {
       await store.put("settings", { key, value });
     } catch (error) {
-      console.warn("[library] gagal menyimpan pengaturan", error);
+      reportStorageFailure("pengaturan", error);
     }
     return value;
   }

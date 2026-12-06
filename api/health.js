@@ -15,6 +15,9 @@ module.exports = async (req, res) => {
   const engine = onVercel ? (instance ? "invidious" : "iframe") : "proxy";
 
   res.json({
+    // `innertube` berarti endpoint pencarian/radio (InnerTube) tersedia di
+    // server; `engine` adalah jalur audio yang harus dipakai klien. Di web,
+    // audio memakai Invidious/iframe meski pencarian tetap lewat InnerTube.
     innertube: true,
     ytdlp: false,
     ffmpeg: false,

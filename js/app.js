@@ -5874,6 +5874,18 @@
      ------------------------------------------------------------------------ */
 
   function bindLibraryEvents() {
+    // Penyimpanan penuh: beri tahu sekali agar pengguna tidak merasa data
+    // (lagu/playlist/pengaturan) hilang diam-diam setelah memuat ulang.
+    let storageFullNotified = false;
+    L.on("storagefull", () => {
+      if (storageFullNotified) return;
+      storageFullNotified = true;
+      toast(
+        "Penyimpanan browser hampir penuh. Perubahan terbaru mungkin tidak tersimpan. Cadangkan data lalu kosongkan sebagian ruang, misalnya dengan menghapus lagu yang tidak dipakai.",
+        { icon: "alert", duration: 14000 }
+      );
+    });
+
     L.on("change", (detail) => {
       const reason = detail && detail.reason;
       updateStorageInfo();

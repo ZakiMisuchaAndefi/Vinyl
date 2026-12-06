@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const rl = require("../api/_ratelimit");
 
 const handlers = {
+  health: require("../api/health"),
   search: require("../api/search"),
   radio: require("../api/radio"),
   resolve: require("../api/resolve"),
@@ -111,4 +112,24 @@ test("endpoint ber-rate-limit mengirim header batas", async function () {
 test("stream tidak memasang header rate limit", async function () {
   const result = await call("stream", { id: "short" });
   assert.equal(result.headers["X-RateLimit-Limit"], undefined);
+});
+
+// I8: `innertube` menandakan pencarian/radio tersedia di server, sedangkan
+// `engine` adalah jalur audio. Di server lokal engine = proxy dan audio
+// same-origin bisa diproses Web Audio.
+test("health non-Vercel: engine proxy dan audio bisa diproses", async function () {
+  const previous = process.env.VERCEL;
+  delete process.env.VERCEL;
+  try {
+    const result = await call("health", {});
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.body.engine, "proxy");
+    assert.equal(result.body.innertube, true);
+    assert.equal(result.body.instance, null);
+    assert.equal(result.body.canProcessAudio, true);
+    assert.equal(result.body.downloads, true);
+  } finally {
+    if (previous === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous;
+  }
 });
