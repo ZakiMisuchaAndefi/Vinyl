@@ -1186,9 +1186,11 @@
           ? "File audio lagu ini belum ada di perangkat. Impor ulang file musiknya untuk memutar."
           : error && error.code === "audio-unavailable" && error.message
             ? error.message
-            : track && track.online
-              ? "Tidak dapat memutar " + title + " dari internet. Periksa koneksi lalu coba lagi."
-              : "Tidak dapat memutar " + title + ". Format mungkin tidak didukung browser.";
+            : error && error.code === "stalled" && error.message
+              ? error.message
+              : track && track.online
+                ? "Tidak dapat memutar " + title + " dari internet. Periksa koneksi lalu coba lagi."
+                : "Tidak dapat memutar " + title + ". Format mungkin tidak didukung browser.";
 
       // Penting: jangan pernah melompat otomatis ke lagu berikutnya. Pengguna
       // harus tetap di lagu ini, melihat penyebabnya, dan memilih sendiri.

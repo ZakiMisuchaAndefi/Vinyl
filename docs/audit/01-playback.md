@@ -140,5 +140,6 @@ Catatan perilaku:
 - Watchdog dilewati saat lagu masih dimuat (`loadedTrackId !== currentId`), saat seek, dan saat mode YouTube iframe (pemutar resmi punya buffer sendiri).
 - `stallRetries` direset setiap lagu baru dimuat dan setiap `retryCurrent()`, sehingga tidak ada loop reload lintas lagu.
 - Posisi disimpan di `state.pendingSeek` sebelum reload, lalu diterapkan pada `loadedmetadata`; pengguna kembali ke titik yang sama, bukan ke awal lagu.
+- `js/app.js` menampilkan pesan khusus untuk `error.code === "stalled"` agar pengguna tahu penyebabnya, tetap dengan tombol **Coba lagi/Lewati**.
 
 Verifikasi: `node --check js/player.js`, `node --check js/media.js`, `npm test` → **50 test lulus**, dan `npm run smoke:playback` tetap memutar audio normal (`playError: null`). Watchdog itu sendiri baru aktif setelah ~20 detik tanpa kemajuan, jadi tidak tersentuh oleh smoke test berdurasi singkat; verifikasi kebuntuan nyata masih manual (putuskan jaringan saat lagu berjalan).
