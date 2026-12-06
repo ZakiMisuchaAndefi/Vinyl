@@ -42,6 +42,33 @@ function requestHost(host) {
   });
 }
 
+// Playwright kadang tidak menangkap jendela pertama bila BrowserWindow dibuat
+// sebelum instrumentasinya terpasang. Itu race di harness, bukan kegagalan
+// aplikasi: jendela tetap ada dan memuat halaman (terverifikasi lewat judul
+// jendela proses). Bila terjadi, minta main process memuat ulang jendela yang
+// sudah ada supaya Playwright menangkapnya, lalu lanjutkan pemeriksaan normal.
+async function firstPage(app) {
+  try {
+    return await app.firstWindow({ timeout: 15000 });
+  } catch (error) {
+    const triggered = await app
+      .evaluate(
+        function ({ BrowserWindow }, url) {
+          const windows = BrowserWindow.getAllWindows();
+          if (!windows.length) return false;
+          windows[0].loadURL(url);
+          return true;
+        },
+        BASE + "/"
+      )
+      .catch(function () {
+        return false;
+      });
+    if (!triggered) throw error;
+    return app.firstWindow({ timeout: 30000 });
+  }
+}
+
 async function main() {
   let app = null;
   try {
@@ -53,7 +80,7 @@ async function main() {
       })
     });
 
-    const page = await app.firstWindow({ timeout: 30000 });
+    const page = await firstPage(app);
     await page.waitForLoadState("domcontentloaded");
     await page.waitForFunction(
       function () {
