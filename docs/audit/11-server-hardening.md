@@ -91,7 +91,7 @@ Uji CSP dengan Playwright terhadap server lokal asli:
 ## 5. Yang belum dikerjakan
 
 - CSP baru dipasang sebagai enforced di server lokal Electron. `vercel.json` masih memakai `Content-Security-Policy-Report-Only`, tetapi kebijakannya sudah diselaraskan dengan versi desktop agar laporan tidak dipenuhi host YouTube yang sah. Bila mau ditegakkan di web, uji dulu di Vercel dengan domain produksi.
-- Whitelist ini hanya untuk server lokal Electron. `test/e2e/server.js` dan `server.ps1` punya kebutuhan sendiri dan tidak diubah di langkah ini.
+- Whitelist ini hanya untuk server lokal Electron. `test/e2e/server.js` punya kebutuhan sendiri (menyajikan berkas test) dan tidak diubah. `server.ps1` kini launcher ke `electron/server.js`, jadi otomatis memakai whitelist, validasi Host, dan header keamanan yang sama.
 
 ## 6. Tindak lanjut
 
