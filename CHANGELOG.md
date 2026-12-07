@@ -12,6 +12,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Evaluator permission modul (`js/module-permissions.js`): pemisahan deklarasi manifest, grant pengguna, dan permintaan runtime; pencocokan domain dan ringkasan persetujuan.
 - State machine lifecycle modul (`js/module-lifecycle.js`): tabel transisi resmi, keadaan terminal, riwayat transisi terbatas, dan pemulihan record tersimpan.
 - Penyimpanan berkuota per modul (`js/module-storage.js`): namespace terpisah, serialisasi JSON, batas byte, dan isolasi data antar modul.
+- Rencana pemasangan modul (`js/module-installer.js`): urutan manifest → isi paket → permission → lifecycle, plus helper start/ready/fail/disable/uninstall.
 
 ### Diperbaiki
 - Saat sumber audio gagal di tengah lagu, percobaan format/engine/kandidat berikutnya melanjutkan dari posisi terakhir (mundur 1 detik) alih-alih memutar ulang dari awal.
