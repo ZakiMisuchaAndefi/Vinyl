@@ -1,7 +1,7 @@
 # P4 — Statistik aktivitas mendengarkan per hari
 
 Tanggal: 7 Desember 2026
-Status: selesai
+Status: selesai dan terverifikasi E2E
 
 ## 1. Masalah
 
@@ -23,6 +23,7 @@ sering diputar dari lagu yang sering di-skip beberapa detik setelah mulai.
 | `js/i18n.js` | Terjemahan Inggris untuk judul, label tabel, dan label hari. |
 | `test/activity.test.js` | 12 test: hitungan harian, hari kosong, tingkat selesai, data rusak, impor gabung/ganti, ekspor bolak-balik, pembersihan, dan kuota penuh. |
 | `test/views-xss.test.js` | Test render halaman Sering Diputar dengan ringkasan aktivitas dan escaping aman. |
+| `test/e2e/listening-activity.spec.js` | E2E: impor WAV lokal, skip setelah detik ke-6, biarkan lagu pendek selesai, cek 1 play/1 selesai/1 skip dan tingkat 50%, lalu muat ulang untuk memastikan data bertahan. |
 
 ## 3. Aturan yang dipakai
 
@@ -56,8 +57,9 @@ diklaim sebagai target produk. Keduanya bisa diubah di satu tempat
 node --check js/activity.js js/player.js js/views.js js/app.js js/i18n.js sw.js
 node --test test/activity.test.js test/views-xss.test.js test/i18n.test.js test/sw-shell.test.js
 npm test
+npm run test:e2e
 ```
 
 Hasil: 12 test aktivitas + 1 test render + 3 test i18n + 2 test precache lulus;
-total `npm test` **108 lulus**. `npm run test:e2e` 2 lulus dan
-`npm run check:size` lulus.
+total `npm test` **108 lulus**. `npm run test:e2e` **3 lulus**, termasuk alur
+skip/selesai nyata dengan WAV lokal, dan `npm run check:size` lulus.

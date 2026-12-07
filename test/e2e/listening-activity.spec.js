@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* ==========================================================================
+   listening-activity.spec.js — E2E statistik aktivitas mendengarkan.
+
+   Skenario:
+   1. Impor dua WAV lokal (8 detik dan 2 detik).
+   2. Putar lagu pertama, lompat ke detik 6, lalu pindah lagu → skip.
+   3. Biarkan lagu pendek selesai → play + completion.
+   4. Pastikan halaman Sering Diputar menampilkan 1/1/1 dan 50%.
+   5. Muat ulang halaman dan pastikan angka bertahan.
+   ========================================================================== */
+
+"use strict";
+
+const { test, expect } = require("@playwright/test");
+
+function makeWav(seconds, sampleRate) {
+  const duration = Number(seconds) || 0.25;
+  const rate = Number(sampleRate) || 8000;
+  const samples = Math.max(1, Math.floor(duration * rate));
+  const dataSize = samples * 2;
+  const buffer = Buffer.alloc(44 + dataSize);
+
+  buffer.write("RIFF", 0);
+  buffer.writeUInt32LE(36 + dataSize, 4);
+  buffer.write("WAVE", 8);
+  buffer.write("fmt ", 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(rate, 24);
+  buffer.writeUInt32LE(rate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write("data", 36);
+  buffer.writeUInt32LE(dataSize, 40);
+
+  for (let index = 0; index < samples; index += 1) {
+    const value = Math.round(Math.sin((index / rate) * 2 * Math.PI * 440) * 1200);
+    buffer.writeInt16LE(value, 44 + index * 2);
+  }
+
+  return buffer;
+}
+
+const LONG_WAV = makeWav(8, 8000).toString("base64");
+const SHORT_WAV = makeWav(2, 8000).toString("base64");
+
+async function waitForApp(page) {
+  await page.waitForFunction(
+    () => !!(window.AM && window.AM.Library && window.AM.Library.state && window.AM.Library.state.ready),
+    null,
+    { timeout: 30 * 1000 }
+  );
+}
+
+async function dismissOnboarding(page) {
+  await waitForApp(page);
+  const done = await page.evaluate(() => !!window.AM.Library.getSetting("onboardingDone", false));
+  if (done) return;
+  await page.evaluate(() => window.AM.Library.setSetting("onboardingDone", true));
+  await page.reload();
+  await waitForApp(page);
+}
+
+async function seedTrack(page, payload) {
+  return page.evaluate(
+    async (data) => {
+      const bytes = Uint8Array.from(atob(data.base64), (char) => char.charCodeAt(0));
+      const file = new File([bytes], data.fileName, {
+        type: "audio/wav",
+        lastModified: 1700000000000
+      });
+      const summary = await window.AM.Library.importFiles([
+        {
+          file,
+          meta: {
+            title: data.title,
+            artist: "E2E Artist",
+            album: "E2E Album",
+            durationHint: data.duration
+          }
+        }
+      ]);
+      if (!summary.addedIds || !summary.addedIds.length) {
+        throw new Error("Gagal menyiapkan lagu uji: " + JSON.stringify(summary));
+      }
+      return summary.addedIds[0];
+    },
+    payload
+  );
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/*", (route) => {
+    const url = route.request().url();
+    if (
+      url.startsWith("http://127.0.0.1:4173/") ||
+      url.startsWith("data:") ||
+      url.startsWith("blob:")
+    ) {
+      return route.continue();
+    }
+    return route.abort();
+  });
+
+  await page.goto("/");
+  await dismissOnboarding(page);
+  await page.evaluate(() => window.AM.Activity.clear());
+});
+
+test("skip dan lagu selesai tercatat, tampil di UI, dan bertahan setelah muat ulang", async ({ page }) => {
+  const longId = await seedTrack(page, {
+    base64: LONG_WAV,
+    fileName: "E2E Long.wav",
+    title: "E2E Long",
+    duration: 8
+  });
+  const shortId = await seedTrack(page, {
+    base64: SHORT_WAV,
+    fileName: "E2E Short.wav",
+    title: "E2E Short",
+    duration: 2
+  });
+
+  await page.evaluate(
+    async (ids) => {
+      await window.AM.Player.playQueue(ids, ids[0]);
+    },
+    [longId, shortId]
+  );
+
+  await page.waitForFunction(
+    (id) => {
+      const state = window.AM.Player.getState();
+      return state.isPlaying && state.currentId === id && state.currentTime > 0.5;
+    },
+    longId,
+    { timeout: 10 * 1000 }
+  );
+
+  // Posisi 6 detik > ambang skip 5 detik, lalu pindah ke lagu pendek.
+  await page.evaluate(() => window.AM.Player.seekTo(6));
+  await page.waitForFunction(
+    () => window.AM.Player.getState().currentTime >= 5.5,
+    null,
+    { timeout: 10 * 1000 }
+  );
+  await page.evaluate(() => window.AM.Player.next(true));
+
+  await page.waitForFunction(
+    (id) => {
+      const state = window.AM.Player.getState();
+      return state.currentId === id && state.isPlaying;
+    },
+    shortId,
+    { timeout: 10 * 1000 }
+  );
+
+  // Lagu 2 detik berakhir sendiri → play + completion.
+  await page.waitForFunction(
+    () => {
+      const totals = window.AM.Activity.summary(1).totals;
+      return totals.plays === 1 && totals.completions === 1 && totals.skips === 1;
+    },
+    null,
+    { timeout: 15 * 1000 }
+  );
+
+  const summary = await page.evaluate(() => window.AM.Activity.summary(1));
+  expect(summary.completionRate).toBe(50);
+
+  await page.goto("/top");
+  await waitForApp(page);
+  await expect(page.locator(".activity-summary")).toContainText("50%");
+  await expect(page.locator(".activity-table__row")).toHaveCount(8);
+
+  const storedBefore = await page.evaluate(() =>
+    window.localStorage.getItem("musik.activity.v1")
+  );
+  expect(storedBefore).toContain('"plays":1');
+
+  await page.reload();
+  await waitForApp(page);
+  await expect(page.locator(".activity-summary")).toContainText("50%");
+
+  const afterReload = await page.evaluate(() => window.AM.Activity.summary(1).totals);
+  expect(afterReload).toEqual({ plays: 1, completions: 1, skips: 1 });
+});
