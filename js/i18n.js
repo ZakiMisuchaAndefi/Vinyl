@@ -727,6 +727,8 @@
     "Gagal membersihkan data.": "Couldn't clear the data.",
     "Gagal menyimpan data.": "Couldn't save the data.",
     "Penyimpanan dibatalkan.": "Storage canceled.",
+    "Penyimpanan browser hampir penuh. Perubahan terbaru mungkin tidak tersimpan. Cadangkan data lalu kosongkan sebagian ruang, misalnya dengan menghapus lagu yang tidak dipakai.":
+      "Browser storage is almost full. Recent changes may not be saved. Back up your data, then free up some space, for example by deleting songs you no longer use.",
     "Menyimpan ke perangkat": "Saving to device",
     "Tersimpan di perangkat ini.": "Stored on this device.",
     "Koleksi tersimpan di IndexedDB browser ini": "Collection stored in this browser's IndexedDB",

@@ -18,6 +18,7 @@ sehingga data terasa "hilang".
 | `js/storage-health.js` | Fungsi murni `AM.StorageHealth.isQuotaError(error)` yang mengenali `QuotaExceededError`, `NS_ERROR_DOM_QUOTA_REACHED`, kode 22, dan kode 1014. |
 | `js/library.js` | `reportStorageFailure(operation, error)` mencatat peringatan dan memancarkan `storagefull` bila penyebabnya kuota penuh. Dipakai untuk penulisan lagu, playlist, riwayat, favorit, durasi, pengaturan, dan kegagalan impor. |
 | `js/app.js` | `bindLibraryEvents()` mendengarkan `storagefull` dan menampilkan toast sekali per sesi berisi saran mencadangkan data lalu mengosongkan ruang. |
+| `js/i18n.js` | Teks toast yang sama ditambahkan ke kamus Inggris agar pengguna bahasa Inggris tidak melihat pesan Indonesia (dijaga `test/i18n.test.js`). |
 | `js/index.html`, `sw.js` | Memuat `storage-health.js`; precache dan versi cache dinaikkan ke `vinyl-v9`. |
 | `test/storage-health.test.js` | 4 test: kuota Chromium, kuota Firefox, kode error, dan error lain/kosong. |
 
@@ -38,4 +39,4 @@ node --test test/storage-health.test.js test/sw-shell.test.js
 npm test
 ```
 
-Hasil: 4 test storage + 2 test precache lulus; total `npm test` **94 lulus**.
+Hasil: 4 test storage + 2 test precache + 3 test i18n lulus; total `npm test` **95 lulus**.

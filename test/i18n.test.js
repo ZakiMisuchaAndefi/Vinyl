@@ -54,6 +54,12 @@ test("modul i18n memetakan teks inti ke bahasa Inggris", function () {
   assert.equal(I18n.translate("Pengaturan"), "Settings");
   assert.equal(I18n.translate("Perpustakaan"), "Library");
   assert.equal(I18n.translate("Lagu"), "Songs");
+  assert.equal(
+    I18n.translate(
+      "Penyimpanan browser hampir penuh. Perubahan terbaru mungkin tidak tersimpan. Cadangkan data lalu kosongkan sebagian ruang, misalnya dengan menghapus lagu yang tidak dipakai."
+    ),
+    "Browser storage is almost full. Recent changes may not be saved. Back up your data, then free up some space, for example by deleting songs you no longer use."
+  );
   // Teks yang tidak ada di kamus dikembalikan apa adanya.
   assert.equal(I18n.translate("Teks yang tidak ada di kamus"), "Teks yang tidak ada di kamus");
 });
