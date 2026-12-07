@@ -14,6 +14,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Penyimpanan berkuota per modul (`js/module-storage.js`): namespace terpisah, serialisasi JSON, batas byte, dan isolasi data antar modul.
 - Rencana pemasangan modul (`js/module-installer.js`): urutan manifest → isi paket → permission → lifecycle, plus helper start/ready/fail/disable/uninstall.
 - Log per modul (`js/module-log.js`) dengan ring buffer dan redaksi token, serta health check berbatas waktu (`js/module-health.js`).
+- Fondasi data rekap mendengarkan tahunan (`js/wrapped.js`): aktivitas per trek per hari, retensi 365 hari, batas 200 trek/hari dan 1,5 MiB, serta impor gabung yang idempoten.
 
 ### Diperbaiki
 - Saat sumber audio gagal di tengah lagu, percobaan format/engine/kandidat berikutnya melanjutkan dari posisi terakhir (mundur 1 detik) alih-alih memutar ulang dari awal.
