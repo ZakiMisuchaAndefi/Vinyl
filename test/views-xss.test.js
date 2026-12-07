@@ -166,6 +166,48 @@ test("hasil pencarian YouTube meng-escape judul, artis, dan URL sampul", functio
   assert.match(container.innerHTML, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/);
 });
 
+test("halaman Sering Diputar menampilkan aktivitas mendengarkan", function () {
+  const { AM, container } = boot();
+  AM.Library.tracksByAdded = function () {
+    return [
+      {
+        id: "track:1",
+        title: "Lagu",
+        artist: "Artis",
+        duration: 120,
+        playCount: 2,
+        liked: false
+      }
+    ];
+  };
+  AM.Activity = {
+    dayKey() {
+      return "2026-12-07";
+    },
+    summary() {
+      const days = [];
+      for (let index = 0; index < 7; index += 1) {
+        days.push({
+          date: "2026-12-07",
+          plays: index === 6 ? 2 : 0,
+          completions: index === 6 ? 1 : 0,
+          skips: index === 6 ? 1 : 0
+        });
+      }
+      return {
+        days,
+        totals: { plays: 2, completions: 1, skips: 1 },
+        completionRate: 50
+      };
+    }
+  };
+  AM.Views.render(container, { name: "top" });
+  assert.match(container.innerHTML, /Aktivitas mendengarkan/);
+  assert.match(container.innerHTML, /Tingkat selesai/);
+  assert.match(container.innerHTML, /50%/);
+  assertNoActiveMarkup(container.innerHTML, "halaman Sering Diputar");
+});
+
 test("render halaman memakai escaping yang sama", function () {
   const { AM, container } = boot();
   AM.Library.getAlbum = function () {

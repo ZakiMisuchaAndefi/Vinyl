@@ -38,9 +38,19 @@ Status: selesai dan terverifikasi di server lokal + browser
   "online": {
     "likes": [],
     "plays": []
+  },
+  "activity": {
+    "version": 1,
+    "days": {
+      "2026-12-07": { "plays": 4, "completions": 3, "skips": 1 }
+    }
   }
 }
 ```
+
+Field `activity` ditambahkan oleh P4. Cadangan lama tanpa field ini tetap
+bisa diimpor; mode ganti akan mengosongkan aktivitas karena seluruh data
+diganti.
 
 Nama berkas: `vinyl-backup-YYYY-MM-DD.json`.
 

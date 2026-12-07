@@ -4,6 +4,9 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 
 ## [Unreleased]
 
+### Ditambahkan
+- Statistik aktivitas mendengarkan lokal per hari (diputar, selesai, dilewati, tingkat selesai) di halaman **Sering Diputar**, ikut tersimpan dalam cadangan JSON dan dihapus bersama data aplikasi.
+
 ## [1.2.0] - 2026-11-29
 
 ### Ditambahkan

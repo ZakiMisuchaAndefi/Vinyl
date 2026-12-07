@@ -52,9 +52,11 @@ Status: selesai dan terverifikasi di server lokal + browser
     "version": 1,
     "exportedAt": "...",
     "library": { "tracks": [], "playlists": [], "history": [], "settings": {} },
-    "online": { "likes": [], "plays": [] }
+    "online": { "likes": [], "plays": [] },
+    "activity": { "version": 1, "days": {} }
   }
   ```
+- Field `activity` (P4) opsional dan divalidasi per tanggal/angka; mode gabung memakai nilai maksimum per hari, mode ganti menimpa seluruh bucket. Cadangan lama tanpa field ini tetap diterima.
 - Kunci pengaturan yang boleh dipulihkan dibatasi daftar `RESTORABLE_SETTINGS` (tema, bahasa, volume, Audio Lab, dan seterusnya). Kunci asing seperti `__proto__` diabaikan.
 - Nilai pengaturan disanitasi: tema hanya `dark`/`light`, bahasa hanya `id`/`en`, `repeat` hanya `off`/`one`/`all`, `eqGains` harus 10 angka, dan nilai boolean dinormalisasi.
 - Track dengan id online (`youtube:`, `itunes:`, `audius:`) tidak dimasukkan ke perpustakaan lokal; data online ditangani modul `online.js`.

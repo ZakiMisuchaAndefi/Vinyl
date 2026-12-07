@@ -1578,6 +1578,97 @@
      Halaman: Sering Diputar
      ------------------------------------------------------------------------ */
 
+  function activityDayLabel(key) {
+    const todayKey =
+      AM.Activity && typeof AM.Activity.dayKey === "function"
+        ? AM.Activity.dayKey(new Date())
+        : "";
+    if (key === todayKey) return "Hari ini";
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    if (
+      AM.Activity &&
+      typeof AM.Activity.dayKey === "function" &&
+      key === AM.Activity.dayKey(yesterday)
+    ) {
+      return "Kemarin";
+    }
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+    if (!match) return key;
+    try {
+      return new Intl.DateTimeFormat(
+        AM.I18n && typeof AM.I18n.locale === "function" ? AM.I18n.locale() : undefined,
+        { weekday: "short", day: "numeric", month: "short" }
+      ).format(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    } catch (error) {
+      return key;
+    }
+  }
+
+  function activitySectionHtml(activity) {
+    if (!activity || !activity.totals) return "";
+    const totals = activity.totals;
+    if (!totals.plays && !totals.completions && !totals.skips) return "";
+
+    const stats = [
+      ["Diputar", String(totals.plays)],
+      ["Selesai", String(totals.completions)],
+      ["Dilewati", String(totals.skips)],
+      [
+        "Tingkat selesai",
+        activity.completionRate == null ? "—" : activity.completionRate + "%"
+      ]
+    ];
+
+    const body =
+      '<div class="activity-summary">' +
+      stats
+        .map(
+          (item) =>
+            '<div class="activity-stat">' +
+            '<strong class="activity-stat__value">' +
+            esc(item[1]) +
+            "</strong>" +
+            '<span class="activity-stat__label">' +
+            esc(item[0]) +
+            "</span>" +
+            "</div>"
+        )
+        .join("") +
+      "</div>" +
+      '<div class="activity-table" role="table" aria-label="Aktivitas 7 hari terakhir">' +
+      '<div class="activity-table__row activity-table__row--head" role="row">' +
+      '<span role="columnheader">Hari</span>' +
+      '<span role="columnheader">Diputar</span>' +
+      '<span role="columnheader">Selesai</span>' +
+      '<span role="columnheader">Dilewati</span>' +
+      "</div>" +
+      activity.days
+        .map(
+          (day) =>
+            '<div class="activity-table__row" role="row">' +
+            '<span class="activity-table__day" role="cell">' +
+            esc(activityDayLabel(day.date)) +
+            "</span>" +
+            '<span class="activity-table__num" role="cell">' +
+            esc(String(day.plays)) +
+            "</span>" +
+            '<span class="activity-table__num" role="cell">' +
+            esc(String(day.completions)) +
+            "</span>" +
+            '<span class="activity-table__num" role="cell">' +
+            esc(String(day.skips)) +
+            "</span>" +
+            "</div>"
+        )
+        .join("") +
+      "</div>";
+
+    return section("Aktivitas mendengarkan", body, {
+      sub: "7 hari terakhir · hanya di perangkat ini"
+    });
+  }
+
   function topPlayedView(route) {
     const localTracks = L.tracksByAdded()
       .filter((track) => (track.playCount || 0) > 0)
@@ -1600,6 +1691,11 @@
       0
     );
     const totalPlays = localPlays + onlinePlays;
+    const activity =
+      AM.Activity && typeof AM.Activity.summary === "function"
+        ? AM.Activity.summary(7)
+        : null;
+    const activityMarkup = activitySectionHtml(activity);
 
     if (!total) {
       return {
@@ -1610,6 +1706,7 @@
             eyebrow: "Perpustakaan",
             sub: "Lagu yang paling sering kamu putar."
           }) +
+          activityMarkup +
           emptyState({
             icon: "chart",
             title: "Belum ada lagu yang sering diputar",
@@ -1645,6 +1742,7 @@
             icon("shuffle") +
             "<span>Acak</span></button>"
         }) +
+        activityMarkup +
         (localTracks.length
           ? section(
               "Dari perpustakaan",

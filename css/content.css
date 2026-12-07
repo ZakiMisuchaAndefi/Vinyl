@@ -3629,3 +3629,92 @@
 }
 
 
+
+/* --------------------------------------------------------------------------
+   Aktivitas mendengarkan (halaman Sering Diputar)
+   -------------------------------------------------------------------------- */
+
+.activity-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.activity-stat {
+  padding: 14px 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.activity-stat__value {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+.activity-stat__label {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.activity-table {
+  overflow: hidden;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.activity-table__row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.4fr) repeat(3, minmax(64px, 1fr));
+  gap: 10px;
+  align-items: center;
+  padding: 10px 16px;
+  border-top: 1px solid var(--divider);
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.activity-table__row:first-child {
+  border-top: 0;
+}
+
+.activity-table__row--head {
+  background: var(--bg-elevated-2);
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.activity-table__day {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.activity-table__num {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (max-width: 700px) {
+  .activity-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .activity-table__row {
+    grid-template-columns: minmax(84px, 1.3fr) repeat(3, minmax(52px, 1fr));
+    gap: 6px;
+    padding: 9px 12px;
+    font-size: 12px;
+  }
+}

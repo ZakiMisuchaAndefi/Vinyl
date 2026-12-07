@@ -28,6 +28,10 @@
     loadedTrackId: null,
     pendingPlay: false,
     markedId: null,
+    // Aktivitas mendengarkan: track yang benar-benar mulai berbunyi dan
+    // apakah track itu sudah selesai secara alami pada pemuatan ini.
+    activityTrackId: null,
+    activityCompleted: false,
     seeking: false,
     radioLoading: "",
     radioPromise: null,
@@ -547,14 +551,39 @@
   // memutar ulang lagu yang sama di sesi berikutnya tetap dihitung.
   function maybeMarkPlayed() {
     const track = currentTrack();
-    if (!track || !track.id) return;
-    if (state.markedId === track.id) return;
+    if (!track || !track.id) return false;
+    if (state.markedId === track.id) return false;
     state.markedId = track.id;
     if (AM.Online && AM.Online.isOnlineId(track.id)) {
       AM.Online.markPlayed(track.id);
     } else {
       AM.Library.markPlayed(track.id);
     }
+    if (AM.Activity) AM.Activity.recordPlay();
+    return true;
+  }
+
+  // Selesai secara alami: dihitung sekali per pemuatan. Replay lewat repeat
+  // satu tetap dihitung sebagai satu putaran, sama seperti jumlah putar.
+  function maybeRecordCompletion() {
+    const track = currentTrack();
+    if (!track || !track.id) return;
+    if (state.activityTrackId !== track.id) return;
+    if (state.activityCompleted) return;
+    state.activityCompleted = true;
+    if (AM.Activity) AM.Activity.recordCompletion();
+  }
+
+  // Berpindah lagu sebelum lagu selesai dianggap skip. Ambang 5 detik
+  // mencegah ketukan tombol yang tidak sengaja mengotori statistik.
+  function maybeRecordSkip(nextId) {
+    const previous = state.currentId;
+    if (!previous || previous === nextId) return;
+    if (state.activityTrackId !== previous) return;
+    if (state.activityCompleted) return;
+    const position = Math.max(0, Number(state.currentTime) || 0);
+    if (position < 5) return;
+    if (AM.Activity) AM.Activity.recordSkip();
   }
 
   /* ------------------------------------------------------------------------
@@ -981,6 +1010,9 @@
         fadeTimerId = 0;
         setVolume(0, { persist: false });
         if (fadeAdvancing) {
+          // Fade-out otomatis terjadi di akhir lagu: anggap selesai sebelum
+          // antrean maju agar tidak tercatat sebagai skip.
+          maybeRecordCompletion();
           state.fadeInPending = true;
           next(false);
         } else {
@@ -1650,6 +1682,7 @@
       stop();
       return;
     }
+    maybeRecordSkip(trackId);
     const track = lookupTrack(trackId);
     if (!track) {
       // Jangan buang lagu dari antrean secara diam-diam: pengguna harus tahu
@@ -1719,6 +1752,8 @@
     audio.load();
     state.markedId = null;
     state.historyRecordedId = null;
+    state.activityTrackId = null;
+    state.activityCompleted = false;
     state.currentTime = startAt;
     state.pendingSeek = opts.startAt != null ? startAt : null;
     state.duration = Number(track.duration) || 0;
@@ -2016,6 +2051,8 @@
     state.isPlaying = false;
     state.duration = 0;
     state.currentTime = 0;
+    state.activityTrackId = null;
+    state.activityCompleted = false;
     state.streamSource = "";
     state.losslessUrl = "";
     state.losslessMatch = null;
@@ -2119,6 +2156,8 @@
     }
     if (fadeInTimerId) cancelFade(true);
     fadeAdvancing = false;
+    // Lagu benar-benar selesai secara alami (bukan di-skip pengguna).
+    maybeRecordCompletion();
     // Lagu pendek (< 30 detik) dicatat saat selesai, karena ambang 30 detik
     // tidak akan pernah tercapai.
     const track = currentTrack();
@@ -2581,6 +2620,9 @@
     audio.addEventListener("play", () => {
       state.pendingPlay = false;
       state.isPlaying = true;
+      if (state.currentId && state.activityTrackId !== state.currentId) {
+        state.activityTrackId = state.currentId;
+      }
       updateMediaSession(currentTrack());
       emit("statechange", getState());
       writeSnapshot(true);

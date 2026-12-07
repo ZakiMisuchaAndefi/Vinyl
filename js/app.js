@@ -5625,12 +5625,17 @@
       O && typeof O.exportData === "function"
         ? O.exportData()
         : { likes: [], plays: [] };
+    const activity =
+      AM.Activity && typeof AM.Activity.exportData === "function"
+        ? AM.Activity.exportData()
+        : null;
     const backup = {
       format: "vinyl-backup",
       version: 1,
       exportedAt: new Date().toISOString(),
       library,
-      online
+      online,
+      activity
     };
     const stamp = new Date().toISOString().slice(0, 10);
     downloadJSON(backup, "vinyl-backup-" + stamp + ".json");
@@ -5768,6 +5773,9 @@
         O && typeof O.importData === "function"
           ? O.importData(data.online, { mode })
           : { likes: 0, plays: 0 };
+      if (AM.Activity && typeof AM.Activity.importData === "function") {
+        AM.Activity.importData(data.activity, { mode });
+      }
       if (replace) applyImportedSettings();
       updateStorageInfo();
       renderSidebarPlaylists();
@@ -5857,6 +5865,7 @@
     try {
       P.clearQueue();
       await L.clearLibrary();
+      if (AM.Activity && typeof AM.Activity.clear === "function") AM.Activity.clear();
     } catch (error) {
       console.error("[app] gagal menghapus data:", error);
       toast("Gagal menghapus semua data.", { type: "error" });
