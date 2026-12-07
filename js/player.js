@@ -2293,6 +2293,21 @@
     const token = state.loadToken;
     const trackId = state.currentId;
 
+    // Pertahankan posisi bila kegagalan terjadi di tengah lagu. Tanpa ini,
+    // mencoba format/engine lain akan memutar ulang dari awal dan terasa
+    // seperti lagu ter-skip.
+    if (
+      state.pendingSeek == null &&
+      AM.PlaybackPolicy &&
+      typeof AM.PlaybackPolicy.resumePosition === "function"
+    ) {
+      const resumeAt = AM.PlaybackPolicy.resumePosition(
+        state.currentTime,
+        state.duration
+      );
+      if (resumeAt > 0) state.pendingSeek = resumeAt;
+    }
+
     // Sumber FLAC gagal (katalog menolak, berkas rusak, atau koneksi CDN
     // terputus): coba sekali lagi dengan URL yang sama sebelum kembali ke
     // audio YouTube. Gangguan CDN sesaat tidak boleh langsung membuang FLAC.

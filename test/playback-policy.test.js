@@ -43,3 +43,18 @@ test("posisi tidak valid tidak pernah dihitung tanpa ended", function () {
   assert.equal(policy.shouldCountPlay(undefined, false), false);
   assert.equal(policy.shouldCountPlay("bukan angka", false), false);
 });
+
+test("resumePosition melanjutkan sedikit sebelum posisi gagal", function () {
+  const policy = boot();
+  assert.equal(policy.RESUME_ROLLBACK_SECONDS, 1);
+  assert.equal(policy.resumePosition(45.7, 200), 44.7);
+  assert.equal(policy.resumePosition(120, 0), 119);
+});
+
+test("resumePosition tidak memundurkan lagu yang baru mulai atau sudah hampir habis", function () {
+  const policy = boot();
+  assert.equal(policy.resumePosition(0, 200), 0);
+  assert.equal(policy.resumePosition(1.9, 200), 0);
+  assert.equal(policy.resumePosition(NaN, 200), 0);
+  assert.equal(policy.resumePosition(299.8, 300), 0);
+});
