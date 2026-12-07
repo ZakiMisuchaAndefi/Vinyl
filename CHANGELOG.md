@@ -11,6 +11,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Validator isi paket modul (`js/module-package.js`): path traversal, symlink, nama bentrok, batas ukuran/rasio kompresi, dan keberadaan entry point sebelum ekstraksi.
 - Evaluator permission modul (`js/module-permissions.js`): pemisahan deklarasi manifest, grant pengguna, dan permintaan runtime; pencocokan domain dan ringkasan persetujuan.
 - State machine lifecycle modul (`js/module-lifecycle.js`): tabel transisi resmi, keadaan terminal, riwayat transisi terbatas, dan pemulihan record tersimpan.
+- Penyimpanan berkuota per modul (`js/module-storage.js`): namespace terpisah, serialisasi JSON, batas byte, dan isolasi data antar modul.
 
 ### Diperbaiki
 - Saat sumber audio gagal di tengah lagu, percobaan format/engine/kandidat berikutnya melanjutkan dari posisi terakhir (mundur 1 detik) alih-alih memutar ulang dari awal.
