@@ -855,6 +855,11 @@
   }
 
   function isOnlineId(id) {
+    // Satu sumber kebenaran untuk prefiks provider ada di contracts.js.
+    // Fallback regex menjaga modul tetap bisa diuji/berjalan sendiri.
+    if (AM.Contracts && typeof AM.Contracts.isOnlineId === "function") {
+      return AM.Contracts.isOnlineId(id);
+    }
     return /^youtube:|^itunes:|^audius:/.test(String(id || ""));
   }
 

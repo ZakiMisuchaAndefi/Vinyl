@@ -6,6 +6,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 
 ### Ditambahkan
 - Statistik aktivitas mendengarkan lokal per hari (diputar, selesai, dilewati, tingkat selesai) di halaman **Sering Diputar**, ikut tersimpan dalam cadangan JSON dan dihapus bersama data aplikasi.
+- Kontrak inti lintas provider (`js/contracts.js`): daftar provider dan prefiks id, normalisasi Track/SourceRef/Playlist/PlayEvent, validasi antarmuka provider, model error pemutaran, dan delegasi aturan play count ke `PlaybackPolicy`.
 
 ## [1.2.0] - 2026-11-29
 
