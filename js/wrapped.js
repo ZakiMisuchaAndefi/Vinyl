@@ -402,8 +402,7 @@
     };
   }
 
-  function record(kind, track, options) {
-    if (KINDS.indexOf(kind) < 0) return null;
+  function updateEntry(track, options, apply) {
     const clean = cleanTrack(track);
     if (!clean) return null;
     const opts = options || {};
@@ -421,15 +420,40 @@
     entry.duration = Math.max(entry.duration, clean.duration);
     if (at < entry.firstAt || !entry.firstAt) entry.firstAt = at;
     if (at > entry.lastAt || !entry.lastAt) entry.lastAt = at;
-    entry[kind] = count(entry[kind]) + 1;
-    entry.seconds = secondsOf(entry.seconds + secondsOf(opts.seconds));
-    day[clean.id] = entry;
+    apply(entry);
 
+    if (!entry.plays && !entry.completions && !entry.skips && !entry.seconds) {
+      delete day[clean.id];
+      if (!Object.keys(day).length) delete days[key];
+      return null;
+    }
+
+    day[clean.id] = entry;
     enforceLimits(days, Date.now());
     persist();
     const stored = days[key] && days[key][clean.id];
     if (!stored) return null;
     return Object.assign({ date: key }, cloneEntry(stored));
+  }
+
+  function record(kind, track, options) {
+    if (KINDS.indexOf(kind) < 0) return null;
+    const opts = options || {};
+    return updateEntry(track, opts, function (entry) {
+      entry[kind] = count(entry[kind]) + 1;
+      entry.seconds = secondsOf(entry.seconds + secondsOf(opts.seconds));
+    });
+  }
+
+  // Menambah detik mendengarkan tanpa menambah jumlah putar. Dipakai pemutar
+  // untuk menyetor delta posisi berkala, sehingga mendengarkan 20 detik lalu
+  // menutup tab tetap tercatat tanpa dihitung sebagai putaran.
+  function addSeconds(track, seconds, options) {
+    const amount = secondsOf(seconds);
+    if (!amount) return null;
+    return updateEntry(track, options, function (entry) {
+      entry.seconds = secondsOf(entry.seconds + amount);
+    });
   }
 
   function recordPlay(track, options) {
@@ -671,6 +695,7 @@
     recordPlay,
     recordCompletion,
     recordSkip,
+    addSeconds,
     report,
     availableYears,
     exportData,

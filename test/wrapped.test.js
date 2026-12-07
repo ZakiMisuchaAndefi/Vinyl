@@ -440,6 +440,27 @@ test("impor tidak mencemari prototipe objek biasa", function () {
   assert.deepEqual(Object.keys(exported.days["2026-12-07"]), ["aman"]);
 });
 
+test("addSeconds menambah detik tanpa menambah jumlah putar", function () {
+  const { wrapped } = boot();
+  const entry = wrapped.addSeconds(track(), 20);
+  assert.equal(entry.plays, 0);
+  assert.equal(entry.seconds, 20);
+  const second = wrapped.addSeconds(track(), 15);
+  assert.equal(second.plays, 0);
+  assert.equal(second.seconds, 35);
+  const report = wrapped.report(2026, { now: DAY_TWO });
+  assert.equal(report.totals.plays, 0);
+  assert.equal(report.totals.seconds, 35);
+  assert.equal(wrapped.addSeconds(track(), 0), null);
+  assert.equal(wrapped.addSeconds(null, 10), null);
+});
+
+test("addSeconds tidak menyimpan entri kosong", function () {
+  const { wrapped } = boot();
+  assert.equal(wrapped.addSeconds(track(), -5), null);
+  assert.deepEqual(Object.keys(wrapped.exportData().days), []);
+});
+
 test("dayKey memakai tanggal lokal", function () {
   const { wrapped } = boot();
   assert.equal(wrapped.dayKey(new Date(2026, 0, 2, 23, 30)), "2026-01-02");

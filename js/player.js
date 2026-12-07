@@ -32,6 +32,11 @@
     // apakah track itu sudah selesai secara alami pada pemuatan ini.
     activityTrackId: null,
     activityCompleted: false,
+    // Meter Wrapped: snapshot trek, posisi audio terakhir, dan detik yang belum
+    // disetor. Detik dihitung dari delta posisi agar buffer/seek tidak menambah.
+    wrappedTrack: null,
+    wrappedPosition: 0,
+    wrappedPendingSeconds: 0,
     seeking: false,
     radioLoading: "",
     radioPromise: null,
@@ -560,6 +565,9 @@
       AM.Library.markPlayed(track.id);
     }
     if (AM.Activity) AM.Activity.recordPlay();
+    if (AM.Wrapped && typeof AM.Wrapped.recordPlay === "function") {
+      AM.Wrapped.recordPlay(track);
+    }
     return true;
   }
 
@@ -571,7 +579,67 @@
     if (state.activityTrackId !== track.id) return;
     if (state.activityCompleted) return;
     state.activityCompleted = true;
+    flushWrappedSeconds(true);
     if (AM.Activity) AM.Activity.recordCompletion();
+    if (AM.Wrapped && typeof AM.Wrapped.recordCompletion === "function") {
+      AM.Wrapped.recordCompletion(track);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Meter Wrapped
+     Detik mendengarkan dihitung dari selisih posisi audio, bukan jam dinding.
+     Dengan begitu jeda buffer, pause, dan seek tidak menambah waktu. Delta
+     kecil disetor berkala supaya sesi yang tidak selesai pun tetap tercatat.
+     ------------------------------------------------------------------------ */
+
+  function wrappedSnapshot(track) {
+    if (!track || !track.id) return null;
+    return {
+      id: track.id,
+      provider: track.provider,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      duration: Math.max(0, Number(track.duration) || 0)
+    };
+  }
+
+  function resetWrappedMeter(track) {
+    state.wrappedTrack = wrappedSnapshot(track);
+    state.wrappedPosition = 0;
+    state.wrappedPendingSeconds = 0;
+  }
+
+  function flushWrappedSeconds(round) {
+    if (!state.wrappedTrack) return 0;
+    const pending = Math.max(0, Number(state.wrappedPendingSeconds) || 0);
+    if (pending <= 0) return 0;
+    const seconds = round ? Math.round(pending) : Math.floor(pending);
+    if (seconds <= 0) return 0;
+    state.wrappedPendingSeconds = pending - seconds;
+    if (AM.Wrapped && typeof AM.Wrapped.addSeconds === "function") {
+      AM.Wrapped.addSeconds(state.wrappedTrack, seconds);
+    }
+    return seconds;
+  }
+
+  function trackWrappedTime(currentTime) {
+    if (!state.currentId) return;
+    if (!state.wrappedTrack || state.wrappedTrack.id !== state.currentId) {
+      flushWrappedSeconds(true);
+      resetWrappedMeter(currentTrack());
+      state.wrappedPosition = currentTime;
+      return;
+    }
+    const delta = currentTime - state.wrappedPosition;
+    // Delta negatif berarti seek mundur; delta besar berarti seek maju atau
+    // sumber berganti. Keduanya bukan waktu mendengarkan.
+    if (delta > 0 && delta < 5) {
+      state.wrappedPendingSeconds += delta;
+    }
+    state.wrappedPosition = currentTime;
+    if (state.wrappedPendingSeconds >= 15) flushWrappedSeconds(false);
   }
 
   // Berpindah lagu sebelum lagu selesai dianggap skip. Ambang 5 detik
@@ -579,11 +647,16 @@
   function maybeRecordSkip(nextId) {
     const previous = state.currentId;
     if (!previous || previous === nextId) return;
+    // Detik trek sebelumnya disetor apa pun keputusan skip-nya.
+    flushWrappedSeconds(true);
     if (state.activityTrackId !== previous) return;
     if (state.activityCompleted) return;
     const position = Math.max(0, Number(state.currentTime) || 0);
     if (position < 5) return;
     if (AM.Activity) AM.Activity.recordSkip();
+    if (AM.Wrapped && typeof AM.Wrapped.recordSkip === "function") {
+      AM.Wrapped.recordSkip(currentTrack() || state.wrappedTrack);
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -723,6 +796,8 @@
       /* Abaikan. */
     }
     state.currentTime = value;
+    // Seek bukan waktu mendengarkan: meter dimulai dari posisi baru.
+    state.wrappedPosition = value;
     if (Number.isFinite(audio.duration) && audio.duration > 0) {
       state.duration = audio.duration;
     }
@@ -1754,6 +1829,12 @@
     state.historyRecordedId = null;
     state.activityTrackId = null;
     state.activityCompleted = false;
+    // Trek baru memulai meter Wrapped dari awal; memuat ulang trek yang sama
+    // (retry/pindah engine) mempertahankan detik yang belum disetor.
+    if (!state.wrappedTrack || state.wrappedTrack.id !== trackId) {
+      resetWrappedMeter(track);
+    }
+    state.wrappedPosition = startAt;
     state.currentTime = startAt;
     state.pendingSeek = opts.startAt != null ? startAt : null;
     state.duration = Number(track.duration) || 0;
@@ -2038,6 +2119,9 @@
   }
 
   function stop() {
+    // Setor sisa detik trek yang sedang berhenti sebelum snapshot dibuang.
+    flushWrappedSeconds(true);
+    resetWrappedMeter(null);
     cancelFade(true);
     state.fadeInPending = false;
     audio.pause();
@@ -2196,6 +2280,7 @@
       }
     }
     state.currentTime = value;
+    state.wrappedPosition = value;
     emit("time", {
       currentTime: state.currentTime,
       duration: state.duration,
@@ -2638,6 +2723,13 @@
       if (state.currentId && state.activityTrackId !== state.currentId) {
         state.activityTrackId = state.currentId;
       }
+      if (
+        state.currentId &&
+        (!state.wrappedTrack || state.wrappedTrack.id !== state.currentId)
+      ) {
+        resetWrappedMeter(currentTrack());
+        state.wrappedPosition = Number(audio.currentTime) || 0;
+      }
       updateMediaSession(currentTrack());
       emit("statechange", getState());
       writeSnapshot(true);
@@ -2645,6 +2737,8 @@
 
     audio.addEventListener("pause", () => {
       state.isPlaying = false;
+      flushWrappedSeconds(true);
+      state.wrappedPosition = Number(audio.currentTime) || state.currentTime;
       updateMediaSession(currentTrack());
       emit("statechange", getState());
       writeSnapshot(true);
@@ -2656,6 +2750,7 @@
       if (Number.isFinite(audio.duration) && audio.duration > 0) {
         state.duration = audio.duration;
       }
+      trackWrappedTime(state.currentTime);
       emit("time", {
         currentTime: state.currentTime,
         duration: state.duration,
@@ -2787,8 +2882,14 @@
       }
     });
 
-    window.addEventListener("beforeunload", () => writeSnapshot(true));
-    window.addEventListener("pagehide", () => writeSnapshot(true));
+    window.addEventListener("beforeunload", () => {
+      flushWrappedSeconds(true);
+      writeSnapshot(true);
+    });
+    window.addEventListener("pagehide", () => {
+      flushWrappedSeconds(true);
+      writeSnapshot(true);
+    });
 
     // Mulai watchdog kebuntuan sekali saja.
     if (!stallTimerId) {

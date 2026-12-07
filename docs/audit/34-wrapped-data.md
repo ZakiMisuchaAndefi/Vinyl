@@ -129,8 +129,10 @@ yang sama; penjumlahan akan menggandakan putaran setelah pulih-banding.
 ## 7. Batasan
 
 - Belum ada UI Wrapped, halaman rekap, atau kartu berbagi.
-- Belum ada pemanggil: `player.js` belum mencatat ke `AM.Wrapped`, dan
-  `app.js` belum menyertakan data ini di cadangan/pemulihan/penghapusan.
+- Pemanggil sudah tersedia: `player.js` mencatat putar/selesai/skip dan detik
+  mendengarkan (lihat `docs/audit/35-wrapped-integration.md`), dan `app.js`
+  menyertakan data ini di cadangan/pemulihan/penghapusan. Modul tetap tidak
+  menyentuh DOM.
 - Belum ada migrasi versi skema selain VERSION 1. Jika bentuk data berubah,
   fungsi migrasi harus ditambahkan sebelum `VERSION` dinaikkan.
 - Agregasi dilakukan di memori setiap `report()`; untuk data satu tahun penuh
@@ -149,14 +151,16 @@ Get-ChildItem js,api,electron -Recurse -File -Filter *.js | ForEach-Object { nod
 
 Hasil:
 
-- 22 test Wrapped lulus.
-- 36 test gabungan Wrapped + precache + aktivitas lulus.
+- 24 test Wrapped lulus (termasuk `addSeconds`).
+- 38 test gabungan Wrapped + precache + aktivitas lulus.
 - `node --check` 52 berkas JavaScript: 0 gagal.
 
 ## 9. Langkah berikutnya
 
-1. Hubungkan `recordPlay`/`recordCompletion`/`recordSkip` di `player.js`
-   memakai delta posisi agar detik tidak dihitung ganda.
-2. Sertakan `wrapped` di ekspor/impor cadangan dan pembersihan data.
+1. ~~Hubungkan `recordPlay`/`recordCompletion`/`recordSkip` di `player.js`
+   memakai delta posisi agar detik tidak dihitung ganda.~~ Selesai di
+   `docs/audit/35-wrapped-integration.md`.
+2. ~~Sertakan `wrapped` di ekspor/impor cadangan dan pembersihan data.~~
+   Selesai di `docs/audit/35-wrapped-integration.md`.
 3. Bangun agregasi tampilan (kartu tahunan, top trek/artis, bulan aktif) di
    halaman terpisah tanpa mengubah inti data.

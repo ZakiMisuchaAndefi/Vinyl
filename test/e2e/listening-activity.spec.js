@@ -106,7 +106,10 @@ test.beforeEach(async ({ page }) => {
 
   await page.goto("/");
   await dismissOnboarding(page);
-  await page.evaluate(() => window.AM.Activity.clear());
+  await page.evaluate(() => {
+    window.AM.Activity.clear();
+    if (window.AM.Wrapped) window.AM.Wrapped.clear();
+  });
 });
 
 test("skip dan lagu selesai tercatat, tampil di UI, dan bertahan setelah muat ulang", async ({ page }) => {
@@ -170,6 +173,23 @@ test("skip dan lagu selesai tercatat, tampil di UI, dan bertahan setelah muat ul
   const summary = await page.evaluate(() => window.AM.Activity.summary(1));
   expect(summary.completionRate).toBe(50);
 
+  const wrapped = await page.evaluate(() => {
+    const data = window.AM.Wrapped.exportData();
+    const entries = Object.values(data.days).flatMap((day) => Object.values(day));
+    return { version: data.version, entries, report: window.AM.Wrapped.report() };
+  });
+  expect(wrapped.version).toBe(1);
+  const longEntry = wrapped.entries.find((item) => item.title === "E2E Long");
+  const shortEntry = wrapped.entries.find((item) => item.title === "E2E Short");
+  expect(longEntry.skips).toBe(1);
+  expect(longEntry.seconds).toBeGreaterThan(0);
+  expect(shortEntry.plays).toBe(1);
+  expect(shortEntry.completions).toBe(1);
+  expect(shortEntry.seconds).toBeGreaterThan(0);
+  expect(wrapped.report.totals.plays).toBe(1);
+  expect(wrapped.report.totals.completions).toBe(1);
+  expect(wrapped.report.totals.skips).toBe(1);
+
   await page.goto("/top");
   await waitForApp(page);
   await expect(page.locator(".activity-summary")).toContainText("50%");
@@ -179,6 +199,10 @@ test("skip dan lagu selesai tercatat, tampil di UI, dan bertahan setelah muat ul
     window.localStorage.getItem("musik.activity.v1")
   );
   expect(storedBefore).toContain('"plays":1');
+  const wrappedStored = await page.evaluate(() =>
+    window.localStorage.getItem("musik.wrapped.v1")
+  );
+  expect(wrappedStored).toContain('"plays":1');
 
   await page.reload();
   await waitForApp(page);
@@ -186,4 +210,10 @@ test("skip dan lagu selesai tercatat, tampil di UI, dan bertahan setelah muat ul
 
   const afterReload = await page.evaluate(() => window.AM.Activity.summary(1).totals);
   expect(afterReload).toEqual({ plays: 1, completions: 1, skips: 1 });
+  const wrappedAfterReload = await page.evaluate(() =>
+    window.AM.Wrapped.report().totals
+  );
+  expect(wrappedAfterReload.plays).toBe(1);
+  expect(wrappedAfterReload.completions).toBe(1);
+  expect(wrappedAfterReload.skips).toBe(1);
 });
