@@ -16,16 +16,16 @@ mengubah cara pencatatan atau bentuk penyimpanan.
 
 | Berkas | Perubahan |
 |---|---|
-| `js/views.js` | View `wrappedView`, kartu ringkasan, grafik 12 bulan, peringkat trek/artis/album, pemilih tahun. |
+| `js/views.js` | View `wrappedView`, kartu ringkasan, grafik 12 bulan, peringkat trek/artis/album, pemilih tahun; peringkat trek ditandai `is-playable`. |
 | `js/wrapped.js` | `report()` menambahkan `topAlbums` (album + artis, jumlah lagu). |
-| `js/app.js` | Rute `wrapped` dikenali dan dipetakan ke item navigasi. |
+| `js/app.js` | Rute `wrapped` dikenali, dipetakan ke item navigasi, dan aksi `wrapped-play` memutar trek dari peringkat. |
 | `index.html` | Item navigasi **Wrapped** (ikon sparkles) di bagian Perpustakaan. |
 | `js/i18n.js` | Terjemahan label halaman dan aturan angka (`N menit mendengarkan`, `N hari aktif`, `N menit · N putaran`, dan sebagainya). |
-| `css/content.css` | Gaya hero, kartu statistik, grafik bulanan, peringkat, dan responsif. |
-| `sw.js` | Versi cache dinaikkan ke `vinyl-v20` agar JS/CSS baru dipakai. |
-| `test/wrapped-view.test.js` | 6 unit test markup, pemilihan tahun, escaping, dan keadaan kosong. |
+| `css/content.css` | Gaya hero, kartu statistik, grafik bulanan, peringkat (termasuk hover/fokus baris yang bisa diputar), dan responsif. |
+| `sw.js` | Versi cache dinaikkan ke `vinyl-v21` agar JS/CSS baru dipakai. |
+| `test/wrapped-view.test.js` | 7 unit test markup, pemilihan tahun, escaping, keadaan kosong, dan baris trek yang bisa diputar. |
 | `test/wrapped.test.js` | Test agregasi `topAlbums` (total 25). |
-| `test/e2e/listening-activity.spec.js` | Membuka `/wrapped` dan memeriksa kartu, 12 bulan, serta peringkat trek. |
+| `test/e2e/listening-activity.spec.js` | Membuka `/wrapped`, memeriksa kartu, 12 bulan, peringkat trek, lalu mengklik peringkat untuk memutar. |
 | `test/i18n.test.js` | Test terjemahan teks dan aturan angka Wrapped. |
 
 Tidak ada dependency baru dan tidak ada berkas JavaScript baru (jumlah berkas
@@ -46,12 +46,26 @@ Rute: `/wrapped` dan `/wrapped?year=YYYY`.
    (atau putaran bila detik belum ada). Nilai dan judul tiap batang memuat
    menit dan putaran.
 5. **Trek teratas** — 10 trek dengan peringkat, artis · album, dan jumlah
-   putaran.
+   putaran. Setiap baris bisa diklik (atau Enter/Spasi lewat keyboard) untuk
+   memutar peringkat mulai dari trek itu.
 6. **Artis teratas** dan **Album teratas** — dua kolom di layar lebar, satu
    kolom di layar sempit.
 
 Bila belum ada data sama sekali, halaman menampilkan keadaan kosong dengan
 tautan **Cari lagu** dan **Jelajahi**.
+
+### Memutar dari peringkat trek
+
+- Baris trek memakai `data-action="wrapped-play"` + `data-track-id`, dengan
+  `role="button"`, `tabindex="0"`, dan `aria-label` judul trek.
+- Saat diklik, `app.js` menyusun antrean dari semua baris trek di daftar itu,
+  menyaring id yang tidak lagi ada di perpustakaan/perangkat, lalu memutar
+  mulai dari trek yang diklik (`playQueueIds` dengan konteks `wrapped`).
+- Bila trek yang diklik sudah tidak tersedia, muncul toast
+  "Lagu ini tidak lagi tersedia di perangkat ini." dan tidak ada antrean
+  kosong yang diputar.
+- Peringkat artis dan album tetap informatif (tidak bisa diklik), karena satu
+  baris mewakili banyak trek.
 
 ### Pemilihan tahun
 
@@ -84,7 +98,12 @@ lalu detik, lalu nama.
 - Judul trek/artis/album berasal dari data pengguna dan di-escape dengan
   `AM.Utils.esc`.
 - Blok teks peringkat memakai `data-i18n-skip` agar nama trek tidak ikut
-  diterjemahkan.
+  diterjemahkan; sub artis (jumlah lagu) tetap diterjemahkan.
+- Baris trek yang bisa diputar memakai elemen non-tombol dengan
+  `role="button"`; handler Enter/Spasi yang sudah ada di `app.js` menanganinya,
+  dan gaya `:focus-visible` memberi cincin fokus yang jelas.
+- Id trek di `data-track-id` di-escape; id yang tidak dikenal tidak pernah
+  dipaksakan masuk antrean.
 - Chip tahun memakai tautan biasa sehingga navigasi keyboard dan SPA handler
   yang sudah ada tetap bekerja; tahun aktif diberi `aria-current="page"`.
 - Grafik memakai teks bulan yang sudah dilokalkan `Intl.DateTimeFormat`, bukan
@@ -106,27 +125,32 @@ Get-ChildItem js,api,electron -Recurse -File -Filter *.js | ForEach-Object { nod
 
 Hasil:
 
-- 6 test view Wrapped dan 25 test modul Wrapped lulus.
-- `npm test` **269 lulus**.
+- 7 test view Wrapped dan 25 test modul Wrapped lulus.
+- `npm test` **270 lulus**.
 - `npm run test:e2e` **3 lulus**, termasuk kunjungan ke `/wrapped` (hero, lima
-  kartu statistik, 12 bulan, dan trek E2E tampil di peringkat).
+  kartu statistik, 12 bulan, trek E2E tampil di peringkat) dan klik peringkat
+  trek sampai pemutar berjalan.
+- `npm run smoke:playback` dan `npm run smoke:desktop` ok setelah `app.js`
+  berubah.
 - `node --check` 52 berkas JavaScript: 0 gagal.
 - Pemeriksaan browser pada data contoh: halaman tampil dalam bahasa Inggris,
-  chip 2026/2025 berfungsi, peralihan tahun memperbarui total, dan tidak ada
-  luapan horizontal pada lebar 1000 px.
+  chip 2026/2025 berfungsi, peralihan tahun memperbarui total, jumlah lagu
+  artis diterjemahkan, dan tidak ada luapan horizontal pada lebar 1000 px.
 
 ## 7. Batasan
 
 - Belum ada kartu gambar untuk dibagikan atau diunduh.
 - Grafik bulanan hanya batang; belum ada tooltip interaktif atau perbandingan
   antar-tahun.
-- Peringkat trek belum bisa diklik untuk memutar langsung; daftar masih
-  informatif.
+- Memutar dari peringkat bergantung pada lagu yang masih tersedia: trek lokal
+  yang sudah dihapus dan trek online yang tidak lagi tersimpan dilewati
+  (dengan toast bila yang diklik justru tidak ada).
 - Tidak ada filter per provider.
 
 ## 8. Langkah berikutnya
 
 1. Kartu berbagi (render kanvas/SVG) berisi tahun, menit, dan top 5 trek.
-2. Klik peringkat untuk memutar trek bila masih ada di perpustakaan.
+2. ~~Klik peringkat untuk memutar trek bila masih ada di perpustakaan.~~
+   Selesai: peringkat trek bisa diputar, dengan penyaringan id yang hilang.
 3. Perbandingan tahun berjalan vs tahun sebelumnya bila data mencakup dua
    tahun.

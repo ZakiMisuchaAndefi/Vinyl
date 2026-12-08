@@ -3922,6 +3922,25 @@
   border-top: 0;
 }
 
+.wrapped-rank.is-playable {
+  cursor: pointer;
+}
+
+.wrapped-rank.is-playable:hover,
+.wrapped-rank.is-playable:focus-visible {
+  background: var(--bg-hover);
+}
+
+.wrapped-rank.is-playable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.wrapped-rank.is-playable:hover .wrapped-rank__num,
+.wrapped-rank.is-playable:focus-visible .wrapped-rank__num {
+  color: var(--accent-text);
+}
+
 .wrapped-rank__num {
   flex: 0 0 24px;
   color: var(--text-3);

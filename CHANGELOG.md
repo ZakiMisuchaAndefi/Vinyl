@@ -17,6 +17,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Fondasi data rekap mendengarkan tahunan (`js/wrapped.js`): aktivitas per trek per hari, retensi 365 hari, batas 200 trek/hari dan 1,5 MiB, serta impor gabung yang idempoten.
 - Integrasi Wrapped ke pemutar dan cadangan: jumlah putar/selesai/skip dan detik mendengarkan dicatat dari delta posisi audio (tahan seek, buffer, dan jeda), lalu ikut tersimpan di cadangan JSON dan dihapus bersama data aplikasi.
 - Halaman **Wrapped** (`/wrapped`) berisi rekap tahunan: waktu mendengarkan, hari aktif, trek unik, tingkat selesai, grafik 12 bulan, serta peringkat trek, artis, dan album, dengan pemilih tahun.
+- Peringkat trek di Wrapped bisa diklik (atau Enter/Spasi) untuk memutar daftar mulai dari trek itu; trek yang sudah tidak tersedia dilewati dan pengguna diberi tahu bila trek yang diklik hilang.
 
 ### Diperbaiki
 - Saat sumber audio gagal di tengah lagu, percobaan format/engine/kandidat berikutnya melanjutkan dari posisi terakhir (mundur 1 detik) alih-alih memutar ulang dari awal.

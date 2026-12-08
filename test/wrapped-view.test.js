@@ -201,6 +201,16 @@ test("judul trek dari data pengguna di-escape dan ditandai agar tidak diterjemah
   assert.match(html, /<small>1 lagu<\/small>/);
 });
 
+test("hanya peringkat trek yang bisa diklik untuk diputar", function () {
+  const { html } = render();
+  assert.equal((html.match(/data-action="wrapped-play"/g) || []).length, 1);
+  assert.match(
+    html,
+    /class="wrapped-rank is-playable" data-action="wrapped-play" data-track-id="track-1"/
+  );
+  assert.match(html, /role="button" tabindex="0" title="Putar lagu"/);
+});
+
 test("halaman Wrapped menampilkan keadaan kosong saat belum ada data", function () {
   const { html } = render({ empty: true });
   assert.match(html, /Wrapped belum tersedia/);

@@ -294,6 +294,9 @@
     "Belum ada artis.": "No artists yet.",
     "Belum ada album.": "No albums yet.",
     "Album tanpa nama": "Untitled album",
+    "Putar lagu": "Play song",
+    "Lagu ini tidak lagi tersedia di perangkat ini.":
+      "This song is no longer available on this device.",
     "Wrapped belum tersedia": "Wrapped isn't ready yet",
     "Putar beberapa lagu dulu — lokal atau dari YouTube — lalu kembali ke sini untuk melihat rekap tahunanmu.":
       "Play a few songs first — local or from YouTube — then come back here to see your yearly recap.",

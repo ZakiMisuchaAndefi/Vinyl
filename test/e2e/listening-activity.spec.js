@@ -233,4 +233,19 @@ test("skip dan lagu selesai tercatat, tampil di UI, dan bertahan setelah muat ul
   expect(wrappedAfterReload.plays).toBe(1);
   expect(wrappedAfterReload.completions).toBe(1);
   expect(wrappedAfterReload.skips).toBe(1);
+
+  // Peringkat trek bisa diklik untuk memutar ulang lagu yang masih tersedia.
+  await page.goto("/wrapped");
+  await waitForApp(page);
+  const playRow = page.locator('.wrapped-rank[data-track-id="' + longId + '"]');
+  await expect(playRow).toHaveClass(/is-playable/);
+  await playRow.click();
+  await page.waitForFunction(
+    (id) => {
+      const state = window.AM.Player.getState();
+      return state.currentId === id && state.isPlaying;
+    },
+    longId,
+    { timeout: 10 * 1000 }
+  );
 });

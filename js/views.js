@@ -1882,14 +1882,26 @@
         .slice(0, opts.limit || 10)
         .map(function (item, index) {
           const sub = opts.sub ? opts.sub(item) : "";
+          const title = opts.title(item);
+          const playable = opts.playable === true && !!item.id;
           return (
-            '<li class="wrapped-rank">' +
+            '<li class="wrapped-rank' +
+            (playable ? " is-playable" : "") +
+            '"' +
+            (playable
+              ? ' data-action="wrapped-play" data-track-id="' +
+                esc(item.id) +
+                '" role="button" tabindex="0" title="Putar lagu" aria-label="' +
+                esc(title) +
+                '"'
+              : "") +
+            ">" +
             '<span class="wrapped-rank__num">' +
             (index + 1) +
             "</span>" +
             '<span class="wrapped-rank__text">' +
             "<strong data-i18n-skip>" +
-            esc(opts.title(item)) +
+            esc(title) +
             "</strong>" +
             (sub
               ? "<small" +
@@ -2052,6 +2064,7 @@
                 [track.artist, track.album].filter(Boolean).join(" · ") || "—"
               );
             },
+            playable: true,
             empty: "Belum ada trek yang diputar."
           }),
           {

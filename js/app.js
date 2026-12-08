@@ -2698,6 +2698,27 @@
         return loadDemo();
       case "new-playlist":
         return createPlaylistInteractive();
+      case "wrapped-play": {
+        const trackId = actionEl.dataset.trackId || "";
+        const track = resolveTrack(trackId);
+        if (!track) {
+          toast("Lagu ini tidak lagi tersedia di perangkat ini.", {
+            type: "error"
+          });
+          return;
+        }
+        // Putar dari trek yang diklik, lalu lanjut ke peringkat di bawahnya
+        // yang masih bisa diputar.
+        const list = actionEl.closest(".wrapped-rank-list");
+        const ids = list
+          ? Array.from(list.querySelectorAll("[data-track-id]"))
+              .map((row) => row.dataset.trackId)
+              .filter((id) => id && resolveTrack(id))
+          : [];
+        if (!ids.includes(trackId)) ids.unshift(trackId);
+        playQueueIds(ids, trackId, { type: "wrapped", label: "Wrapped" });
+        return;
+      }
       case "open-album":
         if (actionEl.dataset.key) navigate("/album/" + encodeURIComponent(actionEl.dataset.key));
         return;
