@@ -2721,28 +2721,8 @@
       }
       case "wrapped-card": {
         const Card = AM.WrappedCard;
-        if (!Card || typeof Card.download !== "function") {
-          toast("Gagal membuat kartu Wrapped.", { type: "error" });
-          return;
-        }
-        const years =
-          AM.Wrapped && typeof AM.Wrapped.availableYears === "function"
-            ? AM.Wrapped.availableYears()
-            : [];
-        const query =
-          state.currentRoute && state.currentRoute.query
-            ? state.currentRoute.query
-            : {};
-        const requested = Number(query.year);
-        const selected =
-          Number.isInteger(requested) && years.indexOf(requested) >= 0
-            ? requested
-            : years[0] || new Date().getFullYear();
-        const report =
-          AM.Wrapped && typeof AM.Wrapped.report === "function"
-            ? AM.Wrapped.report(selected)
-            : null;
-        if (!report) {
+        const report = Card ? currentWrappedReport() : null;
+        if (!Card || typeof Card.download !== "function" || !report) {
           toast("Gagal membuat kartu Wrapped.", { type: "error" });
           return;
         }
@@ -2753,6 +2733,25 @@
           .catch(function (error) {
             console.error("[app] gagal membuat kartu Wrapped:", error);
             toast("Gagal membuat kartu Wrapped.", { type: "error" });
+          });
+      }
+      case "wrapped-share": {
+        const Card = AM.WrappedCard;
+        const report = Card ? currentWrappedReport() : null;
+        if (!Card || typeof Card.share !== "function" || !report) {
+          toast("Gagal membagikan kartu Wrapped.", { type: "error" });
+          return;
+        }
+        return Promise.resolve(Card.share(report))
+          .then(function (result) {
+            if (!result || result.cancelled) return;
+            toast(result.shared ? "Kartu Wrapped dibagikan." : "Kartu Wrapped diunduh.", {
+              type: "success"
+            });
+          })
+          .catch(function (error) {
+            console.error("[app] gagal membagikan kartu Wrapped:", error);
+            toast("Gagal membagikan kartu Wrapped.", { type: "error" });
           });
       }
       case "open-album":
@@ -3298,6 +3297,27 @@
   function resolveTrack(trackId) {
     if (!trackId) return null;
     return O.isOnlineId(trackId) ? O.getTrack(trackId) : L.getTrack(trackId);
+  }
+
+  // Laporan Wrapped untuk halaman yang sedang dibuka: tahun dari query bila
+  // masih tersedia, selain itu tahun terbaru. Dipakai tombol unduh & bagikan.
+  function currentWrappedReport() {
+    const years =
+      AM.Wrapped && typeof AM.Wrapped.availableYears === "function"
+        ? AM.Wrapped.availableYears()
+        : [];
+    const query =
+      state.currentRoute && state.currentRoute.query
+        ? state.currentRoute.query
+        : {};
+    const requested = Number(query.year);
+    const selected =
+      Number.isInteger(requested) && years.indexOf(requested) >= 0
+        ? requested
+        : years[0] || new Date().getFullYear();
+    return AM.Wrapped && typeof AM.Wrapped.report === "function"
+      ? AM.Wrapped.report(selected)
+      : null;
   }
 
   function trackSongKey(track) {

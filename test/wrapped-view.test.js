@@ -89,7 +89,13 @@ function boot(options) {
 
   const calls = [];
   const years = opts.years || [2026];
-  AM.WrappedCard = { download() {} };
+  AM.WrappedCard = {
+    download() {},
+    share() {},
+    canShare() {
+      return opts.share !== false;
+    }
+  };
   AM.Wrapped = {
     availableYears() {
       return years;
@@ -218,6 +224,15 @@ test("halaman Wrapped menyediakan tombol unduh kartu saat ada data", function ()
   assert.match(html, /Unduh kartu/);
   const empty = render({ empty: true }).html;
   assert.ok(!/data-action="wrapped-card"/.test(empty));
+});
+
+test("tombol bagikan hanya muncul bila berbagi berkas didukung", function () {
+  const supported = render().html;
+  assert.match(supported, /data-action="wrapped-share"/);
+  assert.match(supported, />Bagikan</);
+  const unsupported = render({ share: false }).html;
+  assert.ok(!/data-action="wrapped-share"/.test(unsupported));
+  assert.match(unsupported, /data-action="wrapped-card"/);
 });
 
 test("halaman Wrapped menampilkan keadaan kosong saat belum ada data", function () {

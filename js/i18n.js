@@ -298,8 +298,11 @@
     "Lagu ini tidak lagi tersedia di perangkat ini.":
       "This song is no longer available on this device.",
     "Unduh kartu": "Download card",
+    "Bagikan": "Share",
     "Kartu Wrapped diunduh.": "Wrapped card downloaded.",
+    "Kartu Wrapped dibagikan.": "Wrapped card shared.",
     "Gagal membuat kartu Wrapped.": "Couldn't create the Wrapped card.",
+    "Gagal membagikan kartu Wrapped.": "Couldn't share the Wrapped card.",
     "hanya di perangkat ini": "on this device only",
     "Vinyl · hanya di perangkat ini": "Vinyl · on this device only",
     "Wrapped belum tersedia": "Wrapped isn't ready yet",

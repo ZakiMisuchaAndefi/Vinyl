@@ -154,3 +154,161 @@ test("unduh menolak dengan jelas saat bukan browser", async function () {
     /hanya tersedia di browser/
   );
 });
+
+function bootBrowser(options) {
+  const opts = options || {};
+  const state = { shared: null, clicks: 0 };
+  const nav = opts.navigator;
+  const sandbox = {
+    window: {},
+    console,
+    setTimeout() {
+      return 0;
+    },
+    Blob,
+    File,
+    navigator: nav,
+    URL: {
+      createObjectURL() {
+        return "blob:wrapped-card";
+      },
+      revokeObjectURL() {}
+    },
+    Image: class FakeImage {
+      set src(value) {
+        this._src = value;
+        Promise.resolve().then(() => {
+          if (opts.failImage) this.onerror();
+          else this.onload();
+        });
+      }
+    },
+    document: {
+      createElement(tag) {
+        if (tag === "canvas") {
+          return {
+            width: 0,
+            height: 0,
+            getContext() {
+              return { drawImage() {} };
+            },
+            toBlob(callback) {
+              callback(new Blob(["png"], { type: "image/png" }));
+            }
+          };
+        }
+        if (tag === "a") {
+          return {
+            style: {},
+            click() {
+              state.clicks += 1;
+            }
+          };
+        }
+        return {};
+      },
+      body: { appendChild() {}, removeChild() {} }
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(SOURCE, sandbox, { filename: "js/wrapped-card.js" });
+  return { Card: sandbox.window.AM.WrappedCard, state };
+}
+
+test("canShare menghormati dukungan berbagi berkas", function () {
+  assert.equal(boot().canShare(), false);
+  const unsupported = bootBrowser({
+    navigator: {
+      share() {},
+      canShare() {
+        return false;
+      }
+    }
+  });
+  assert.equal(unsupported.Card.canShare(), false);
+  const supported = bootBrowser({
+    navigator: {
+      share() {},
+      canShare() {
+        return true;
+      }
+    }
+  });
+  assert.equal(supported.Card.canShare(), true);
+});
+
+test("bagikan mengirim berkas PNG lewat navigator.share", async function () {
+  let shared = null;
+  const nav = {
+    canShare() {
+      return true;
+    },
+    share(data) {
+      shared = data;
+      return Promise.resolve();
+    }
+  };
+  const { Card, state } = bootBrowser({ navigator: nav });
+  const result = await Card.share(report());
+  assert.equal(result.shared, true);
+  assert.equal(result.format, "png");
+  assert.equal(shared.files.length, 1);
+  assert.equal(shared.files[0].name, "vinyl-wrapped-2026.png");
+  assert.equal(shared.files[0].type, "image/png");
+  assert.match(shared.title, /Wrapped 2026/);
+  assert.equal(state.clicks, 0, "tidak ada unduhan saat berbagi berhasil");
+});
+
+test("bagikan jatuh ke unduhan bila berbagi berkas tidak didukung", async function () {
+  let called = 0;
+  const nav = {
+    canShare() {
+      return false;
+    },
+    share() {
+      called += 1;
+      return Promise.resolve();
+    }
+  };
+  const { Card, state } = bootBrowser({ navigator: nav });
+  const result = await Card.share(report());
+  assert.equal(result.shared, false);
+  assert.equal(result.fallback, true);
+  assert.equal(result.format, "png");
+  assert.equal(called, 0, "navigator.share tidak dipanggil tanpa dukungan berkas");
+  assert.equal(state.clicks, 1);
+});
+
+test("berbagi yang dibatalkan pengguna tidak memicu unduhan atau error", async function () {
+  const nav = {
+    canShare() {
+      return true;
+    },
+    share() {
+      const error = new Error("dibatalkan");
+      error.name = "AbortError";
+      return Promise.reject(error);
+    }
+  };
+  const { Card, state } = bootBrowser({ navigator: nav });
+  const result = await Card.share(report());
+  assert.equal(result.cancelled, true);
+  assert.equal(state.clicks, 0);
+});
+
+test("bagikan memakai unduhan SVG bila render PNG gagal", async function () {
+  const nav = {
+    canShare() {
+      return true;
+    },
+    share() {
+      return Promise.resolve();
+    }
+  };
+  const { Card, state } = bootBrowser({ navigator: nav, failImage: true });
+  const result = await Card.share(report());
+  assert.equal(result.shared, false);
+  assert.equal(result.format, "svg");
+  assert.equal(result.filename, "vinyl-wrapped-2026.svg");
+  assert.equal(state.clicks, 1);
+});

@@ -477,12 +477,65 @@
       });
   }
 
+  function supportsShare(target) {
+    const nav =
+      target || (typeof navigator !== "undefined" ? navigator : null);
+    if (!nav || typeof nav.share !== "function" || typeof nav.canShare !== "function") {
+      return false;
+    }
+    if (typeof File !== "function" || typeof Blob !== "function") return false;
+    try {
+      const probe = new File([new Blob(["wrapped"], { type: "image/png" })], "wrapped.png", {
+        type: "image/png"
+      });
+      return nav.canShare({ files: [probe] }) === true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function share(report, options) {
+    const opts = options || {};
+    const name = filename(report, opts);
+    if (!supportsShare()) {
+      return download(report, opts).then(function (result) {
+        return Object.assign({ shared: false, fallback: true }, result);
+      });
+    }
+    const markup = build(report, opts);
+    const year = whole(report && report.year) || new Date().getFullYear();
+    return toPng(markup)
+      .then(function (blob) {
+        const file = new File([blob], name, { type: "image/png" });
+        return Promise.resolve(
+          navigator.share({
+            files: [file],
+            title: t("Wrapped") + " " + year
+          })
+        ).then(function () {
+          return { shared: true, format: "png", filename: name };
+        });
+      })
+      .catch(function (error) {
+        if (error && error.name === "AbortError") {
+          return { shared: false, cancelled: true };
+        }
+        // Render atau berbagi gagal: berikan berkasnya lewat unduhan agar
+        // pengguna tetap mendapat kartu.
+        return download(report, opts).then(function (result) {
+          return Object.assign({ shared: false, fallback: true }, result);
+        });
+      });
+  }
+
   AM.WrappedCard = {
     WIDTH,
     HEIGHT,
     MAX_TRACKS,
     build,
     filename,
-    download
+    canShare: supportsShare,
+    download,
+    share
   };
 })(window.AM = window.AM || {});

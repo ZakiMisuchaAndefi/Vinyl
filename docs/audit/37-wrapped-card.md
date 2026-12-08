@@ -102,8 +102,9 @@ Hasil:
 
 ## 7. Batasan
 
-- Belum memakai Web Share API (`navigator.share`); pengguna mengunduh berkas
-  lalu membagikannya sendiri.
+- Web Share API hanya dipakai bila browser mendukung berbagi berkas; bila
+  tidak, tombol **Bagikan** tidak ditampilkan dan pengguna memakai **Unduh
+  kartu**.
 - Ukuran tetap potret 4:5; belum ada varian persegi atau stories.
 - Kartu memuat top 5 trek saja dan tidak menyertakan grafik bulanan.
 - Bila canvas diblokir browser, hasilnya SVG (tetap tajam, tetapi sebagian
@@ -112,7 +113,8 @@ Hasil:
 
 ## 8. Langkah berikutnya
 
-1. Tombol **Bagikan** memakai `navigator.canShare({ files })` bila tersedia,
-   dengan unduhan sebagai cadangan.
+1. ~~Tombol **Bagikan** memakai `navigator.canShare({ files })` bila tersedia,
+   dengan unduhan sebagai cadangan.~~ Selesai di
+   `docs/audit/38-wrapped-share.md`.
 2. Varian ukuran 1080 × 1080 untuk unggahan persegi.
 3. Pilihan menyertakan grafik bulanan atau top artis di kartu.

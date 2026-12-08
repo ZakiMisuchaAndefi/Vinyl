@@ -258,3 +258,55 @@ test("skip dan lagu selesai tercatat, tampil di UI, dan bertahan setelah muat ul
     { timeout: 10 * 1000 }
   );
 });
+
+test("kartu Wrapped dibagikan lewat Web Share saat didukung", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__wrappedShare = { count: 0, files: [], title: "" };
+    Object.defineProperty(navigator, "canShare", {
+      configurable: true,
+      value: () => true
+    });
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: (data) => {
+        window.__wrappedShare.count += 1;
+        window.__wrappedShare.title = (data && data.title) || "";
+        window.__wrappedShare.files = Array.from((data && data.files) || []).map(
+          (file) => ({ name: file.name, type: file.type, size: file.size })
+        );
+        return Promise.resolve();
+      }
+    });
+  });
+
+  const trackId = await seedTrack(page, {
+    base64: LONG_WAV,
+    fileName: "E2E Share.wav",
+    title: "E2E Share",
+    duration: 8
+  });
+
+  // Catat aktivitas lewat API publik agar halaman punya isi tanpa menunggu
+  // pemutaran penuh.
+  await page.evaluate((id) => {
+    const track = window.AM.Library.getTrack(id);
+    window.AM.Wrapped.recordPlay(track, { seconds: 180 });
+    window.AM.Wrapped.recordCompletion(track, { seconds: 200 });
+  }, trackId);
+
+  await page.goto("/wrapped");
+  await waitForApp(page);
+  await expect(page.locator(".wrapped-hero")).toBeVisible();
+  const shareButton = page.locator('[data-action="wrapped-share"]');
+  await expect(shareButton).toBeVisible();
+  await shareButton.click();
+  await expect(page.locator(".toast--success")).toBeVisible();
+
+  const shared = await page.evaluate(() => window.__wrappedShare);
+  expect(shared.count).toBe(1);
+  expect(shared.files.length).toBe(1);
+  expect(shared.files[0].name).toMatch(/^vinyl-wrapped-\d{4}\.png$/);
+  expect(shared.files[0].type).toBe("image/png");
+  expect(shared.files[0].size).toBeGreaterThan(1000);
+  expect(shared.title).toMatch(/Wrapped \d{4}/);
+});

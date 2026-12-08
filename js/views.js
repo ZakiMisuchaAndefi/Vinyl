@@ -1947,18 +1947,27 @@
         report.totals.skips > 0 ||
         report.totals.seconds > 0);
 
-    // Tombol unduh hanya muncul saat ada sesuatu untuk digambar. Kartu dibuat
-    // di perangkat; tidak ada unggahan jaringan.
-    const cardButton =
-      hasData && AM.WrappedCard && typeof AM.WrappedCard.download === "function"
-        ? '<button class="btn btn--secondary btn--small" type="button" data-action="wrapped-card">' +
-          icon("download") +
-          "<span>Unduh kartu</span></button>"
+    // Tombol unduh/bagikan hanya muncul saat ada sesuatu untuk digambar.
+    // Kartu dibuat di perangkat; tidak ada unggahan jaringan.
+    const Card = AM.WrappedCard;
+    const cardReady = hasData && Card && typeof Card.download === "function";
+    const shareButton =
+      cardReady &&
+      typeof Card.share === "function" &&
+      (typeof Card.canShare !== "function" || Card.canShare())
+        ? '<button class="btn btn--primary btn--small" type="button" data-action="wrapped-share">' +
+          icon("upload") +
+          "<span>Bagikan</span></button>"
         : "";
+    const cardButton = cardReady
+      ? '<button class="btn btn--secondary btn--small" type="button" data-action="wrapped-card">' +
+        icon("download") +
+        "<span>Unduh kartu</span></button>"
+      : "";
     const head = pageHead("Wrapped", {
       eyebrow: "Rekap mendengarkan",
       sub: selected + " · hanya di perangkat ini",
-      actions: cardButton + wrappedYearChips(years, selected)
+      actions: shareButton + cardButton + wrappedYearChips(years, selected)
     });
 
     if (!hasData) {

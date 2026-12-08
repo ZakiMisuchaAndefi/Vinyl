@@ -19,6 +19,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Halaman **Wrapped** (`/wrapped`) berisi rekap tahunan: waktu mendengarkan, hari aktif, trek unik, tingkat selesai, grafik 12 bulan, serta peringkat trek, artis, dan album, dengan pemilih tahun.
 - Peringkat trek di Wrapped bisa diklik (atau Enter/Spasi) untuk memutar daftar mulai dari trek itu; trek yang sudah tidak tersedia dilewati dan pengguna diberi tahu bila trek yang diklik hilang.
 - Kartu berbagi Wrapped: tombol **Unduh kartu** membuat PNG 1080 × 1350 (dengan cadangan SVG) berisi tahun, menit mendengarkan, ringkasan, dan top 5 trek, sepenuhnya di perangkat tanpa unggahan.
+- Tombol **Bagikan** pada kartu Wrapped memakai Web Share API (`navigator.share` dengan berkas PNG) bila didukung, dengan cadangan unduhan otomatis saat berbagi berkas tidak tersedia, dibatalkan, atau gagal dirender.
 
 ### Diperbaiki
 - Saat sumber audio gagal di tengah lagu, percobaan format/engine/kandidat berikutnya melanjutkan dari posisi terakhir (mundur 1 detik) alih-alih memutar ulang dari awal.
