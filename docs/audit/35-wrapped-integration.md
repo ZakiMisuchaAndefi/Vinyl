@@ -123,8 +123,9 @@ Hasil:
 
 ## 7. Langkah berikutnya
 
-1. Halaman Wrapped: kartu tahunan (menit mendengarkan, hari aktif, trek unik),
-   top trek/artis/album, dan grafik bulanan dari `AM.Wrapped.report(year)`.
-2. Pilihan tahun dari `AM.Wrapped.availableYears()` bila data mencakup lebih
-   dari satu tahun.
+1. ~~Halaman Wrapped: kartu tahunan (menit mendengarkan, hari aktif, trek
+   unik), top trek/artis/album, dan grafik bulanan dari
+   `AM.Wrapped.report(year)`.~~ Selesai di `docs/audit/36-wrapped-page.md`.
+2. ~~Pilihan tahun dari `AM.Wrapped.availableYears()` bila data mencakup lebih
+   dari satu tahun.~~ Selesai di `docs/audit/36-wrapped-page.md`.
 3. Tombol ekspor gambar/kartu berbagi setelah halaman stabil.

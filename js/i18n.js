@@ -279,6 +279,26 @@
     "Hari": "Day",
     "Dilewati": "Skipped",
     "Tingkat selesai": "Completion rate",
+    "Rekap mendengarkan": "Listening recap",
+    "Pilih tahun": "Choose year",
+    "Rekap tahunan": "Yearly recap",
+    "Hari aktif": "Active days",
+    "Trek unik": "Unique tracks",
+    "Aktivitas bulanan": "Monthly activity",
+    "Menit mendengarkan per bulan · hanya di perangkat ini":
+      "Minutes listened per month · on this device only",
+    "Trek teratas": "Top tracks",
+    "Artis teratas": "Top artists",
+    "Album teratas": "Top albums",
+    "Belum ada trek yang diputar.": "No tracks played yet.",
+    "Belum ada artis.": "No artists yet.",
+    "Belum ada album.": "No albums yet.",
+    "Album tanpa nama": "Untitled album",
+    "Wrapped belum tersedia": "Wrapped isn't ready yet",
+    "Putar beberapa lagu dulu — lokal atau dari YouTube — lalu kembali ke sini untuk melihat rekap tahunanmu.":
+      "Play a few songs first — local or from YouTube — then come back here to see your yearly recap.",
+    "Menit": "Minutes",
+    "Putaran": "Plays",
     "Hari ini": "Today",
     "Kemarin": "Yesterday",
     "Sumber": "Source",
@@ -957,6 +977,17 @@
     numberRule("^" + NUMBER + "\\s+lagu\\s+·\\s+streaming penuh$", (n) => n + (n === "1" ? " song" : " songs") + " · full streaming"),
     numberRule("^" + NUMBER + "\\s+lagu\\s+yang kamu tandai$", (n) => n + (n === "1" ? " liked song" : " liked songs")),
     numberRule("^" + NUMBER + "\\s+putaran$", (n) => n + (n === "1" ? " play" : " plays")),
+    numberRule("^" + NUMBER + "\\s+menit mendengarkan$", (n) =>
+      n + (n === "1" ? " minute listened" : " minutes listened")),
+    numberRule("^" + NUMBER + "\\s+detik mendengarkan$", (n) =>
+      n + (n === "1" ? " second listened" : " seconds listened")),
+    numberRule("^" + NUMBER + "\\s+hari aktif$", (n) =>
+      n + (n === "1" ? " active day" : " active days")),
+    numberRule("^" + NUMBER + "\\s+menit\\s+·\\s+" + NUMBER + "\\s+putaran$", (minutes, plays) =>
+      minutes + (minutes === "1" ? " minute" : " minutes") + " · " +
+      plays + (plays === "1" ? " play" : " plays")),
+    numberRule("^" + NUMBER + "\\s+·\\s+hanya di perangkat ini$", (n) =>
+      n + " · on this device only"),
     numberRule("^" + NUMBER + "\\s+putaran\\s+·\\s+lokal dan YouTube$", (n) =>
       n + (n === "1" ? " play" : " plays") + " · local and YouTube"),
     numberRule("^" + NUMBER + "\\s+putaran\\s+·\\s+tersimpan di perangkat ini$", (n) =>

@@ -471,6 +471,7 @@
   function aggregate(days, year) {
     const tracks = map();
     const artists = map();
+    const albums = map();
     const months = Array.from({ length: 12 }, function (_, index) {
       return {
         month: index + 1,
@@ -538,6 +539,23 @@
           artist.plays += count(entry.plays);
           artist.seconds += secondsOf(entry.seconds);
           artist.tracks[id] = true;
+
+          // Album tanpa nama dilewati; album dengan nama sama dari artis
+          // berbeda tetap dipisah agar peringkatnya tidak tercampur.
+          const albumName = text(entry.album, MAX_NAME);
+          const albumKey = albumName.toLowerCase();
+          if (!albumKey) return;
+          const albumId = albumKey + "\u0000" + artistKey;
+          const album = albums[albumId] || (albums[albumId] = {
+            name: albumName,
+            artist: text(entry.artist || "Artis tidak dikenal", MAX_NAME),
+            plays: 0,
+            seconds: 0,
+            tracks: Object.create(null)
+          });
+          album.plays += count(entry.plays);
+          album.seconds += secondsOf(entry.seconds);
+          album.tracks[id] = true;
         });
       });
 
@@ -581,6 +599,23 @@
         return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
       });
 
+    const topAlbums = Object.keys(albums)
+      .map(function (key) {
+        const entry = albums[key];
+        return {
+          name: entry.name,
+          artist: entry.artist,
+          plays: entry.plays,
+          seconds: entry.seconds,
+          tracks: Object.keys(entry.tracks).length
+        };
+      })
+      .sort(function (a, b) {
+        if (b.plays !== a.plays) return b.plays - a.plays;
+        if (b.seconds !== a.seconds) return b.seconds - a.seconds;
+        return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+      });
+
     const attempts = totals.completions + totals.skips;
     return {
       year: year,
@@ -591,7 +626,8 @@
       completionRate: attempts ? Math.round((totals.completions / attempts) * 100) : null,
       months: months,
       topTracks: topTracks,
-      topArtists: topArtists
+      topArtists: topArtists,
+      topAlbums: topAlbums
     };
   }
 

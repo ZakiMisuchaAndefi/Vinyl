@@ -1782,6 +1782,319 @@
   }
 
   /* ------------------------------------------------------------------------
+     Halaman: Wrapped
+     ------------------------------------------------------------------------ */
+
+  function wrappedMinutes(seconds) {
+    return Math.round((Number(seconds) || 0) / 60);
+  }
+
+  function wrappedMonthName(index) {
+    try {
+      return new Intl.DateTimeFormat(
+        AM.I18n && typeof AM.I18n.locale === "function" ? AM.I18n.locale() : undefined,
+        { month: "short" }
+      ).format(new Date(2026, index, 1));
+    } catch (error) {
+      return ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"][index] || String(index + 1);
+    }
+  }
+
+  function wrappedYearChips(years, selected) {
+    if (!years.length) return "";
+    return (
+      '<div class="wrapped-years" role="group" aria-label="Pilih tahun">' +
+      years
+        .map(function (year) {
+          const active = year === selected;
+          return (
+            '<a class="wrapped-year' +
+            (active ? " is-active" : "") +
+            '" href="/wrapped?year=' +
+            encodeURIComponent(String(year)) +
+            '"' +
+            (active ? ' aria-current="page"' : "") +
+            ">" +
+            esc(String(year)) +
+            "</a>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
+  function wrappedMonthsHtml(months) {
+    const maxSeconds = Math.max.apply(
+      null,
+      months.map(function (month) {
+        return Number(month.seconds) || 0;
+      }).concat(0)
+    );
+    const maxPlays = Math.max.apply(
+      null,
+      months.map(function (month) {
+        return Number(month.plays) || 0;
+      }).concat(0)
+    );
+    const bySeconds = maxSeconds > 0;
+    const max = bySeconds ? maxSeconds : maxPlays;
+    return (
+      '<div class="wrapped-months">' +
+      months
+        .map(function (month, index) {
+          const seconds = Number(month.seconds) || 0;
+          const plays = Number(month.plays) || 0;
+          const value = bySeconds ? seconds : plays;
+          const height =
+            max > 0 ? Math.max(value > 0 ? 6 : 0, Math.round((value / max) * 100)) : 0;
+          const minutes = wrappedMinutes(seconds);
+          const title = plural(minutes, "menit") + " · " + plural(plays, "putaran");
+          return (
+            '<div class="wrapped-month" title="' +
+            esc(title) +
+            '">' +
+            '<span class="wrapped-month__value">' +
+            esc(bySeconds ? String(minutes) : String(plays)) +
+            "</span>" +
+            '<span class="wrapped-month__bar"><span class="wrapped-month__fill" style="height:' +
+            height +
+            '%"></span></span>' +
+            '<span class="wrapped-month__label">' +
+            esc(wrappedMonthName(index)) +
+            "</span>" +
+            "</div>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
+  function wrappedRankList(items, options) {
+    const opts = options || {};
+    if (!items.length) {
+      return '<p class="wrapped-empty">' + esc(opts.empty || "Belum ada data.") + "</p>";
+    }
+    return (
+      '<ol class="wrapped-rank-list">' +
+      items
+        .slice(0, opts.limit || 10)
+        .map(function (item, index) {
+          const sub = opts.sub ? opts.sub(item) : "";
+          return (
+            '<li class="wrapped-rank">' +
+            '<span class="wrapped-rank__num">' +
+            (index + 1) +
+            "</span>" +
+            '<span class="wrapped-rank__text">' +
+            "<strong data-i18n-skip>" +
+            esc(opts.title(item)) +
+            "</strong>" +
+            (sub
+              ? "<small" +
+                (opts.skipSub === false ? "" : " data-i18n-skip") +
+                ">" +
+                esc(sub) +
+                "</small>"
+              : "") +
+            "</span>" +
+            '<span class="wrapped-rank__stat">' +
+            "<strong>" +
+            esc(String(item.plays)) +
+            "</strong>" +
+            "<small>putaran</small>" +
+            "</span>" +
+            "</li>"
+          );
+        })
+        .join("") +
+      "</ol>"
+    );
+  }
+
+  function wrappedView(route) {
+    const years =
+      AM.Wrapped && typeof AM.Wrapped.availableYears === "function"
+        ? AM.Wrapped.availableYears()
+        : [];
+    const requested = Number(route && route.query ? route.query.year : NaN);
+    const selected =
+      Number.isInteger(requested) && years.indexOf(requested) >= 0
+        ? requested
+        : years[0] || new Date().getFullYear();
+    const report =
+      AM.Wrapped && typeof AM.Wrapped.report === "function"
+        ? AM.Wrapped.report(selected)
+        : null;
+    const head = pageHead("Wrapped", {
+      eyebrow: "Rekap mendengarkan",
+      sub: selected + " · hanya di perangkat ini",
+      actions: wrappedYearChips(years, selected)
+    });
+
+    const hasData =
+      report &&
+      (report.totals.plays > 0 ||
+        report.totals.completions > 0 ||
+        report.totals.skips > 0 ||
+        report.totals.seconds > 0);
+
+    if (!hasData) {
+      return {
+        title: "Wrapped",
+        html:
+          '<div class="page page--panel">' +
+          head +
+          emptyState({
+            icon: "sparkles",
+            title: "Wrapped belum tersedia",
+            text: "Putar beberapa lagu dulu — lokal atau dari YouTube — lalu kembali ke sini untuk melihat rekap tahunanmu.",
+            actions:
+              '<a class="btn btn--primary" href="/search">' +
+              icon("search") +
+              "<span>Cari lagu</span></a>" +
+              '<a class="btn btn--secondary" href="/browse">' +
+              icon("compass") +
+              "<span>Jelajahi</span></a>"
+          }) +
+          "</div>"
+      };
+    }
+
+    const totalSeconds = Number(report.totals.seconds) || 0;
+    const heroTitle =
+      totalSeconds >= 60
+        ? plural(report.listenedMinutes, "menit") + " mendengarkan"
+        : totalSeconds > 0
+          ? plural(totalSeconds, "detik") + " mendengarkan"
+          : plural(report.totals.plays, "putaran");
+    const stats = [
+      [
+        totalSeconds >= 60
+          ? plural(report.listenedMinutes, "menit")
+          : totalSeconds > 0
+            ? plural(totalSeconds, "detik")
+            : "—",
+        "Waktu"
+      ],
+      [String(report.totals.plays), "Putaran"],
+      [String(report.activeDays), "Hari aktif"],
+      [String(report.uniqueTracks), "Trek unik"],
+      [
+        report.completionRate == null ? "—" : report.completionRate + "%",
+        "Tingkat selesai"
+      ]
+    ];
+
+    const months = Array.isArray(report.months) ? report.months : [];
+    const topTracks = Array.isArray(report.topTracks) ? report.topTracks : [];
+    const topArtists = Array.isArray(report.topArtists) ? report.topArtists : [];
+    const topAlbums = Array.isArray(report.topAlbums) ? report.topAlbums : [];
+
+    return {
+      title: "Wrapped",
+      html:
+        '<div class="page page--panel">' +
+        head +
+        '<div class="wrapped-hero">' +
+        '<span class="wrapped-hero__badge" aria-hidden="true">' +
+        icon("sparkles") +
+        "</span>" +
+        '<div class="wrapped-hero__text">' +
+        '<p class="wrapped-hero__eyebrow">Rekap tahunan</p>' +
+        '<h2 class="wrapped-hero__title">' +
+        esc(heroTitle) +
+        "</h2>" +
+        '<p class="wrapped-hero__sub">' +
+        plural(report.totals.plays, "putaran") +
+        " · " +
+        plural(report.activeDays, "hari aktif") +
+        " · " +
+        plural(report.uniqueTracks, "lagu") +
+        "</p>" +
+        "</div>" +
+        '<span class="wrapped-hero__year">' +
+        esc(String(selected)) +
+        "</span>" +
+        "</div>" +
+        '<div class="wrapped-stats">' +
+        stats
+          .map(
+            function (item) {
+              return (
+                '<div class="wrapped-stat">' +
+                '<strong class="wrapped-stat__value">' +
+                esc(item[0]) +
+                "</strong>" +
+                '<span class="wrapped-stat__label">' +
+                esc(item[1]) +
+                "</span>" +
+                "</div>"
+              );
+            }
+          )
+          .join("") +
+        "</div>" +
+        (months.length
+          ? section("Aktivitas bulanan", wrappedMonthsHtml(months), {
+              sub: "Menit mendengarkan per bulan · hanya di perangkat ini"
+            })
+          : "") +
+        section(
+          "Trek teratas",
+          wrappedRankList(topTracks, {
+            title: function (track) {
+              return track.title || "Lagu tanpa judul";
+            },
+            sub: function (track) {
+              return (
+                [track.artist, track.album].filter(Boolean).join(" · ") || "—"
+              );
+            },
+            empty: "Belum ada trek yang diputar."
+          }),
+          {
+            sub:
+              plural(report.uniqueTracks, "lagu") +
+              " · " +
+              plural(report.totals.plays, "putaran")
+          }
+        ) +
+        '<div class="wrapped-columns">' +
+        section(
+          "Artis teratas",
+          wrappedRankList(topArtists, {
+            title: function (artist) {
+              return artist.name || "Artis tidak dikenal";
+            },
+            sub: function (artist) {
+              return plural(artist.tracks, "lagu");
+            },
+            skipSub: false,
+            empty: "Belum ada artis."
+          }),
+          { sub: plural(topArtists.length, "artis") }
+        ) +
+        section(
+          "Album teratas",
+          wrappedRankList(topAlbums, {
+            title: function (album) {
+              return album.name || "Album tanpa nama";
+            },
+            sub: function (album) {
+              return album.artist || "Artis tidak dikenal";
+            },
+            empty: "Belum ada album."
+          }),
+          { sub: plural(topAlbums.length, "album") }
+        ) +
+        "</div>" +
+        "</div>"
+    };
+  }
+
+  /* ------------------------------------------------------------------------
      Halaman: Artis
      ------------------------------------------------------------------------ */
 
@@ -2570,6 +2883,7 @@
     radio: radioView,
     recent: recentView,
     top: topPlayedView,
+    wrapped: wrappedView,
     settings: settingsView,
     artists: artistsView,
     albums: albumsView,

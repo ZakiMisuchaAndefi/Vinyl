@@ -128,7 +128,8 @@ yang sama; penjumlahan akan menggandakan putaran setelah pulih-banding.
 
 ## 7. Batasan
 
-- Belum ada UI Wrapped, halaman rekap, atau kartu berbagi.
+- Halaman rekap sudah ada di `/wrapped` (lihat
+  `docs/audit/36-wrapped-page.md`); kartu berbagi/ekspor gambar belum.
 - Pemanggil sudah tersedia: `player.js` mencatat putar/selesai/skip dan detik
   mendengarkan (lihat `docs/audit/35-wrapped-integration.md`), dan `app.js`
   menyertakan data ini di cadangan/pemulihan/penghapusan. Modul tetap tidak

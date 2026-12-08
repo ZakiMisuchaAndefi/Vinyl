@@ -195,6 +195,23 @@ test("skip dan lagu selesai tercatat, tampil di UI, dan bertahan setelah muat ul
   await expect(page.locator(".activity-summary")).toContainText("50%");
   await expect(page.locator(".activity-table__row")).toHaveCount(8);
 
+  // Halaman Wrapped membaca agregasi yang sama dan menampilkannya.
+  await page.goto("/wrapped");
+  await waitForApp(page);
+  await expect(page.locator(".wrapped-hero")).toBeVisible();
+  await expect(page.locator(".wrapped-hero__year")).toHaveText(
+    String(new Date().getFullYear())
+  );
+  await expect(page.locator(".wrapped-stat")).toHaveCount(5);
+  await expect(page.locator(".wrapped-month")).toHaveCount(12);
+  const topTracks = page.locator(".wrapped-rank-list").first();
+  await expect(topTracks).toContainText("E2E Short");
+  await expect(topTracks).toContainText("E2E Long");
+
+  await page.goto("/top");
+  await waitForApp(page);
+  await expect(page.locator(".activity-summary")).toContainText("50%");
+
   const storedBefore = await page.evaluate(() =>
     window.localStorage.getItem("musik.activity.v1")
   );

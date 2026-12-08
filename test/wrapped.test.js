@@ -210,6 +210,38 @@ test("report mengagregasi setahun penuh", function () {
   assert.equal(report.topArtists[0].tracks, 1);
 });
 
+test("report mengagregasi album teratas per artis", function () {
+  const { wrapped } = boot();
+  wrapped.recordPlay(
+    track({ id: "a1", title: "A1", artist: "Sama", album: "Album X" }),
+    { at: DAY_ONE, seconds: 120 }
+  );
+  wrapped.recordPlay(
+    track({ id: "a2", title: "A2", artist: "Sama", album: "Album X" }),
+    { at: DAY_TWO, seconds: 60 }
+  );
+  // Nama album sama tetapi artis berbeda harus menjadi entri terpisah.
+  wrapped.recordPlay(
+    track({ id: "b1", title: "B1", artist: "Lain", album: "Album X" }),
+    { at: DAY_ONE, seconds: 30 }
+  );
+  // Album kosong tidak membuat peringkat palsu.
+  wrapped.recordPlay(
+    track({ id: "c1", title: "C1", artist: "Tanpa", album: "" }),
+    { at: DAY_ONE }
+  );
+
+  const report = wrapped.report(2026, { now: DAY_TWO });
+  assert.equal(report.topAlbums.length, 2);
+  assert.equal(report.topAlbums[0].name, "Album X");
+  assert.equal(report.topAlbums[0].artist, "Sama");
+  assert.equal(report.topAlbums[0].plays, 2);
+  assert.equal(report.topAlbums[0].seconds, 180);
+  assert.equal(report.topAlbums[0].tracks, 2);
+  assert.equal(report.topAlbums[1].artist, "Lain");
+  assert.equal(report.topAlbums[1].plays, 1);
+});
+
 test("report memakai tahun sekarang untuk argumen kosong atau tidak valid", function () {
   const { wrapped } = boot();
   wrapped.recordPlay(track(), { at: DAY_TWO });

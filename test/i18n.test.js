@@ -63,3 +63,31 @@ test("modul i18n memetakan teks inti ke bahasa Inggris", function () {
   // Teks yang tidak ada di kamus dikembalikan apa adanya.
   assert.equal(I18n.translate("Teks yang tidak ada di kamus"), "Teks yang tidak ada di kamus");
 });
+
+test("teks halaman Wrapped diterjemahkan", function () {
+  const window = {};
+  const document = {
+    readyState: "loading",
+    addEventListener() {},
+    documentElement: { setAttribute() {}, getAttribute() { return ""; } }
+  };
+  const sandbox = { window, document, console };
+  vm.createContext(sandbox);
+  vm.runInContext(SOURCE, sandbox, { filename: "js/i18n.js" });
+
+  const I18n = window.AM.I18n;
+  assert.equal(I18n.translate("Rekap mendengarkan"), "Listening recap");
+  assert.equal(I18n.translate("Trek teratas"), "Top tracks");
+  assert.equal(I18n.translate("Artis teratas"), "Top artists");
+  assert.equal(I18n.translate("Album teratas"), "Top albums");
+  assert.equal(I18n.translate("Hari aktif"), "Active days");
+  assert.equal(I18n.translate("120 menit mendengarkan"), "120 minutes listened");
+  assert.equal(I18n.translate("1 menit mendengarkan"), "1 minute listened");
+  assert.equal(I18n.translate("42 detik mendengarkan"), "42 seconds listened");
+  assert.equal(I18n.translate("12 hari aktif"), "12 active days");
+  assert.equal(
+    I18n.translate("2026 · hanya di perangkat ini"),
+    "2026 · on this device only"
+  );
+  assert.equal(I18n.translate("12 menit · 4 putaran"), "12 minutes · 4 plays");
+});
