@@ -21,6 +21,11 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Kartu berbagi Wrapped: tombol **Unduh kartu** membuat PNG 1080 × 1350 (dengan cadangan SVG) berisi tahun, menit mendengarkan, ringkasan, dan top 5 trek, sepenuhnya di perangkat tanpa unggahan.
 - Tombol **Bagikan** pada kartu Wrapped memakai Web Share API (`navigator.share` dengan berkas PNG) bila didukung, dengan cadangan unduhan otomatis saat berbagi berkas tidak tersedia, dibatalkan, atau gagal dirender.
 
+### Diubah
+- Kebijakan sumber audio konservatif: web memakai pemutar resmi YouTube (iframe) secara default; proxy/Invidious hanya aktif bila operator menyalakan `VINYL_ALLOW_UNVERIFIED_STREAMING`, dan `/api/stream` serta `/api/download` menolak permintaan di web ketat. Desktop/lokal tetap memakai proxy audio sendiri untuk EQ.
+- Unduhan audio di web resmi dinonaktifkan dengan pesan yang jelas; tombol unduh tidak lagi terlihat tersedia padahal endpoint-nya menolak.
+- Rilis desktop mewajibkan code signing: workflow gagal bila sertifikat Windows atau sertifikat/notarisasi macOS tidak lengkap, dan installer Windows diverifikasi dengan Authenticode.
+
 ### Diperbaiki
 - Saat sumber audio gagal di tengah lagu, percobaan format/engine/kandidat berikutnya melanjutkan dari posisi terakhir (mundur 1 detik) alih-alih memutar ulang dari awal.
 

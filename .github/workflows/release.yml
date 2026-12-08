@@ -62,8 +62,7 @@ jobs:
       - name: Jalankan test
         run: npm test
 
-      - name: Siapkan sertifikat Windows (opsional)
-        id: signing
+      - name: Siapkan sertifikat Windows (wajib)
         shell: pwsh
         env:
           WIN_CERT_LINK_VALUE: ${{ secrets.WIN_CSC_LINK }}
@@ -72,13 +71,10 @@ jobs:
           # Windows memakai WIN_CSC_LINK eksplisit; auto-discovery hanya untuk macOS.
           "CSC_IDENTITY_AUTO_DISCOVERY=false" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           if ([string]::IsNullOrWhiteSpace($env:WIN_CERT_LINK_VALUE) -or [string]::IsNullOrWhiteSpace($env:WIN_CERT_PASSWORD_VALUE)) {
-            Write-Host "Sertifikat Windows tidak tersedia; build akan unsigned."
-            "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-            exit 0
+            throw "Secret WIN_CSC_LINK dan WIN_CSC_KEY_PASSWORD wajib diisi. Rilis Vinyl tidak boleh diterbitkan tanpa tanda tangan."
           }
           "WIN_CSC_LINK=$($env:WIN_CERT_LINK_VALUE)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "WIN_CSC_KEY_PASSWORD=$($env:WIN_CERT_PASSWORD_VALUE)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Bangun dan terbitkan installer
         run: npm run release
@@ -86,7 +82,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verifikasi tanda tangan Windows
-        if: steps.signing.outputs.signed == 'true'
         shell: pwsh
         run: |
           $installer = Get-ChildItem dist -Filter "Vinyl-Setup-*.exe" -File |
@@ -133,17 +128,16 @@ jobs:
       - name: Jalankan test
         run: npm test
 
-      # Langkah ini tetap berjalan, tetapi isinya dilewati bila secret
-      # sertifikat belum diisi. Tanpa sertifikat, build tetap dibuat dengan
-      # tanda tangan ad-hoc.
-      - name: Siapkan sertifikat macOS (opsional)
+      # Sertifikat wajib: tanpa sertifikat Developer ID, build hanya mendapat
+      # tanda tangan ad-hoc dan Gatekeeper akan menolaknya.
+      - name: Siapkan sertifikat macOS (wajib)
         env:
           CERT_BASE64: ${{ secrets.MAC_CERTIFICATE_P12 }}
           CERT_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
         run: |
           if [ -z "$CERT_BASE64" ] || [ -z "$CERT_PASSWORD" ]; then
-            echo "Sertifikat tidak disediakan; build akan ditandatangani ad-hoc."
-            exit 0
+            echo "Secret MAC_CERTIFICATE_P12 dan MAC_CERTIFICATE_PASSWORD wajib diisi." >&2
+            exit 1
           fi
           KEYCHAIN="$RUNNER_TEMP/vinyl-signing.keychain-db"
           echo "$CERT_BASE64" | base64 --decode > "$RUNNER_TEMP/vinyl-cert.p12"
@@ -156,17 +150,17 @@ jobs:
           echo "CSC_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
           echo "CSC_IDENTITY_AUTO_DISCOVERY=true" >> "$GITHUB_ENV"
 
-      # Notarization juga opsional; tanpa kredensial Apple, electron-builder
-      # melewatinya dengan peringatan.
-      - name: Siapkan notarization (opsional)
+      # Notarization juga wajib: tanpa tiket notarization, macOS tetap
+      # memperingatkan pengguna saat pertama kali membuka aplikasi.
+      - name: Siapkan notarization (wajib)
         env:
           APPLE_ID_VALUE: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD_VALUE: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_VALUE: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           if [ -z "$APPLE_ID_VALUE" ] || [ -z "$APPLE_PASSWORD_VALUE" ] || [ -z "$APPLE_TEAM_VALUE" ]; then
-            echo "Kredensial Apple tidak lengkap; notarization dilewati."
-            exit 0
+            echo "Secret APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, dan APPLE_TEAM_ID wajib diisi." >&2
+            exit 1
           fi
           echo "APPLE_ID=$APPLE_ID_VALUE" >> "$GITHUB_ENV"
           echo "APPLE_APP_SPECIFIC_PASSWORD=$APPLE_PASSWORD_VALUE" >> "$GITHUB_ENV"
@@ -176,6 +170,17 @@ jobs:
         run: npm run release:mac
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verifikasi tanda tangan dan notarization macOS
+        run: |
+          APP_PATH=$(find dist -maxdepth 3 -name "Vinyl.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Vinyl.app tidak ditemukan di dist/." >&2
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          xcrun stapler validate "$APP_PATH"
+          echo "Tanda tangan dan tiket notarization valid: $APP_PATH"
 
   terbitkan:
     # Release tetap draf selama build, lalu dipublikasikan setelah semua aset

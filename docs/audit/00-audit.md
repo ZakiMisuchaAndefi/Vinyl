@@ -50,7 +50,7 @@ Keputusan pemilik produk atas pertanyaan audit dicatat di bagian 10. Rekomendasi
 | D4 | Info | Jendela memakai `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`. | `electron/main.js:134-141` |
 | D5 | Info | Preload hanya membuka API pembaruan (`checkForUpdates`, `downloadUpdate`, `installUpdate`, `onUpdateEvent`), bukan akses Node bebas. | `electron/preload.js:23-49` |
 | D6 | Info | Auto-update bertahap: `autoDownload = false`, `autoInstallOnAppQuit = false`; pengguna memicu unduh/pasang. | `electron/main.js:257-259`, `302-328` |
-| D7 | Rendah | Build Windows tidak dikonfigurasi dengan sertifikat code-signing; workflow bahkan mematikan auto-discovery sertifikat untuk Windows. macOS hanya ad-hoc signing bila tidak ada sertifikat, dan notarisasi bersifat opsional. Akibatnya SmartScreen/Gatekeeper bisa memperingatkan pengguna, dan auto-update macOS yang ditandatangani memerlukan sertifikat asli. Pemilik produk menduga sertifikat sudah tersedia; ini perlu diverifikasi di GitHub Secrets, bukan di repo. | `package.json` (`build.win` tanpa certificate); `.github/workflows/release.yml:66` (`CSC_IDENTITY_AUTO_DISCOVERY: "false"`); `scripts/after-pack-mac.js:21-23`; `.github/workflows/release.yml:99-126` (secret signing/notarisasi opsional) |
+| D7 | Rendah | Build Windows tidak dikonfigurasi dengan sertifikat code-signing; workflow bahkan mematikan auto-discovery sertifikat untuk Windows. macOS hanya ad-hoc signing bila tidak ada sertifikat, dan notarisasi bersifat opsional. Akibatnya SmartScreen/Gatekeeper bisa memperingatkan pengguna, dan auto-update macOS yang ditandatangani memerlukan sertifikat asli. Pemilik produk menduga sertifikat sudah tersedia; ini perlu diverifikasi di GitHub Secrets, bukan di repo. **Tindak lanjut (8 Des 2026):** pemilik mengonfirmasi sertifikat tersedia; signing/notarisasi kini wajib dan rilis gagal tanpa tanda tangan valid (`docs/audit/40-signing.md`). | `package.json` (`build.win`); `.github/workflows/release.yml` (langkah sertifikat & verifikasi); `scripts/after-pack-mac.js`; `docs/audit/40-signing.md` |
 | D8 | Rendah | Tidak ada crash reporter atau logging terpusat; diagnosa hanya mengandalkan DevTools/pengguna. **Tindak lanjut:** `electron/diagnostics.js` menulis log lokal berotasi ke `userData/logs/vinyl.log` untuk mulai aplikasi, `unhandledRejection`, `render-process-gone`, `child-process-gone`, dan kegagalan server. Tidak ada upload/telemetry dan tidak mengubah perilaku aplikasi (`docs/audit/22-diagnostics.md`). | `electron/diagnostics.js`; `electron/main.js`; `test/diagnostics.test.js` |
 
 ### Catatan
@@ -155,10 +155,10 @@ Catatan: memperluas `/api/stream` untuk mem-proxy Invidious berarti `api/_lib.js
 | I2 | Sedang | `@vercel/analytics@^2.0.1` tercatat di `package.json` dan `package-lock.json`, tetapi tidak terpasang di `node_modules` lokal; `npm ls` gagal `ELSPROBLEMS`. `js/analytics.js` hanya stub, dan `index.html` memuat `/_vercel/insights/script.js` yang di server lokal dijawab kosong. Pemilik produk masih memakai Vercel, jadi dependensi **dipertahankan**. **Tindak lanjut:** dependensi kini terpasang dan `npm ls --depth=0` bersih; server lokal menjawab `/_vercel/insights/script.js` dengan `200` kosong agar konsol tidak 404; `js/analytics.js` tetap stub yang mendefinisikan `window.va` sebelum skrip Vercel dimuat. | `package.json`; `package-lock.json`; `npm ls --depth=0`; `js/analytics.js`; `index.html:472-473`; `electron/server.js` (`_vercel/insights/script.js`) |
 | I3 | Sedang | Ketersediaan Invidious bergantung pada satu host; tidak ada daftar cadangan. **Tindak lanjut:** host dapat dikonfigurasi via env `INVIDIOUS_HOSTS` dan diprobe berurutan (`api/_invidious.js`); default tetap satu instance. | `api/_invidious.js`; `test/invidious.test.js`; `js/youtube.js:56-57` |
 | I4 | Info | Daftar host eksternal yang muncul di sumber: `youtube.com`, `youtubei.googleapis.com`, `i.ytimg.com`, `music.youtube.com`, `lrclib.net`, `tracks.monochrome.st`, `github.com`, `instagram.com`. | `Select-String 'https?://...'` pada `js/*.js`, `api/*.js`, `electron/*.js` |
-| I5 | Sedang | Ada risiko legal/ToS pada ekstraksi audio YouTube, penggunaan instance Invidious publik, dan katalog Tracks. Audit ini tidak memverifikasi izin layanan; ini dicatat sebagai risiko, bukan kesimpulan hukum. | `api/_lib.js` (InnerTube/VISIONOS), `api/_invidious.js`, `api/_lossless.js`; lihat bagian 9 |
+| I5 | Sedang | Ada risiko legal/ToS pada ekstraksi audio YouTube, penggunaan instance Invidious publik, dan katalog Tracks. Audit ini tidak memverifikasi izin layanan; ini dicatat sebagai risiko, bukan kesimpulan hukum. **Tindak lanjut (8 Des 2026):** web kini memakai iframe resmi YouTube secara default; proxy/Invidious hanya aktif lewat env `VINYL_ALLOW_UNVERIFIED_STREAMING`; desktop/lokal tetap proxy dengan dokumentasi tanggung jawab pengguna (`docs/audit/39-source-policy.md`). Risiko ToS katalog Tracks tetap terbuka. | `api/_lib.js` (InnerTube/VISIONOS), `api/_invidious.js`, `api/_lossless.js`; `api/_source-policy.js`; lihat bagian 9 |
 | I6 | Rendah | Tidak ada kontrak API formal atau test kontrak; bentuk respons hanya didokumentasikan lewat komentar. **Tindak lanjut:** test kontrak validasi input untuk semua endpoint ada di `test/api-contract.test.js` (tanpa jaringan). | `api/*.js`; `test/api-contract.test.js`; `docs/audit/18-api-contract.md` |
 | I7 | Rendah | `server.ps1` (1084 baris) menduplikasi logika resolver/API yang juga ada di `api/*`; berpotensi drift perilaku antara server PowerShell dan Vercel/Electron. **Tindak lanjut:** `server.ps1` kini launcher tipis ke `scripts/dev-server.js`, yang menyalakan `electron/server.js` dan meneruskan `/api/*` ke `api/*` yang sama. Drift hilang; endpoint job MP3/ffmpeg lama dihapus karena unduhan sudah berjalan di browser (`js/downloads.js`). Diverifikasi: `/api/health` 200 (`proxy`), `/home` 200, `/server.ps1` dan `/package.json` 404. | `server.ps1`; `scripts/dev-server.js`; `electron/server.js`; `api/*` |
-| I8 | Info | `/api/health` selalu melaporkan `innertube: true` dan `downloads: true`, meski engine yang dipilih bisa `iframe`. **Tindak lanjut (diverifikasi):** `innertube` memang menandakan endpoint pencarian/radio (InnerTube) tersedia di server, sedangkan `engine` adalah jalur audio; di Vercel pencarian tetap lewat InnerTube walau audio memakai Invidious/iframe. Komentar diperjelas dan kontrak `health` diuji untuk mode non-Vercel. | `api/health.js`; `test/api-contract.test.js` |
+| I8 | Info | `/api/health` selalu melaporkan `innertube: true` dan `downloads: true`, meski engine yang dipilih bisa `iframe`. **Tindak lanjut (diverifikasi):** `innertube` memang menandakan endpoint pencarian/radio (InnerTube) tersedia di server, sedangkan `engine` adalah jalur audio; di Vercel pencarian tetap lewat InnerTube walau audio memakai Invidious/iframe. Kini `downloads` mengikuti kebijakan sumber (`false` di web ketat) dan `engines` membatasi override mesin. Komentar diperjelas dan kontrak `health` diuji untuk mode lokal, Vercel ketat, dan gate endpoint. | `api/health.js`; `api/_source-policy.js`; `test/api-contract.test.js` |
 
 ### Catatan
 
@@ -234,12 +234,12 @@ Catatan: memperluas `/api/stream` untuk mem-proxy Invidious berarti `api/_lib.js
 
 | ID | Severity | Risiko | Dampak | Mitigasi yang disarankan |
 |---|---|---|---|---|
-| R1 | **Tinggi** | Ketergantungan pada ekstraksi audio YouTube/Invidious dan katalog Tracks; ToS/izin layanan tidak diverifikasi. | Layanan bisa memblokir, berubah, atau menimbulkan masalah hukum. | Dokumentasikan sumber & kepatuhan; siapkan fallback resmi; jangan menyimpan/mendistribusikan stream yang dilarang. |
+| R1 | **Tinggi** | Ketergantungan pada ekstraksi audio YouTube/Invidious dan katalog Tracks; ToS/izin layanan tidak diverifikasi. **Tindak lanjut:** web default iframe resmi; proxy/Invidious hanya opt-in lewat env eksplisit; endpoint audio menolak 403 di web ketat; desktop/lokal memakai proxy dengan dokumentasi tanggung jawab pengguna (`docs/audit/39-source-policy.md`). | Layanan bisa memblokir, berubah, atau menimbulkan masalah hukum. | Dokumentasikan sumber & kepatuhan; siapkan fallback resmi; jangan menyimpan/mendistribusikan stream yang dilarang. |
 | R2 | **Tinggi** | Tidak ada automated test untuk audio, data, dan UI. **Tindak lanjut (sebagian):** unit test (`node:test`) untuk parsing/resolver/rate limit/escaping, E2E backup/restore, dan smoke playback/desktop sudah ada; pemutaran audio nyata lintas provider tetap diverifikasi manual. | Regresi mudah lolos ke rilis. | `test/*.test.js`; `npm run test:e2e`, `smoke:playback`, `smoke:desktop` |
 | R3 | Sedang | CSP tidak ditegakkan; banyak `innerHTML`; server dev menyajikan root repo. **Tindak lanjut:** CSP enforced di desktop, escaping diverifikasi + test XSS, dan static root dibatasi (`docs/audit/11-server-hardening.md`, `13-xss-escape.md`). | Risiko XSS/defense-in-depth dan kebocoran berkas lokal saat pengembangan. | `electron/server.js`; `test/server.test.js`; `test/views-xss.test.js` |
 | R4 | Sedang | Ketergantungan pada satu instance Invidious dan API pihak ketiga. **Tindak lanjut:** host dapat dikonfigurasi operator via `INVIDIOUS_HOSTS` (diprobe berurutan); default tetap satu instance agar tidak menambah risiko legal. | Pemutaran gagal saat instance/API down. | `api/_invidious.js`; `test/invidious.test.js` |
 | R5 | Sedang | Tidak ada export/backup data; hapus data permanen. **Tindak lanjut:** cadangkan/pulihkan JSON dengan mode gabungkan/ganti, termasuk statistik online; E2E mencakup kedua mode (`docs/audit/06-backup-export.md`, `07-backup-import.md`, `08-e2e-backup.md`). | Kehilangan perpustakaan/playlist/riwayat. | `js/app.js`; `test/e2e/backup-restore.spec.js` |
-| R6 | Sedang | Build Windows tidak ditandatangani; macOS ad-hoc; updater macOS butuh sertifikat. | Peringatan SmartScreen/Gatekeeper, update gagal. | Sediakan sertifikat code-signing/notarisasi atau dokumentasikan batasannya. |
+| R6 | Sedang | Build Windows tidak ditandatangani; macOS ad-hoc; updater macOS butuh sertifikat. **Tindak lanjut (8 Des 2026):** signing wajib; workflow gagal bila secret sertifikat/notarisasi kosong dan memverifikasi Authenticode Windows serta `codesign`/`stapler` macOS (`docs/audit/40-signing.md`). | Peringatan SmartScreen/Gatekeeper, update gagal. | Sediakan sertifikat code-signing/notarisasi atau dokumentasikan batasannya. |
 | R7 | Rendah | Precache service worker tidak lengkap. **Tindak lanjut:** `js/i18n.js` dan `js/vendor/pinyin-pro.js` sudah ada di `SHELL` (`sw.js:28-29`). | Pengalaman offline pertama rusak sebagian. | `sw.js:28-29` |
 | R8 | Rendah | Monolit `app.js`/`views.js`. Duplikasi `server.ps1` vs `api/*` sudah dihapus (I7) dan kontrak API sudah diuji (`test/api-contract.test.js`). | Sulit dirawat dan rawan drift. | Pecah `app.js`/`views.js` menjadi modul lebih kecil secara bertahap. |
 | R9 | Info | Supply chain: Dependabot sudah ada, lockfile ada, tetapi `node_modules` lokal tidak konsisten. | Build lokal bisa berbeda dari CI. | Jalankan `npm ci` bersih; jangan mengandalkan `node_modules` lama. |
@@ -264,21 +264,26 @@ Pemilik produk menjawab pertanyaan audit pada 4 Desember 2026. Jawaban itu dicat
 | 7 | Export/backup | **Masuk lingkup** P1+. | T3 menjadi requirement; perlu format JSON terdokumentasi dan alur impor. |
 | 8 | Size budget | Bebas, utamakan optimasi yang masuk akal. | Tetapkan budget setelah baseline; lihat 10.2. |
 | 9 | Test framework | Diserahkan ke audit. | Rekomendasi: `node:test` + Playwright; lihat 10.2. |
-| 10 | Code signing | Pemilik produk menduga sertifikat sudah tersedia. | Perlu verifikasi GitHub Secrets; Windows saat ini eksplisit unsigned. |
-| 11 | Kepatuhan sumber | "Sesuaikan saja" — selaraskan dengan `PLAN.md`. | `PLAN.md` melarang ekstraksi stream dari layanan yang tidak mengizinkan; lihat 10.2. |
+| 10 | Code signing | **8 Des 2026:** sertifikat sudah tersedia; signing **wajib**. | Workflow gagal bila installer tidak bertanda tangan valid; lihat `docs/audit/40-signing.md`. |
+| 11 | Kepatuhan sumber | **8 Des 2026:** konservatif bertahap — web default iframe resmi; proxy/Invidious hanya lewat env eksplisit; desktop/lokal tetap proxy dengan dokumentasi tanggung jawab pengguna. | `api/_source-policy.js`; `docs/audit/39-source-policy.md`. |
 | 12 | Server dev | Boleh menyajikan root repo, atau disesuaikan. | Rekomendasi tetap whitelist; lihat 10.2. |
 
 ### 10.2 Rekomendasi teknis
 
-#### Engine `proxy` (keputusan #2)
+#### Engine `proxy` (keputusan #2, diperbarui 8 Des 2026)
 
-Rekomendasi: **desktop/local memakai `proxy` sebagai default**, web memakai `invidious` lalu `iframe` sebagai fallback.
+Rekomendasi: **desktop/local memakai `proxy` sebagai default**. Web kini
+memakai **iframe resmi YouTube** sebagai default; `invidious` hanya dipakai
+bila operator menyalakan `VINYL_ALLOW_UNVERIFIED_STREAMING=true` dan instance
+tersedia.
 
-- `proxy` membuat audio same-origin (`/api/stream`), sehingga EQ/Web Audio bisa bekerja dan tidak ada iklan.
-- `invidious` tetap diperlukan di Vercel karena YouTube memblokir audio dari IP datacenter.
-- `iframe` tetap menjadi fallback terakhir, tetapi harus jujur bahwa EQ tidak aktif.
-- Ubah `api/health.js` agar mengembalikan `{ engine, canProcessAudio, instance }`, bukan hanya `engine`.
-- Jangan hapus override `?engine=`; itu berguna untuk diagnosis.
+- `proxy` membuat audio same-origin (`/api/stream`), sehingga EQ/Web Audio bisa
+  bekerja dan tidak ada iklan.
+- `iframe` adalah default web yang konservatif; jujur bahwa EQ tidak aktif.
+- `api/health.js` mengembalikan `{ engine, instance, downloads, engines,
+  sourcePolicy, canProcessAudio }`.
+- Override `?engine=` tetap ada untuk diagnosis, tetapi hanya dihormati bila
+  `engines[engine] === true`.
 
 #### Test framework (keputusan #9)
 
@@ -290,15 +295,19 @@ Rekomendasi: mulai dari yang paling murah dan sesuai Node 24 yang sudah dipakai 
 4. **CI:** `npm ci` → `npm run lint` (opsional ESLint) → `npm test` → `npm run test:e2e` → build. Jadikan test sebagai gate sebelum release.
 5. **API contract:** panggil handler `api/*.js` langsung dengan mock `req`/`res`; tidak perlu server sungguhan.
 
-#### Kepatuhan sumber (keputusan #11)
+#### Kepatuhan sumber (keputusan #11, selesai 8 Des 2026)
 
-`PLAN.md` sudah menetapkan "Bukan tujuan: mengambil atau mengekstrak stream dari layanan yang tidak mengizinkannya". Ini **bertentangan** dengan jalur `proxy`/Invidious saat ini jika dipakai untuk YouTube. Rekomendasi konservatif:
+`PLAN.md` sudah menetapkan "Bukan tujuan: mengambil atau mengekstrak stream
+dari layanan yang tidak mengizinkannya". Keputusan pemilik: **konservatif
+bertahap**.
 
-- Jadikan YouTube IFrame API (resmi) sebagai default web; perlakukan `proxy`/Invidious sebagai eksperimental/opt-in sampai ada review legal.
-- Untuk desktop, `proxy` ke resolver sendiri tetap bisa dipertahankan sebagai fitur lokal, tetapi dokumentasikan bahwa pengguna bertanggung jawab atas sumber yang diputar.
+- Web memakai YouTube IFrame API (resmi) sebagai default; `proxy`/Invidious
+  hanya opt-in lewat `VINYL_ALLOW_UNVERIFIED_STREAMING=true`.
+- `/api/stream` dan `/api/download` menolak `403` di Vercel ketat.
+- Desktop mempertahankan `proxy` ke resolver sendiri sebagai fitur lokal,
+  dengan dokumentasi bahwa pengguna bertanggung jawab atas sumber yang diputar.
 - Jangan menambah provider baru tanpa review ToS/API.
-- Untuk katalog Tracks/Monochrome, verifikasi terms sebelum mengandalkannya sebagai fitur utama.
-- Catat keputusan ini di `PLAN.md` atau dokumen keputusan terpisah; audit tidak memberi nasihat hukum.
+- Katalog Tracks/Monochrome belum diverifikasi; ini sisa R1 (`docs/audit/39-source-policy.md`).
 
 #### Server dev (keputusan #12)
 
@@ -319,20 +328,27 @@ Baseline installer `117,50 MiB` sudah berada di bawah hipotesis `PLAN.md` (150�
 - Optimasi aman: locale 55 → `en-US` + `id` (potensi ~48 MiB unpacked), hapus `assets/figma-ref/figma-miniplayer.png` yang tidak dipakai, dan audit aset lain.
 - Jangan hapus FFmpeg/codec/locale yang belum diuji dengan matriks playback.
 
-#### Code signing (keputusan #10)
+#### Code signing (keputusan #10, selesai 8 Des 2026)
 
-- Verifikasi secret berikut di GitHub: `MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`.
-- Untuk Windows, tambahkan `WIN_CSC_LINK`/`WIN_CSC_KEY_PASSWORD` (atau nama yang dipakai electron-builder), lalu hapus `CSC_IDENTITY_AUTO_DISCOVERY: "false"` hanya setelah sertifikat tersedia.
-- Jika sertifikat tidak ada, dokumentasikan peringatan SmartScreen/Gatekeeper sebagai batasan rilis.
+- Secret yang dipakai: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`,
+  `MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`,
+  `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`.
+- Workflow gagal bila secret kosong; tidak ada jalur build unsigned.
+- Windows diverifikasi dengan `Get-AuthenticodeSignature`; macOS dengan
+  `codesign --verify --deep --strict` dan `xcrun stapler validate`.
+- Build lokal tanpa sertifikat tetap unsigned dan hanya untuk pengujian.
+- Detail: `docs/audit/40-signing.md`.
 
 ### 10.3 Pertanyaan yang masih perlu verifikasi
 
 Pertanyaan berikut belum bisa dijawab dari repo dan tidak ditebak:
 
-1. Apakah secret code-signing benar-benar sudah diisi di GitHub Actions? Audit tidak bisa membaca nilai secret.
+1. ~~Apakah secret code-signing benar-benar sudah diisi di GitHub Actions?~~
+   Dijawab pemilik 8 Des 2026: sudah ada dan signing kini wajib.
 2. Format export/backup seperti apa yang diinginkan: JSON library saja, atau termasuk file audio dan cover?
 3. Untuk "play" online: ambang 30 detik yang sekarang dipakai untuk riwayat, atau persentase durasi/complete play?
-4. Apakah `proxy`/Invidious akan dipertahankan setelah review legal, atau diganti jalur resmi?
+4. ~~Apakah `proxy`/Invidious akan dipertahankan setelah review legal, atau diganti jalur resmi?~~
+   Dijawab pemilik 8 Des 2026: konservatif bertahap (web resmi, opt-in eksplisit).
 5. Apakah target `win-unpacked` 380 MiB dapat diterima, atau ada target lain?
 6. Apakah `PLAN.md` akan dipindah ke `docs/PLAN.md` agar sesuai referensi prompt lama?
 

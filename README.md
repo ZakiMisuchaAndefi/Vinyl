@@ -66,18 +66,23 @@ npm run dist:mac   # macOS DMG + ZIP universal (harus di macOS)
 **Rilis versi baru**:
 
 1. Naikkan `version` di `package.json`.
-2. `git tag vX.Y.Z && git push origin vX.Y.Z`
-3. Workflow `.github/workflows/release.yml` bikin draf → build Windows + macOS → unggah → terbitkan.
+2. Pastikan secret signing terisi: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`, `MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`. Workflow akan gagal bila salah satu tidak ada.
+3. `git tag vX.Y.Z && git push origin vX.Y.Z`
+4. Workflow `.github/workflows/release.yml` bikin draf → build Windows + macOS bertanda tangan → verifikasi → unggah → terbitkan.
+
+**Sumber audio di web:** web memakai pemutar resmi YouTube. Ekstraksi audio lewat proxy/Invidious hanya aktif bila operator menyalakan `VINYL_ALLOW_UNVERIFIED_STREAMING=true`; desktop/lokal tetap memakai proxy sendiri agar EQ bekerja.
+
+**Kenapa unduhan audio tidak ada di web?** Versi web resmi hanya memutar lewat pemutar YouTube; unduhan audio tersedia di aplikasi desktop. Endpoint unduhan menolak permintaan di web agar tidak menjadi jalur ekstraksi tanpa izin.
 
 ## FAQ
 
-**Perlu akun?** Nggak. Cari, putar, lirik, dan unduh semuanya tanpa login.
+**Perlu akun?** Nggak. Cari, putar, dan lirik tanpa login. Unduhan audio tersedia di aplikasi desktop.
 
 **Dataku dikirim ke mana?** Perpustakaan, riwayat, dan pengaturan cuma tersimpan di perangkatmu. Yang keluar cuma kata kunci pencarian dan permintaan audio ke penyedia.
 
-**macOS bilang aplikasinya rusak?** Karena belum dinotarisasi. Jalankan `xattr -dr com.apple.quarantine /Applications/Vinyl.app` sekali saja.
+**macOS bilang aplikasinya rusak?** Rilis resmi sudah ditandatangani dan dinotarisasi. Pesan itu biasanya muncul untuk build lokal yang belum punya sertifikat; jalankan `xattr -dr com.apple.quarantine /Applications/Vinyl.app` sekali saja.
 
-**Update otomatis di macOS?** Untuk sekarang unduh DMG baru secara manual. Auto-update penuh butuh sertifikat Developer ID.
+**Update otomatis di macOS?** Rilis resmi sudah ditandatangani dan dinotarisasi. Auto-update tetap mengikuti kebijakan aplikasi; bila gagal, unduh DMG terbaru secara manual.
 
 **Kenapa nggak ada Spotify?** Pemutaran Spotify butuh Premium, OAuth, dan Web Playback SDK — arsitekturnya beda. Vinyl pakai `<audio>` biasa.
 

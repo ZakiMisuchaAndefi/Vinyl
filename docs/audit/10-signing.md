@@ -1,7 +1,11 @@
-# P1-6 — Jalur code signing Windows yang opsional
+# P1-6 — Code signing (kini wajib per 8 Desember 2026)
 
-Tanggal: 5 Desember 2026
-Status: selesai di workflow; verifikasi sertifikat asli menunggu secret GitHub
+Tanggal: 5 Desember 2026, diperbarui 8 Desember 2026
+Status: signing wajib; lihat `docs/audit/40-signing.md`
+
+> Catatan: dokumen ini mencatat implementasi awal yang masih opsional. Sejak
+> 8 Desember 2026, rilis **gagal** bila installer tidak bertanda tangan valid;
+> alur terbaru ada di `docs/audit/40-signing.md`.
 
 ## 1. Masalah
 
@@ -15,19 +19,20 @@ Status: selesai di workflow; verifikasi sertifikat asli menunggu secret GitHub
 
 | Berkas | Perubahan |
 |---|---|
-| `.github/workflows/release.yml` | Tambah langkah **Siapkan sertifikat Windows (opsional)** dengan output `signed=true/false`; build membaca `WIN_CSC_LINK` dan `WIN_CSC_KEY_PASSWORD`; tambah **Verifikasi tanda tangan Windows** yang hanya berjalan bila sertifikat tersedia. |
+| `.github/workflows/release.yml` | Langkah **Siapkan sertifikat Windows (wajib)** membaca `WIN_CSC_LINK` dan `WIN_CSC_KEY_PASSWORD`; **Verifikasi tanda tangan Windows** selalu berjalan dan gagal bila status bukan `Valid`. Sejak 8 Desember 2026 tidak ada lagi jalur `signed=false`. |
 
-Alur baru:
+Alur wajib saat ini:
 
-1. Bila `WIN_CSC_LINK` dan `WIN_CSC_KEY_PASSWORD` kosong:
-   - tulis `CSC_IDENTITY_AUTO_DISCOVERY=false`;
-   - output `signed=false`;
-   - build tetap berjalan unsigned seperti sebelumnya.
+1. Bila `WIN_CSC_LINK` atau `WIN_CSC_KEY_PASSWORD` kosong, workflow berhenti
+   dengan error; tidak ada build unsigned.
 2. Bila kedua secret terisi:
    - tulis `WIN_CSC_LINK` dan `WIN_CSC_KEY_PASSWORD` ke `GITHUB_ENV`;
-   - output `signed=true`;
    - electron-builder menandatangani installer;
-   - langkah verifikasi menjalankan `Get-AuthenticodeSignature` dan gagal bila status bukan `Valid`.
+   - langkah verifikasi menjalankan `Get-AuthenticodeSignature` dan gagal bila
+     status bukan `Valid`.
+3. macOS juga wajib: sertifikat Developer ID dan kredensial notarisasi harus
+   lengkap, lalu `codesign`/`xcrun stapler validate` diverifikasi
+   (`docs/audit/40-signing.md`).
 
 ## 3. Dasar teknis
 
@@ -46,7 +51,7 @@ Untuk Windows:
 - `WIN_CSC_LINK` — isi berkas `.pfx`/`.p12` dalam base64, atau URL/path yang didukung electron-builder.
 - `WIN_CSC_KEY_PASSWORD` — kata sandi sertifikat.
 
-Untuk macOS (sudah ada di workflow, tidak diubah):
+Untuk macOS (kini juga wajib):
 
 - `MAC_CERTIFICATE_P12`
 - `MAC_CERTIFICATE_PASSWORD`
@@ -56,13 +61,14 @@ Untuk macOS (sudah ada di workflow, tidak diubah):
 
 ## 5. Cara verifikasi
 
-1. Isi secret di **GitHub → Settings → Secrets and variables → Actions**.
+1. Isi semua secret di **GitHub → Settings → Secrets and variables → Actions**.
 2. Buat tag rilis `v*` dan jalankan workflow **Rilis Vinyl**.
-3. Pada job `windows`, periksa:
-   - langkah **Siapkan sertifikat Windows (opsional)** mencetak `Sertifikat Windows tidak tersedia...` atau tidak;
-   - langkah **Verifikasi tanda tangan Windows** berjalan bila `signed=true`;
-   - log menampilkan `Tanda tangan valid: ...`.
-4. Unduh installer dari release draf, lalu verifikasi lokal:
+3. Pada job `windows`, pastikan langkah **Siapkan sertifikat Windows (wajib)**
+   tidak berhenti karena secret kosong, dan **Verifikasi tanda tangan Windows**
+   mencetak `Tanda tangan valid: ...`.
+4. Pada job `macos`, pastikan sertifikat dan notarisasi wajib lolos, lalu
+   verifikasi `codesign`/`stapler` mencetak tiket valid.
+5. Unduh installer dari release draf, lalu verifikasi lokal:
 
 ```powershell
 Get-AuthenticodeSignature .\Vinyl-Setup-1.2.0.exe |
@@ -74,11 +80,11 @@ Status harus `Valid`.
 ## 6. Batasan
 
 - Repo tidak menyimpan dan tidak bisa membaca nilai secret. Verifikasi sertifikat asli hanya bisa dilakukan lewat GitHub Actions atau build lokal dengan sertifikat.
-- Bila secret ada tetapi rusak, build akan gagal pada langkah signing atau verifikasi. Ini disengaja agar installer tidak diterbitkan dengan status signing yang menyesatkan.
-- Build lokal tanpa sertifikat tetap unsigned dan hanya untuk pengujian.
+- Bila secret kosong, rilis berhenti sebelum build. Bila secret ada tetapi rusak/kedaluwarsa, build gagal pada langkah signing atau verifikasi. Ini disengaja agar installer tidak diterbitkan dengan status signing yang menyesatkan.
+- Build lokal tanpa sertifikat tetap unsigned dan hanya untuk pengujian, bukan distribusi.
 
 ## 7. Tindak lanjut
 
-- Verifikasi secret Windows dan macOS di repositori GitHub.
-- Setelah sertifikat Windows terbukti valid, pertimbangkan menjadikan signing sebagai syarat rilis (bukan opsional).
-- Tinjau kepatuhan sumber audio dan dokumentasikan keputusan `proxy`/Invidious.
+- Jalankan workflow pada tag percobaan untuk memastikan secret Windows dan macOS terbaca.
+- Pantau tanggal kedaluwarsa sertifikat Windows dan Apple.
+- Dokumentasi terbaru: `docs/audit/40-signing.md`.
