@@ -128,8 +128,65 @@ test("health non-Vercel: engine proxy dan audio bisa diproses", async function (
     assert.equal(result.body.instance, null);
     assert.equal(result.body.canProcessAudio, true);
     assert.equal(result.body.downloads, true);
+    assert.equal(result.body.sourcePolicy, "unverified-allowed");
+    assert.deepEqual(result.body.engines, {
+      iframe: true,
+      invidious: true,
+      proxy: true
+    });
   } finally {
     if (previous === undefined) delete process.env.VERCEL;
     else process.env.VERCEL = previous;
+  }
+});
+
+test("health Vercel ketat: iframe resmi tanpa unduhan atau Invidious", async function () {
+  const previous = {
+    VERCEL: process.env.VERCEL,
+    FLAG: process.env.VINYL_ALLOW_UNVERIFIED_STREAMING
+  };
+  process.env.VERCEL = "1";
+  delete process.env.VINYL_ALLOW_UNVERIFIED_STREAMING;
+  try {
+    const result = await call("health", {});
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.body.engine, "iframe");
+    assert.equal(result.body.instance, null);
+    assert.equal(result.body.downloads, false);
+    assert.equal(result.body.canProcessAudio, false);
+    assert.equal(result.body.sourcePolicy, "official-only");
+    assert.deepEqual(result.body.engines, {
+      iframe: true,
+      invidious: false,
+      proxy: false
+    });
+  } finally {
+    if (previous.VERCEL === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous.VERCEL;
+    if (previous.FLAG === undefined) delete process.env.VINYL_ALLOW_UNVERIFIED_STREAMING;
+    else process.env.VINYL_ALLOW_UNVERIFIED_STREAMING = previous.FLAG;
+  }
+});
+
+test("stream dan download menolak 403 di Vercel ketat", async function () {
+  const previous = {
+    VERCEL: process.env.VERCEL,
+    FLAG: process.env.VINYL_ALLOW_UNVERIFIED_STREAMING
+  };
+  process.env.VERCEL = "1";
+  delete process.env.VINYL_ALLOW_UNVERIFIED_STREAMING;
+  try {
+    const stream = await call("stream", { id: "dQw4w9WgXcQ" });
+    assert.equal(stream.statusCode, 403);
+    assert.equal(stream.body.code, "source-policy");
+
+    const download = await call("download", { video: "dQw4w9WgXcQ" });
+    assert.equal(download.statusCode, 403);
+    assert.equal(download.body.code, "source-policy");
+  } finally {
+    if (previous.VERCEL === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous.VERCEL;
+    if (previous.FLAG === undefined) delete process.env.VINYL_ALLOW_UNVERIFIED_STREAMING;
+    else process.env.VINYL_ALLOW_UNVERIFIED_STREAMING = previous.FLAG;
   }
 });

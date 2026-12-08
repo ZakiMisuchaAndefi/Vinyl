@@ -49,10 +49,12 @@
     774: { codec: "OPUS", bitrate: 256000, sampleRate: 48000, channels: 2 }
   };
 
-  let streamEngine = ENGINE_OVERRIDE || "unknown";
-  // Di luar localhost, pakai instance Invidious sejak awal supaya lagu
-  // pertama tidak menunggu /api/health selesai.
   const isLocalHost = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname);
+  // Web default ke pemutar resmi YouTube. Proxy/Invidious hanya dipakai bila
+  // `/api/health` menyatakan mesin itu diizinkan (kebijakan sumber).
+  let streamEngine = isLocalHost ? ENGINE_OVERRIDE || "unknown" : "iframe";
+  let healthData = null;
+  // Di server lokal, Invidious hanya dipakai bila diminta lewat `?engine=`.
   let invidiousHost =
     isLocalHost && ENGINE_OVERRIDE !== "invidious" ? "" : "yt.chocolatemoo53.com";
 
@@ -388,12 +390,26 @@
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
         if (!data) return false;
-        if (
-          !ENGINE_OVERRIDE &&
-          (data.engine === "iframe" || data.engine === "proxy" || data.engine === "invidious")
-        ) {
+        healthData = data;
+        // Server lama mungkin belum mengirim `engines`. Dalam kasus itu
+        // perilaku lama dipertahankan; server baru yang ketat mengirim daftar
+        // mesin yang benar-benar boleh dipakai.
+        const engines =
+          data.engines && typeof data.engines === "object" ? data.engines : null;
+        const allows = (name) => !engines || engines[name] === true;
+        const known = (name) =>
+          name === "iframe" || name === "proxy" || name === "invidious";
+
+        if (ENGINE_OVERRIDE && allows(ENGINE_OVERRIDE)) {
+          // Override hanya dihormati bila kebijakan mengizinkannya. Di web
+          // ketat, `?engine=proxy` diabaikan dan iframe tetap dipakai.
+          streamEngine = ENGINE_OVERRIDE;
+        } else if (!ENGINE_OVERRIDE && known(data.engine) && allows(data.engine)) {
           streamEngine = data.engine;
+        } else if (!allows(streamEngine)) {
+          streamEngine = "iframe";
         }
+
         if (streamEngine === "invidious" && typeof data.instance === "string" && data.instance) {
           invidiousHost = data.instance;
         }
@@ -405,6 +421,21 @@
         return available;
       });
     return resolverCheck;
+  }
+
+  // Unduhan audio mengikuti kebijakan server. Sebelum health selesai, web
+  // dianggap tidak mendukung unduhan agar UI tidak menjanjikan fitur yang
+  // endpoint-nya akan menolak.
+  function canDownload() {
+    if (healthData) return healthData.downloads !== false;
+    return isLocalHost;
+  }
+
+  // Ringkasan kebijakan untuk UI/diagnostik.
+  function getSourcePolicy() {
+    return healthData && typeof healthData.sourcePolicy === "string"
+      ? healthData.sourcePolicy
+      : "";
   }
 
   function audioQuality() {
@@ -936,6 +967,8 @@
     clearAudioCache,
     related,
     checkLocalResolver,
+    canDownload,
+    getSourcePolicy,
     search,
     searchPage,
     sessionTracks,

@@ -1504,7 +1504,12 @@
     }
 
     if (els.playerDownload) {
+      const downloadsAllowed =
+        !AM.Youtube ||
+        typeof AM.Youtube.canDownload !== "function" ||
+        AM.Youtube.canDownload();
       const downloadable = !!(
+        downloadsAllowed &&
         track &&
         track.online &&
         track.provider === "youtube" &&
@@ -1513,10 +1518,16 @@
       els.playerDownload.disabled = !downloadable;
       els.playerDownload.title = downloadable
         ? "Unduh audio (FLAC bila tersedia)"
-        : "Unduhan tersedia untuk lagu YouTube";
+        : downloadsAllowed
+          ? "Unduhan tersedia untuk lagu YouTube"
+          : "Unduhan tidak tersedia di versi web";
       els.playerDownload.setAttribute(
         "aria-label",
-        downloadable ? "Unduh audio" : "Unduhan tidak tersedia"
+        downloadable
+          ? "Unduh audio"
+          : downloadsAllowed
+            ? "Unduhan tidak tersedia"
+            : "Unduhan tidak tersedia di versi web"
       );
     }
 
@@ -3703,6 +3714,13 @@
   }
 
   async function downloadTrack(track) {
+    const YT = AM.Youtube;
+    if (YT && typeof YT.canDownload === "function" && !YT.canDownload()) {
+      toast("Unduhan audio tidak tersedia di versi web. Gunakan aplikasi desktop.", {
+        type: "error"
+      });
+      return;
+    }
     if (!AM.Downloads) {
       toast("Modul unduhan belum siap. Muat ulang halaman.", { type: "error" });
       return;

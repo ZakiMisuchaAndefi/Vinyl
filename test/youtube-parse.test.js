@@ -144,3 +144,67 @@ test("fallbackToIframe memindahkan mesin ke iframe untuk sisa sesi", async () =>
   // Panggilan kedua tidak mengubah apa pun dan tidak memicu toast lagi.
   assert.equal(YT2.fallbackToIframe(), false);
 });
+
+test("web memulai dengan iframe resmi sebelum health selesai", () => {
+  const YT2 = loadYoutube({
+    hostname: "vinyl.example",
+    origin: "https://vinyl.example",
+    health: {
+      engine: "invidious",
+      instance: "inv.example.com",
+      engines: { iframe: true, invidious: true, proxy: true },
+      innertube: true
+    }
+  });
+  assert.equal(YT2.getStreamEngine(), "iframe");
+  assert.equal(YT2.audioStreamUrl("dQw4w9WgXcQ"), "yt:dQw4w9WgXcQ");
+  // Sebelum health menjawab, web tidak menjanjikan unduhan.
+  assert.equal(YT2.canDownload(), false);
+});
+
+test("override engine diabaikan saat kebijakan web ketat menolaknya", async () => {
+  const YT2 = loadYoutube({
+    search: "?engine=proxy",
+    hostname: "vinyl.example",
+    origin: "https://vinyl.example",
+    health: {
+      engine: "iframe",
+      instance: null,
+      downloads: false,
+      sourcePolicy: "official-only",
+      engines: { iframe: true, invidious: false, proxy: false },
+      innertube: true
+    }
+  });
+
+  await YT2.checkLocalResolver();
+  assert.equal(YT2.getStreamEngine(), "iframe");
+  assert.equal(YT2.audioStreamUrl("dQw4w9WgXcQ"), "yt:dQw4w9WgXcQ");
+  assert.equal(YT2.canDownload(), false);
+  assert.equal(YT2.getSourcePolicy(), "official-only");
+});
+
+test("override engine dipakai saat kebijakan mengizinkannya", async () => {
+  const YT2 = loadYoutube({
+    search: "?engine=proxy",
+    hostname: "vinyl.example",
+    origin: "https://vinyl.example",
+    health: {
+      engine: "invidious",
+      instance: "inv.example.com",
+      downloads: true,
+      sourcePolicy: "unverified-allowed",
+      engines: { iframe: true, invidious: true, proxy: true },
+      innertube: true
+    }
+  });
+
+  await YT2.checkLocalResolver();
+  assert.equal(YT2.getStreamEngine(), "proxy");
+  assert.equal(YT2.canDownload(), true);
+  assert.equal(YT2.getSourcePolicy(), "unverified-allowed");
+  assert.match(
+    YT2.audioStreamUrl("dQw4w9WgXcQ"),
+    /^\/api\/stream\?id=dQw4w9WgXcQ&quality=/
+  );
+});

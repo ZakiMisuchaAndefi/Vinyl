@@ -19,6 +19,7 @@
 
 const lossless = require("./_lossless");
 const lib = require("./_lib");
+const policy = require("./_source-policy");
 const { guard } = require("./_ratelimit");
 
 const FLAC_CHUNK = 4 * 1024 * 1024;
@@ -136,6 +137,15 @@ function extensionFor(type, flac) {
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
+
+  // Web yang ketat tidak menyediakan unduhan audio; permintaan langsung ke
+  // endpoint juga ditolak, bukan hanya tombolnya yang disembunyikan.
+  if (!policy.canDownload()) {
+    return res.status(403).json({
+      error: "Unduhan audio tidak tersedia di versi web.",
+      code: "source-policy"
+    });
+  }
 
   // Unduhan diambil per potongan (1–4 MB), jadi batasnya lebih longgar agar
   // satu berkas besar tidak terputus di tengah jalan. Tetap dibatasi supaya

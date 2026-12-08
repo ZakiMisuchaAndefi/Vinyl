@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const { Readable } = require("stream");
 const lib = require("./_lib");
+const policy = require("./_source-policy");
 const { buildRange } = require("./_range");
 
 async function fetchAllowedRange(target, range, headers) {
@@ -35,6 +36,15 @@ async function fetchAllowedRange(target, range, headers) {
 }
 
 module.exports = async (req, res) => {
+  // Web yang ketat hanya memakai pemutar resmi YouTube; endpoint proxy audio
+  // ditolak agar tidak menjadi jalur ekstraksi stream tanpa izin.
+  if (!policy.canUseStreamEndpoint()) {
+    return res.status(403).json({
+      error: "Endpoint audio tidak tersedia di versi web.",
+      code: "source-policy"
+    });
+  }
+
   const target = String(req.query.u || "");
   const videoId = String(req.query.id || "");
   let entry = null;

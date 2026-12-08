@@ -822,6 +822,9 @@
     "Unduhan tersedia untuk lagu YouTube": "Downloads are available for YouTube songs",
     "Unduhan tersedia untuk lagu YouTube.": "Downloads are available for YouTube songs.",
     "Unduhan tidak tersedia": "Downloads unavailable",
+    "Unduhan tidak tersedia di versi web": "Downloads aren't available on the web",
+    "Unduhan audio tidak tersedia di versi web. Gunakan aplikasi desktop.":
+      "Audio downloads aren't available on the web. Use the desktop app.",
     "Unduhan gagal dimulai. Coba lagi.": "The download couldn't start. Try again.",
     "Gagal mengunduh:": "Download failed:",
     "FLAC tidak tersedia. Mengunduh audio terbaik…": "FLAC unavailable. Downloading the best audio…",
