@@ -128,4 +128,5 @@ Hasil:
    `AM.Wrapped.report(year)`.~~ Selesai di `docs/audit/36-wrapped-page.md`.
 2. ~~Pilihan tahun dari `AM.Wrapped.availableYears()` bila data mencakup lebih
    dari satu tahun.~~ Selesai di `docs/audit/36-wrapped-page.md`.
-3. Tombol ekspor gambar/kartu berbagi setelah halaman stabil.
+3. ~~Tombol ekspor gambar/kartu berbagi setelah halaman stabil.~~ Selesai di
+   `docs/audit/37-wrapped-card.md`.

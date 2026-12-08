@@ -52,7 +52,8 @@ Rute: `/wrapped` dan `/wrapped?year=YYYY`.
    kolom di layar sempit.
 
 Bila belum ada data sama sekali, halaman menampilkan keadaan kosong dengan
-tautan **Cari lagu** dan **Jelajahi**.
+tautan **Cari lagu** dan **Jelajahi**. Saat ada data, kepala halaman juga
+menampilkan tombol **Unduh kartu** (lihat `docs/audit/37-wrapped-card.md`).
 
 ### Memutar dari peringkat trek
 
@@ -139,7 +140,7 @@ Hasil:
 
 ## 7. Batasan
 
-- Belum ada kartu gambar untuk dibagikan atau diunduh.
+- Belum ada pilihan tema terang khusus untuk kartu.
 - Grafik bulanan hanya batang; belum ada tooltip interaktif atau perbandingan
   antar-tahun.
 - Memutar dari peringkat bergantung pada lagu yang masih tersedia: trek lokal
@@ -149,7 +150,8 @@ Hasil:
 
 ## 8. Langkah berikutnya
 
-1. Kartu berbagi (render kanvas/SVG) berisi tahun, menit, dan top 5 trek.
+1. ~~Kartu berbagi (render kanvas/SVG) berisi tahun, menit, dan top 5 trek.~~
+   Selesai di `docs/audit/37-wrapped-card.md`.
 2. ~~Klik peringkat untuk memutar trek bila masih ada di perpustakaan.~~
    Selesai: peringkat trek bisa diputar, dengan penyaringan id yang hilang.
 3. Perbandingan tahun berjalan vs tahun sebelumnya bila data mencakup dua

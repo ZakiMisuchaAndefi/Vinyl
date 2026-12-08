@@ -208,6 +208,15 @@ test("skip dan lagu selesai tercatat, tampil di UI, dan bertahan setelah muat ul
   await expect(topTracks).toContainText("E2E Short");
   await expect(topTracks).toContainText("E2E Long");
 
+  // Kartu Wrapped dibuat di perangkat dan langsung diunduh.
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator('[data-action="wrapped-card"]').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(
+    /^vinyl-wrapped-\d{4}\.(png|svg)$/
+  );
+  await expect(page.locator(".toast--success")).toBeVisible();
+
   await page.goto("/top");
   await waitForApp(page);
   await expect(page.locator(".activity-summary")).toContainText("50%");

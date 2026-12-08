@@ -297,6 +297,11 @@
     "Putar lagu": "Play song",
     "Lagu ini tidak lagi tersedia di perangkat ini.":
       "This song is no longer available on this device.",
+    "Unduh kartu": "Download card",
+    "Kartu Wrapped diunduh.": "Wrapped card downloaded.",
+    "Gagal membuat kartu Wrapped.": "Couldn't create the Wrapped card.",
+    "hanya di perangkat ini": "on this device only",
+    "Vinyl · hanya di perangkat ini": "Vinyl · on this device only",
     "Wrapped belum tersedia": "Wrapped isn't ready yet",
     "Putar beberapa lagu dulu — lokal atau dari YouTube — lalu kembali ke sini untuk melihat rekap tahunanmu.":
       "Play a few songs first — local or from YouTube — then come back here to see your yearly recap.",

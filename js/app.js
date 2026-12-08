@@ -2719,6 +2719,42 @@
         playQueueIds(ids, trackId, { type: "wrapped", label: "Wrapped" });
         return;
       }
+      case "wrapped-card": {
+        const Card = AM.WrappedCard;
+        if (!Card || typeof Card.download !== "function") {
+          toast("Gagal membuat kartu Wrapped.", { type: "error" });
+          return;
+        }
+        const years =
+          AM.Wrapped && typeof AM.Wrapped.availableYears === "function"
+            ? AM.Wrapped.availableYears()
+            : [];
+        const query =
+          state.currentRoute && state.currentRoute.query
+            ? state.currentRoute.query
+            : {};
+        const requested = Number(query.year);
+        const selected =
+          Number.isInteger(requested) && years.indexOf(requested) >= 0
+            ? requested
+            : years[0] || new Date().getFullYear();
+        const report =
+          AM.Wrapped && typeof AM.Wrapped.report === "function"
+            ? AM.Wrapped.report(selected)
+            : null;
+        if (!report) {
+          toast("Gagal membuat kartu Wrapped.", { type: "error" });
+          return;
+        }
+        return Promise.resolve(Card.download(report))
+          .then(function () {
+            toast("Kartu Wrapped diunduh.", { type: "success" });
+          })
+          .catch(function (error) {
+            console.error("[app] gagal membuat kartu Wrapped:", error);
+            toast("Gagal membuat kartu Wrapped.", { type: "error" });
+          });
+      }
       case "open-album":
         if (actionEl.dataset.key) navigate("/album/" + encodeURIComponent(actionEl.dataset.key));
         return;

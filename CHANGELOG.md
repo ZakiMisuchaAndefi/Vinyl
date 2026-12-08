@@ -18,6 +18,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Integrasi Wrapped ke pemutar dan cadangan: jumlah putar/selesai/skip dan detik mendengarkan dicatat dari delta posisi audio (tahan seek, buffer, dan jeda), lalu ikut tersimpan di cadangan JSON dan dihapus bersama data aplikasi.
 - Halaman **Wrapped** (`/wrapped`) berisi rekap tahunan: waktu mendengarkan, hari aktif, trek unik, tingkat selesai, grafik 12 bulan, serta peringkat trek, artis, dan album, dengan pemilih tahun.
 - Peringkat trek di Wrapped bisa diklik (atau Enter/Spasi) untuk memutar daftar mulai dari trek itu; trek yang sudah tidak tersedia dilewati dan pengguna diberi tahu bila trek yang diklik hilang.
+- Kartu berbagi Wrapped: tombol **Unduh kartu** membuat PNG 1080 × 1350 (dengan cadangan SVG) berisi tahun, menit mendengarkan, ringkasan, dan top 5 trek, sepenuhnya di perangkat tanpa unggahan.
 
 ### Diperbaiki
 - Saat sumber audio gagal di tengah lagu, percobaan format/engine/kandidat berikutnya melanjutkan dari posisi terakhir (mundur 1 detik) alih-alih memutar ulang dari awal.

@@ -1939,11 +1939,6 @@
       AM.Wrapped && typeof AM.Wrapped.report === "function"
         ? AM.Wrapped.report(selected)
         : null;
-    const head = pageHead("Wrapped", {
-      eyebrow: "Rekap mendengarkan",
-      sub: selected + " · hanya di perangkat ini",
-      actions: wrappedYearChips(years, selected)
-    });
 
     const hasData =
       report &&
@@ -1951,6 +1946,20 @@
         report.totals.completions > 0 ||
         report.totals.skips > 0 ||
         report.totals.seconds > 0);
+
+    // Tombol unduh hanya muncul saat ada sesuatu untuk digambar. Kartu dibuat
+    // di perangkat; tidak ada unggahan jaringan.
+    const cardButton =
+      hasData && AM.WrappedCard && typeof AM.WrappedCard.download === "function"
+        ? '<button class="btn btn--secondary btn--small" type="button" data-action="wrapped-card">' +
+          icon("download") +
+          "<span>Unduh kartu</span></button>"
+        : "";
+    const head = pageHead("Wrapped", {
+      eyebrow: "Rekap mendengarkan",
+      sub: selected + " · hanya di perangkat ini",
+      actions: cardButton + wrappedYearChips(years, selected)
+    });
 
     if (!hasData) {
       return {
