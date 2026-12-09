@@ -21,6 +21,8 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Kartu berbagi Wrapped: tombol **Unduh kartu** membuat PNG 1080 × 1350 (dengan cadangan SVG) berisi tahun, menit mendengarkan, ringkasan, dan top 5 trek, sepenuhnya di perangkat tanpa unggahan.
 - Tombol **Bagikan** pada kartu Wrapped memakai Web Share API (`navigator.share` dengan berkas PNG) bila didukung, dengan cadangan unduhan otomatis saat berbagi berkas tidak tersedia, dibatalkan, atau gagal dirender.
 - Panel **Dibanding tahun lalu** di Wrapped: selisih menit, putaran, hari aktif, dan trek unik, plus pergerakan peringkat trek (naik, turun, tetap, atau baru). Panel hanya muncul bila tahun sebelumnya masih punya data; tidak ada perubahan skema penyimpanan.
+- Kontrak RPC modul (`js/module-rpc.js`): pesan JSON berversi, batas 64 KiB, validasi request/response, id/metode/parameter, daftar metode, dan pemetaan metode ke permission.
+- Host sandbox modul (`js/module-host.js`): verifikasi sumber dan token, origin opsional, validasi RPC sebelum permission, dispatch handler dengan timeout, batas 16 permintaan menunggu, penyaringan hasil JSON, logging, dan `destroy()`.
 
 ### Diubah
 - Kebijakan sumber audio konservatif: web memakai pemutar resmi YouTube (iframe) secara default; proxy/Invidious hanya aktif bila operator menyalakan `VINYL_ALLOW_UNVERIFIED_STREAMING`, dan `/api/stream` serta `/api/download` menolak permintaan di web ketat. Desktop/lokal tetap memakai proxy audio sendiri untuk EQ.
