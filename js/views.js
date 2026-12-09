@@ -1824,6 +1824,117 @@
     );
   }
 
+  function wrappedDelta(value, unit) {
+    const amount = Number(value) || 0;
+    if (!amount) return "Tidak berubah";
+    return (amount > 0 ? "+" : "-") + Math.abs(amount) + " " + unit;
+  }
+
+  function wrappedMovement(item) {
+    if (item.isNew) return { label: "Baru", tone: " is-new" };
+    const change = Number(item.change) || 0;
+    if (change > 0) return { label: "Naik " + change, tone: " is-up" };
+    if (change < 0) return { label: "Turun " + Math.abs(change), tone: " is-down" };
+    return { label: "Tetap", tone: " is-flat" };
+  }
+
+  function wrappedCompareHtml(compare) {
+    const previous = compare.previous || {};
+    const delta = compare.delta || {};
+    const previousTotals = previous.totals || {};
+    const metrics = [
+      {
+        label: "Waktu",
+        value: delta.minutes,
+        unit: "menit",
+        previous: previous.listenedMinutes,
+        previousUnit: "menit"
+      },
+      {
+        label: "Putaran",
+        value: delta.plays,
+        unit: "putaran",
+        previous: previousTotals.plays,
+        previousUnit: "putaran"
+      },
+      {
+        label: "Hari aktif",
+        value: delta.activeDays,
+        unit: "hari aktif",
+        previous: previous.activeDays,
+        previousUnit: "hari aktif"
+      },
+      {
+        label: "Trek unik",
+        value: delta.uniqueTracks,
+        unit: "lagu",
+        previous: previous.uniqueTracks,
+        previousUnit: "lagu"
+      }
+    ];
+    const tracks = Array.isArray(compare.tracks) ? compare.tracks : [];
+    const rows = tracks.map(function (item) {
+      const movement = wrappedMovement(item);
+      return (
+        '<li class="wrapped-compare__track">' +
+        '<span class="wrapped-compare__rank">#' +
+        esc(String(item.rank || 1)) +
+        "</span>" +
+        '<span class="wrapped-compare__track-text">' +
+        "<strong data-i18n-skip>" +
+        esc(item.title || "Lagu tanpa judul") +
+        "</strong>" +
+        (item.artist
+          ? "<small data-i18n-skip>" + esc(item.artist) + "</small>"
+          : "") +
+        "</span>" +
+        '<span class="wrapped-compare__move' +
+        movement.tone +
+        '">' +
+        esc(movement.label) +
+        "</span>" +
+        "</li>"
+      );
+    });
+
+    return (
+      '<div class="wrapped-compare">' +
+      '<div class="wrapped-compare__stats">' +
+      metrics
+        .map(function (metric) {
+          const amount = Number(metric.value) || 0;
+          const tone = amount > 0 ? " is-up" : amount < 0 ? " is-down" : " is-flat";
+          return (
+            '<div class="wrapped-compare__item">' +
+            '<span class="wrapped-compare__label">' +
+            esc(metric.label) +
+            "</span>" +
+            '<strong class="wrapped-compare__value' +
+            tone +
+            '">' +
+            esc(wrappedDelta(amount, metric.unit)) +
+            "</strong>" +
+            '<span class="wrapped-compare__prev">' +
+            "<span>Tahun lalu</span> " +
+            "<span>" +
+            esc(plural(Number(metric.previous) || 0, metric.previousUnit)) +
+            "</span>" +
+            "</span>" +
+            "</div>"
+          );
+        })
+        .join("") +
+      "</div>" +
+      '<div class="wrapped-compare__ranks">' +
+      '<h3 class="wrapped-compare__title">Pergerakan peringkat</h3>' +
+      (rows.length
+        ? '<ol class="wrapped-compare__tracks">' + rows.join("") + "</ol>"
+        : '<p class="wrapped-compare__empty">Belum ada lagu yang sama di kedua tahun.</p>') +
+      "</div>" +
+      "</div>"
+    );
+  }
+
   function wrappedMonthsHtml(months) {
     const maxSeconds = Math.max.apply(
       null,
@@ -1938,6 +2049,10 @@
     const report =
       AM.Wrapped && typeof AM.Wrapped.report === "function"
         ? AM.Wrapped.report(selected)
+        : null;
+    const comparison =
+      AM.Wrapped && typeof AM.Wrapped.compare === "function"
+        ? AM.Wrapped.compare(selected)
         : null;
 
     const hasData =
@@ -2066,6 +2181,11 @@
           )
           .join("") +
         "</div>" +
+        (comparison && comparison.hasPrevious
+          ? section("Dibanding tahun lalu", wrappedCompareHtml(comparison), {
+              sub: comparison.previousYear + " · hanya di perangkat ini"
+            })
+          : "") +
         (months.length
           ? section("Aktivitas bulanan", wrappedMonthsHtml(months), {
               sub: "Menit mendengarkan per bulan · hanya di perangkat ini"

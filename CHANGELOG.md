@@ -20,6 +20,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Peringkat trek di Wrapped bisa diklik (atau Enter/Spasi) untuk memutar daftar mulai dari trek itu; trek yang sudah tidak tersedia dilewati dan pengguna diberi tahu bila trek yang diklik hilang.
 - Kartu berbagi Wrapped: tombol **Unduh kartu** membuat PNG 1080 × 1350 (dengan cadangan SVG) berisi tahun, menit mendengarkan, ringkasan, dan top 5 trek, sepenuhnya di perangkat tanpa unggahan.
 - Tombol **Bagikan** pada kartu Wrapped memakai Web Share API (`navigator.share` dengan berkas PNG) bila didukung, dengan cadangan unduhan otomatis saat berbagi berkas tidak tersedia, dibatalkan, atau gagal dirender.
+- Panel **Dibanding tahun lalu** di Wrapped: selisih menit, putaran, hari aktif, dan trek unik, plus pergerakan peringkat trek (naik, turun, tetap, atau baru). Panel hanya muncul bila tahun sebelumnya masih punya data; tidak ada perubahan skema penyimpanan.
 
 ### Diubah
 - Kebijakan sumber audio konservatif: web memakai pemutar resmi YouTube (iframe) secara default; proxy/Invidious hanya aktif bila operator menyalakan `VINYL_ALLOW_UNVERIFIED_STREAMING`, dan `/api/stream` serta `/api/download` menolak permintaan di web ketat. Desktop/lokal tetap memakai proxy audio sendiri untuk EQ.

@@ -306,6 +306,13 @@
     "hanya di perangkat ini": "on this device only",
     "Vinyl · hanya di perangkat ini": "Vinyl · on this device only",
     "Wrapped belum tersedia": "Wrapped isn't ready yet",
+    "Dibanding tahun lalu": "Compared to last year",
+    "Tahun lalu": "Last year",
+    "Pergerakan peringkat": "Rank movement",
+    "Belum ada lagu yang sama di kedua tahun.": "No song appears in both years.",
+    "Tidak berubah": "No change",
+    "Tetap": "No change",
+    "Baru": "New",
     "Putar beberapa lagu dulu — lokal atau dari YouTube — lalu kembali ke sini untuk melihat rekap tahunanmu.":
       "Play a few songs first — local or from YouTube — then come back here to see your yearly recap.",
     "Menit": "Minutes",
@@ -991,6 +998,24 @@
     numberRule("^" + NUMBER + "\\s+lagu\\s+·\\s+streaming penuh$", (n) => n + (n === "1" ? " song" : " songs") + " · full streaming"),
     numberRule("^" + NUMBER + "\\s+lagu\\s+yang kamu tandai$", (n) => n + (n === "1" ? " liked song" : " liked songs")),
     numberRule("^" + NUMBER + "\\s+putaran$", (n) => n + (n === "1" ? " play" : " plays")),
+    numberRule("^\\+" + NUMBER + "\\s+menit$", (n) =>
+      "+" + n + (n === "1" ? " minute" : " minutes")),
+    numberRule("^-" + NUMBER + "\\s+menit$", (n) =>
+      "-" + n + (n === "1" ? " minute" : " minutes")),
+    numberRule("^\\+" + NUMBER + "\\s+putaran$", (n) =>
+      "+" + n + (n === "1" ? " play" : " plays")),
+    numberRule("^-" + NUMBER + "\\s+putaran$", (n) =>
+      "-" + n + (n === "1" ? " play" : " plays")),
+    numberRule("^\\+" + NUMBER + "\\s+hari aktif$", (n) =>
+      "+" + n + (n === "1" ? " active day" : " active days")),
+    numberRule("^-" + NUMBER + "\\s+hari aktif$", (n) =>
+      "-" + n + (n === "1" ? " active day" : " active days")),
+    numberRule("^\\+" + NUMBER + "\\s+lagu$", (n) =>
+      "+" + n + (n === "1" ? " song" : " songs")),
+    numberRule("^-" + NUMBER + "\\s+lagu$", (n) =>
+      "-" + n + (n === "1" ? " song" : " songs")),
+    numberRule("^Naik\\s+" + NUMBER + "$", (n) => "Up " + n),
+    numberRule("^Turun\\s+" + NUMBER + "$", (n) => "Down " + n),
     numberRule("^" + NUMBER + "\\s+menit mendengarkan$", (n) =>
       n + (n === "1" ? " minute listened" : " minutes listened")),
     numberRule("^" + NUMBER + "\\s+detik mendengarkan$", (n) =>

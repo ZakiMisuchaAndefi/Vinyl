@@ -642,6 +642,68 @@
     return aggregate(load(), selected);
   }
 
+  function hasActivity(value) {
+    return !!(
+      value &&
+      value.totals &&
+      (value.totals.plays > 0 ||
+        value.totals.completions > 0 ||
+        value.totals.skips > 0 ||
+        value.totals.seconds > 0)
+    );
+  }
+
+  // Membandingkan satu tahun dengan tahun sebelumnya tanpa menyentuh skema
+  // penyimpanan. Pergerakan peringkat hanya bermakna bila tahun sebelumnya
+  // memang punya data; pemanggil bisa memakai `hasPrevious` untuk menyembunyikan
+  // panel. `change` positif berarti trek naik peringkat.
+  function compare(year, options) {
+    const opts = options || {};
+    const current = report(year, opts);
+    const previousYear = current.year - 1;
+    const previous = aggregate(load(), previousYear);
+    const limitValue = Math.floor(Number(opts.limit));
+    const limit =
+      Number.isFinite(limitValue) && limitValue > 0
+        ? Math.min(limitValue, 20)
+        : 5;
+
+    const previousRanks = map();
+    previous.topTracks.forEach(function (track, index) {
+      previousRanks[track.id] = index + 1;
+    });
+
+    const tracks = current.topTracks.slice(0, limit).map(function (track, index) {
+      const rank = index + 1;
+      const previousRank = previousRanks[track.id] || null;
+      return {
+        id: track.id,
+        provider: track.provider,
+        title: track.title,
+        artist: track.artist,
+        rank: rank,
+        previousRank: previousRank,
+        change: previousRank ? previousRank - rank : null,
+        isNew: !previousRank
+      };
+    });
+
+    return {
+      year: current.year,
+      previousYear: previousYear,
+      hasPrevious: hasActivity(previous),
+      delta: {
+        minutes: current.listenedMinutes - previous.listenedMinutes,
+        plays: current.totals.plays - previous.totals.plays,
+        uniqueTracks: current.uniqueTracks - previous.uniqueTracks,
+        activeDays: current.activeDays - previous.activeDays
+      },
+      tracks: tracks,
+      current: current,
+      previous: previous
+    };
+  }
+
   function availableYears() {
     const years = [];
     Object.keys(load()).forEach(function (key) {
@@ -733,6 +795,7 @@
     recordSkip,
     addSeconds,
     report,
+    compare,
     availableYears,
     exportData,
     importData,

@@ -199,6 +199,7 @@ test("skip dan lagu selesai tercatat, tampil di UI, dan bertahan setelah muat ul
   await page.goto("/wrapped");
   await waitForApp(page);
   await expect(page.locator(".wrapped-hero")).toBeVisible();
+  await expect(page.locator(".wrapped-compare")).toHaveCount(0);
   await expect(page.locator(".wrapped-hero__year")).toHaveText(
     String(new Date().getFullYear())
   );
@@ -309,4 +310,51 @@ test("kartu Wrapped dibagikan lewat Web Share saat didukung", async ({ page }) =
   expect(shared.files[0].type).toBe("image/png");
   expect(shared.files[0].size).toBeGreaterThan(1000);
   expect(shared.title).toMatch(/Wrapped \d{4}/);
+});
+
+test("panel perbandingan tahunan muncul saat tahun sebelumnya punya data", async ({ page }) => {
+  const now = new Date();
+  const previousDay = new Date(now.getTime() - 364 * 24 * 60 * 60 * 1000);
+  test.skip(
+    previousDay.getFullYear() !== now.getFullYear() - 1,
+    "Retensi 365 hari belum mencakup tahun sebelumnya."
+  );
+
+  const trackId = await seedTrack(page, {
+    base64: LONG_WAV,
+    fileName: "E2E Compare.wav",
+    title: "E2E Compare",
+    duration: 8
+  });
+
+  await page.evaluate(
+    (data) => {
+      const track = window.AM.Library.getTrack(data.id);
+      for (let index = 0; index < 2; index += 1) {
+        window.AM.Wrapped.recordPlay(track, {
+          at: data.at,
+          seconds: 60
+        });
+      }
+      for (let index = 0; index < 3; index += 1) {
+        window.AM.Wrapped.recordPlay(track, { seconds: 120 });
+      }
+    },
+    { id: trackId, at: previousDay.getTime() }
+  );
+
+  await page.evaluate(() => window.AM.I18n.setLanguage("id"));
+
+  await page.goto("/wrapped");
+  await waitForApp(page);
+  await expect(page.locator(".wrapped-compare")).toBeVisible();
+  await expect(
+    page.locator(".section__title", { hasText: "Dibanding tahun lalu" })
+  ).toBeVisible();
+  await expect(page.locator(".wrapped-compare")).toContainText("+4 menit");
+  await expect(page.locator(".wrapped-compare")).toContainText("Tidak berubah");
+  const rows = page.locator(".wrapped-compare__track");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("E2E Compare");
+  await expect(rows.first()).toContainText("Tetap");
 });

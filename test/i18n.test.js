@@ -90,4 +90,16 @@ test("teks halaman Wrapped diterjemahkan", function () {
     "2026 · on this device only"
   );
   assert.equal(I18n.translate("12 menit · 4 putaran"), "12 minutes · 4 plays");
+  assert.equal(I18n.translate("Dibanding tahun lalu"), "Compared to last year");
+  assert.equal(I18n.translate("Tahun lalu"), "Last year");
+  assert.equal(I18n.translate("Pergerakan peringkat"), "Rank movement");
+  assert.equal(I18n.translate("+30 menit"), "+30 minutes");
+  assert.equal(I18n.translate("-2 putaran"), "-2 plays");
+  assert.equal(I18n.translate("+1 hari aktif"), "+1 active day");
+  assert.equal(I18n.translate("-3 lagu"), "-3 songs");
+  assert.equal(I18n.translate("Naik 2"), "Up 2");
+  assert.equal(I18n.translate("Turun 3"), "Down 3");
+  assert.equal(I18n.translate("Tetap"), "No change");
+  assert.equal(I18n.translate("Baru"), "New");
+  assert.equal(I18n.translate("Tidak berubah"), "No change");
 });

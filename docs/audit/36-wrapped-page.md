@@ -1,6 +1,6 @@
 # Wrapped — Halaman rekap tahunan
 
-Tanggal: 8 Desember 2026
+Tanggal: 8 Desember 2026 (diperbarui 9 Desember 2026)
 Status: selesai (langkah ketiga Wrapped)
 
 ## 1. Masalah
@@ -50,6 +50,12 @@ Rute: `/wrapped` dan `/wrapped?year=YYYY`.
    memutar peringkat mulai dari trek itu.
 6. **Artis teratas** dan **Album teratas** — dua kolom di layar lebar, satu
    kolom di layar sempit.
+
+Sejak 9 Desember 2026, bila tahun sebelumnya masih tersimpan, halaman juga
+menampilkan panel **Dibanding tahun lalu** di antara kartu statistik dan grafik
+bulanan. Panel berisi selisih menit, putaran, hari aktif, trek unik, serta
+pergerakan peringkat trek. Rinciannya ada di
+`docs/audit/41-wrapped-compare.md`.
 
 Bila belum ada data sama sekali, halaman menampilkan keadaan kosong dengan
 tautan **Cari lagu** dan **Jelajahi**. Saat ada data, kepala halaman juga
@@ -124,16 +130,18 @@ npm run test:e2e
 Get-ChildItem js,api,electron -Recurse -File -Filter *.js | ForEach-Object { node --check $_.FullName }
 ```
 
-Hasil:
+Hasil (diperbarui 9 Desember 2026):
 
-- 7 test view Wrapped dan 25 test modul Wrapped lulus.
-- `npm test` **270 lulus**.
-- `npm run test:e2e` **3 lulus**, termasuk kunjungan ke `/wrapped` (hero, lima
-  kartu statistik, 12 bulan, trek E2E tampil di peringkat) dan klik peringkat
-  trek sampai pemutar berjalan.
+- 9 test view Wrapped dan 28 test modul Wrapped lulus (termasuk perbandingan
+  antar-tahun).
+- `npm test` **299 lulus**.
+- `npm run test:e2e` **5 lulus**, termasuk kunjungan ke `/wrapped` (hero, lima
+  kartu statistik, 12 bulan, trek E2E tampil di peringkat), klik peringkat trek
+  sampai pemutar berjalan, dan panel perbandingan tahunan.
 - `npm run smoke:playback` dan `npm run smoke:desktop` ok setelah `app.js`
   berubah.
-- `node --check` 52 berkas JavaScript: 0 gagal.
+- `node --check` 89 berkas JavaScript di `js/`, `api/`, `electron/`, dan `test/`:
+  0 gagal.
 - Pemeriksaan browser pada data contoh: halaman tampil dalam bahasa Inggris,
   chip 2026/2025 berfungsi, peralihan tahun memperbarui total, jumlah lagu
   artis diterjemahkan, dan tidak ada luapan horizontal pada lebar 1000 px.
@@ -141,8 +149,9 @@ Hasil:
 ## 7. Batasan
 
 - Belum ada pilihan tema terang khusus untuk kartu.
-- Grafik bulanan hanya batang; belum ada tooltip interaktif atau perbandingan
-  antar-tahun.
+- Grafik bulanan hanya batang; belum ada tooltip interaktif. Perbandingan
+  tahunan tersedia sebagai panel terpisah
+  (`docs/audit/41-wrapped-compare.md`).
 - Memutar dari peringkat bergantung pada lagu yang masih tersedia: trek lokal
   yang sudah dihapus dan trek online yang tidak lagi tersimpan dilewati
   (dengan toast bila yang diklik justru tidak ada).
@@ -154,5 +163,5 @@ Hasil:
    Selesai di `docs/audit/37-wrapped-card.md`.
 2. ~~Klik peringkat untuk memutar trek bila masih ada di perpustakaan.~~
    Selesai: peringkat trek bisa diputar, dengan penyaringan id yang hilang.
-3. Perbandingan tahun berjalan vs tahun sebelumnya bila data mencakup dua
-   tahun.
+3. ~~Perbandingan tahun berjalan vs tahun sebelumnya bila data mencakup dua
+   tahun.~~ Selesai di `docs/audit/41-wrapped-compare.md`.

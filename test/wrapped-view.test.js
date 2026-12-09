@@ -151,6 +151,10 @@ function boot(options) {
           }
         ]
       };
+    },
+    compare(year) {
+      if (typeof opts.compare === "function") return opts.compare(year);
+      return opts.compare || null;
     }
   };
 
@@ -254,4 +258,70 @@ test("detik ditampilkan saat total masih di bawah satu menit", function () {
   AM.Views.render(container, { name: "wrapped", params: {}, query: {} });
   assert.match(container.innerHTML, /42 detik mendengarkan/);
   assert.match(container.innerHTML, /42 detik/);
+});
+
+function comparison() {
+  return {
+    year: 2026,
+    previousYear: 2025,
+    hasPrevious: true,
+    delta: { minutes: 30, plays: -2, uniqueTracks: 1, activeDays: 0 },
+    tracks: [
+      {
+        id: "track-1",
+        rank: 1,
+        previousRank: 3,
+        change: 2,
+        isNew: false,
+        title: PAYLOAD,
+        artist: "Artis Satu"
+      },
+      {
+        id: "track-2",
+        rank: 2,
+        previousRank: null,
+        change: null,
+        isNew: true,
+        title: "Lagu Baru",
+        artist: "Artis Dua"
+      }
+    ],
+    previous: {
+      listenedMinutes: 90,
+      activeDays: 12,
+      uniqueTracks: 2,
+      totals: { plays: 11 }
+    }
+  };
+}
+
+test("panel perbandingan menampilkan selisih dan pergerakan peringkat", function () {
+  const { html } = render({ compare: comparison() });
+  assert.match(html, /Dibanding tahun lalu/);
+  assert.match(html, /class="wrapped-compare"/);
+  assert.match(html, /2025 · hanya di perangkat ini/);
+  assert.match(html, /\+30 menit/);
+  assert.match(html, /-2 putaran/);
+  assert.match(html, /Tidak berubah/);
+  assert.match(html, /Tahun lalu/);
+  assert.equal((html.match(/class="wrapped-compare__track"/g) || []).length, 2);
+  assert.match(html, /Naik 2/);
+  assert.match(html, />Baru</);
+  assert.ok(!/<img\s+src=x/i.test(html), "payload tidak boleh menjadi markup aktif");
+  assert.match(html, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/);
+});
+
+test("panel perbandingan disembunyikan tanpa data tahun sebelumnya", function () {
+  const hidden = render({
+    compare: {
+      year: 2026,
+      previousYear: 2025,
+      hasPrevious: false,
+      delta: { minutes: 0, plays: 0, uniqueTracks: 0, activeDays: 0 },
+      tracks: [],
+      previous: { listenedMinutes: 0, activeDays: 0, uniqueTracks: 0, totals: { plays: 0 } }
+    }
+  }).html;
+  assert.ok(!/wrapped-compare/.test(hidden));
+  assert.ok(!/Dibanding tahun lalu/.test(hidden));
 });

@@ -18,6 +18,7 @@ const CONTRACTS_SOURCE = fs.readFileSync(
 const FIXED_NOW = new Date(2026, 11, 8, 9, 0, 0).getTime();
 const DAY_ONE = new Date(2026, 11, 7, 10, 0, 0).getTime();
 const DAY_TWO = new Date(2026, 11, 8, 9, 0, 0).getTime();
+const PREV_DAY = new Date(2025, 11, 20, 10, 0, 0).getTime();
 
 function FixedDate(...args) {
   return args.length ? new Date(...args) : new Date(FIXED_NOW);
@@ -498,4 +499,86 @@ test("dayKey memakai tanggal lokal", function () {
   assert.equal(wrapped.dayKey(new Date(2026, 0, 2, 23, 30)), "2026-01-02");
   assert.equal(wrapped.dayKey(DAY_ONE), "2026-12-07");
   assert.equal(wrapped.dayKey("bukan tanggal"), "");
+});
+
+test("compare menghitung selisih dan pergerakan peringkat", function () {
+  const { wrapped } = boot();
+  const a = track({ id: "a", title: "A", artist: "Sama" });
+  const b = track({ id: "b", title: "B", artist: "Lain" });
+  const c = track({ id: "c", title: "C", artist: "Baru" });
+
+  for (let index = 0; index < 5; index += 1) {
+    wrapped.recordPlay(a, { at: PREV_DAY, seconds: 60 });
+  }
+  for (let index = 0; index < 2; index += 1) {
+    wrapped.recordPlay(b, { at: PREV_DAY, seconds: 60 });
+  }
+  for (let index = 0; index < 7; index += 1) {
+    wrapped.recordPlay(a, { at: DAY_ONE, seconds: 60 });
+  }
+  wrapped.recordPlay(c, { at: DAY_TWO, seconds: 60 });
+
+  const comparison = wrapped.compare(2026, { now: DAY_TWO });
+  assert.equal(comparison.year, 2026);
+  assert.equal(comparison.previousYear, 2025);
+  assert.equal(comparison.hasPrevious, true);
+  assert.equal(comparison.delta.minutes, 1);
+  assert.equal(comparison.delta.plays, 1);
+  assert.equal(comparison.delta.uniqueTracks, 0);
+  assert.equal(comparison.delta.activeDays, 1);
+  assert.equal(comparison.previous.totals.plays, 7);
+  assert.equal(comparison.current.totals.plays, 8);
+
+  assert.deepEqual(
+    JSON.parse(
+      JSON.stringify(
+        comparison.tracks.map(function (item) {
+          return {
+            id: item.id,
+            rank: item.rank,
+            previousRank: item.previousRank,
+            change: item.change,
+            isNew: item.isNew
+          };
+        })
+      )
+    ),
+    [
+      { id: "a", rank: 1, previousRank: 1, change: 0, isNew: false },
+      { id: "c", rank: 2, previousRank: null, change: null, isNew: true }
+    ]
+  );
+});
+
+test("compare menyembunyikan perbandingan saat tahun sebelumnya tanpa data", function () {
+  const { wrapped } = boot();
+  wrapped.recordPlay(track(), { at: DAY_TWO, seconds: 120 });
+
+  const comparison = wrapped.compare(2026, { now: DAY_TWO });
+  assert.equal(comparison.hasPrevious, false);
+  assert.equal(comparison.delta.minutes, 2);
+  assert.equal(comparison.delta.plays, 1);
+  assert.equal(comparison.delta.uniqueTracks, 1);
+  assert.equal(comparison.delta.activeDays, 1);
+  assert.equal(comparison.tracks[0].isNew, true);
+
+  const older = wrapped.compare(2025, { now: DAY_TWO });
+  assert.equal(older.previousYear, 2024);
+  assert.equal(older.hasPrevious, false);
+
+  const oldest = wrapped.compare(1970, { now: DAY_TWO });
+  assert.equal(oldest.year, 1970);
+  assert.equal(oldest.previousYear, 1969);
+  assert.equal(oldest.hasPrevious, false);
+});
+
+test("compare membatasi jumlah pergerakan trek", function () {
+  const { wrapped } = boot();
+  for (let index = 0; index < 4; index += 1) {
+    wrapped.recordPlay(track({ id: "t" + index, title: "T" + index }), {
+      at: DAY_ONE
+    });
+  }
+  const comparison = wrapped.compare(2026, { now: DAY_TWO, limit: 2 });
+  assert.equal(comparison.tracks.length, 2);
 });
