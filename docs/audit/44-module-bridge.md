@@ -134,8 +134,9 @@ Hasil (10 Desember 2026):
 
 ## 8. Yang belum dikerjakan
 
-1. Runtime lifecycle: buat host/jembatan saat `starting`, ping setelah siap,
-   dan `destroy()` saat `failed`/`disabled` atau modul dimatikan pengguna.
+1. ~~Runtime lifecycle: buat host/jembatan saat `starting`, ping setelah siap,
+   dan `destroy()` saat `failed`/`disabled` atau modul dimatikan pengguna.~~
+   Selesai di `docs/audit/45-module-runtime.md` (`js/module-runtime.js`).
 2. Prompt permission yang memakai `AM.ModulePermissions.summary` sebelum grant
    disimpan.
 3. Halaman pengelolaan modul (pasang, aktif/nonaktif, cabut permission, hapus).

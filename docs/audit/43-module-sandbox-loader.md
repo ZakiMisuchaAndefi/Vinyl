@@ -189,8 +189,9 @@ E2E membuktikan di Chromium:
 
 ## 8. Yang belum dikerjakan
 
-1. Menghubungkan loader ke lifecycle modul: buat host saat `starting`, hitung
-   `ready` setelah `ping`, dan `destroy()` saat `failed`/`disabled`.
+1. ~~Menghubungkan loader ke lifecycle modul: buat host saat `starting`, hitung
+   `ready` setelah `ping`, dan `destroy()` saat `failed`/`disabled`.~~
+   Selesai di `docs/audit/45-module-runtime.md` (`js/module-runtime.js`).
 2. ~~Handler host nyata untuk `library.search`, `player.getState`, `queue.add`,
    `lyrics.get`, `storage.*`, dan `network.fetch` dengan adapter ke modul inti.~~
    Selesai di `docs/audit/44-module-bridge.md` (`js/module-bridge.js`).

@@ -92,6 +92,58 @@ async function sandboxFrame(page) {
   return { handle, frame };
 }
 
+test("runtime menghubungkan lifecycle, loader, dan jembatan sampai ready", async function ({ page }) {
+  await openApp(page);
+
+  const outcome = await page.evaluate(async function () {
+    const manifest = {
+      id: "acme.runtime",
+      name: "Runtime Uji",
+      version: "1.0.0",
+      apiVersion: "^1.0.0",
+      permissions: [{ name: "library.read", reason: "Uji runtime." }]
+    };
+    let record = window.AM.ModuleLifecycle.create(manifest.id);
+    record = window.AM.ModuleLifecycle.transition(record, "validating").record;
+    record = window.AM.ModuleLifecycle.transition(record, "installed").record;
+    const runtime = window.AM.ModuleRuntime.create({
+      manifest: manifest,
+      record: record,
+      source: "globalThis.__runtimeRan = true;",
+      grants: {
+        moduleId: manifest.id,
+        permissions: { "library.read": { scopes: [] } }
+      },
+      backend: window.localStorage
+    });
+    if (!runtime) return { ok: false, code: "create-null" };
+    window.__runtime = runtime;
+    const started = await runtime.start();
+    const snapshot = {
+      ok: started.ok,
+      code: started.code,
+      state: started.record && started.record.state,
+      phase: runtime.phase,
+      iframes: document.querySelectorAll('iframe[sandbox="allow-scripts"]').length
+    };
+    const stopped = runtime.stop();
+    snapshot.stopState = stopped.record && stopped.record.state;
+    snapshot.afterStop = runtime.phase;
+    snapshot.iframesAfterStop = document.querySelectorAll(
+      'iframe[sandbox="allow-scripts"]'
+    ).length;
+    return snapshot;
+  });
+
+  expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+  expect(outcome.state).toBe("ready");
+  expect(outcome.phase).toBe("ready");
+  expect(outcome.iframes).toBe(1);
+  expect(outcome.stopState).toBe("disabled");
+  expect(outcome.afterStop).toBe("stopped");
+  expect(outcome.iframesAfterStop).toBe(0);
+});
+
 test("sandbox modul mengisolasi DOM, storage, jaringan, dan token", async function ({ page }) {
   await openApp(page);
 

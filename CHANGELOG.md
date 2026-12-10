@@ -28,6 +28,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - E2E sandbox modul (`test/e2e/module-sandbox.spec.js`): membuktikan kode modul terisolasi dari DOM, `localStorage`, jaringan, dan token; RPC `ping`/`library.search` berhasil, metode tanpa permission ditolak, dan `destroy()` membersihkan iframe.
 - Jembatan RPC modul (`js/module-bridge.js`): handler tepercaya untuk `library.search`, `library.getTrack`, `playlist.list`, `playlist.addTracks`, `player.getState`, `queue.add`, `lyrics.get`, `storage.*`, dan `network.fetch`, dengan validasi parameter, kuota penyimpanan, HTTPS tanpa kredensial, batas 256 KiB, dan timeout.
 - `AM.Library.listPlaylists()`: daftar playlist salinan dangkal untuk konsumen luar tanpa membocorkan objek `state`.
+- Runtime lifecycle modul (`js/module-runtime.js`): menghubungkan lifecycle `installed → starting → ready`, membuat jembatan dan sandbox, memverifikasi kanal dengan `ping`, menandai `failed` saat gagal, serta menghancurkan sumber daya dan berpindah ke `disabled` saat dihentikan.
 
 ### Diubah
 - Host modul kini hanya merespons pesan `type: "request"`; handshake sandbox (`vinyl-sandbox-ready`, `vinyl-module-ready`, `vinyl-module-error`, `vinyl-runtime-error`) tidak lagi memicu respons error.
