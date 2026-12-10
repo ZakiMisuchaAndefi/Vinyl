@@ -220,6 +220,25 @@ test("permission non-domain menolak scopes dan wajib alasan", function () {
   assert.deepEqual(fields(duplicate), ["permissions[1].name"]);
 });
 
+test("validateManifest idempoten pada hasil normalisasi", function () {
+  const manifest = boot();
+  const once = manifest.validateManifest(base({ repository: undefined }));
+  assert.equal(once.valid, true);
+  const twice = manifest.validateManifest(once.manifest);
+  assert.equal(twice.valid, true, JSON.stringify(twice.errors));
+  assert.deepEqual(twice.manifest, once.manifest);
+
+  const withRepo = manifest.validateManifest(base());
+  const again = manifest.validateManifest(withRepo.manifest);
+  assert.equal(again.valid, true, JSON.stringify(again.errors));
+  assert.deepEqual(again.manifest, withRepo.manifest);
+
+  const emptyScopes = manifest.validateManifest(
+    base({ permissions: [{ name: "player.read", scopes: [], reason: "Baca." }] })
+  );
+  assert.equal(emptyScopes.valid, true, JSON.stringify(emptyScopes.errors));
+});
+
 test("checksum hanya sha256 atau sha512 dengan panjang tepat", function () {
   const manifest = boot();
   assert.equal(

@@ -7,7 +7,7 @@
   "use strict";
 
   const DB_NAME = "musik-local-library";
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
 
   const Store = {
     name: DB_NAME,
@@ -60,6 +60,13 @@
           if (!db.objectStoreNames.contains("history")) {
             const history = db.createObjectStore("history", { keyPath: "id" });
             history.createIndex("playedAt", "playedAt");
+          }
+
+          // Modul komunitas disimpan terpisah dari perpustakaan musik.
+          // `clearAll()` sengaja tidak menghapus store ini karena menghapus
+          // koleksi musik tidak boleh mencopot modul yang sudah dipasang.
+          if (!db.objectStoreNames.contains("modules")) {
+            db.createObjectStore("modules", { keyPath: "id" });
           }
         };
 

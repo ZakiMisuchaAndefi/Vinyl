@@ -328,7 +328,13 @@
           if (scopes.indexOf(host) < 0) scopes.push(host);
         });
         if (!scopes.length) return;
-      } else if (entry.scopes != null) {
+      } else if (
+        entry.scopes != null &&
+        (!Array.isArray(entry.scopes) || entry.scopes.length)
+      ) {
+        // `validateManifest` selalu mengembalikan `scopes: []` untuk permission
+        // non-domain, jadi array kosong harus diterima agar hasil normalisasi
+        // bisa divalidasi ulang (idempoten).
         add(field + ".scopes", "Permission " + name + " tidak memakai scope domain.");
         return;
       }
@@ -413,7 +419,9 @@
     let repository = "";
     if (raw.repository != null) {
       repository = text(raw.repository);
-      if (!/^https?:\/\/[^\s]+$/i.test(repository)) {
+      // Normalisasi menghasilkan string kosong bila repository tidak diisi;
+      // nilai kosong harus lolos validasi ulang (idempoten).
+      if (repository && !/^https?:\/\/[^\s]+$/i.test(repository)) {
         add("repository", "repository harus URL http atau https.");
       }
     }

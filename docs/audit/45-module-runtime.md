@@ -155,7 +155,9 @@ Hasil (10 Desember 2026):
    dan hapus.
 3. Alur ZIP/GitHub yang memvalidasi `AM.ModulePackage` dan
    `AM.ModuleInstaller` sebelum menyerahkan entry point ke loader.
-4. Penyimpanan record lifecycle dan pemulihan otomatis saat aplikasi dibuka,
-   termasuk aturan kapan modul boleh auto-start.
+4. ~~Penyimpanan record lifecycle dan pemulihan otomatis saat aplikasi dibuka,
+   termasuk aturan kapan modul boleh auto-start.~~ Penyimpanan selesai di
+   `docs/audit/46-module-registry.md` (`js/module-registry.js`); pemulihan
+   otomatis dan aturan auto-start belum dikerjakan.
 5. Batas resource tambahan: jumlah modul aktif, watchdog, dan penghentian
    otomatis modul yang berulang gagal.
