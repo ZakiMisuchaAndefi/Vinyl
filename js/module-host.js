@@ -85,7 +85,16 @@
       return timers;
     }
     if (typeof setTimeout === "function" && typeof clearTimeout === "function") {
-      return { setTimeout: setTimeout, clearTimeout: clearTimeout };
+      // Bungkus global agar `this` tetap benar di browser; memanggil
+      // `obj.setTimeout(...)` langsung memicu "Illegal invocation".
+      return {
+        setTimeout: function (callback, delay) {
+          return setTimeout(callback, delay);
+        },
+        clearTimeout: function (id) {
+          return clearTimeout(id);
+        }
+      };
     }
     return null;
   }
@@ -329,6 +338,16 @@
       const data = event.data;
       if (!isPlainObject(data)) {
         return Promise.resolve({ handled: false, code: rpc.CODES.INVALID });
+      }
+      // Kanal ini hanya melayani request RPC. Pesan handshake seperti
+      // `vinyl-sandbox-ready` atau `vinyl-module-ready` bukan request dan
+      // tidak boleh menghasilkan respons error.
+      if (data.type !== rpc.TYPES.REQUEST) {
+        return Promise.resolve({
+          handled: false,
+          code: rpc.CODES.INVALID,
+          id: text(data.id)
+        });
       }
       const received = typeof data.token === "string" ? data.token : "";
       if (!sameToken(token, received)) {

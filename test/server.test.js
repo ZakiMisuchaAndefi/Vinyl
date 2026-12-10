@@ -49,7 +49,7 @@ test("server lokal menyajikan berkas aplikasi dan header keamanan", async (t) =>
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     const csp = response.headers.get("content-security-policy") || "";
     assert.match(csp, /default-src 'self'/);
-    assert.match(csp, /script-src 'self' https:\/\/www\.youtube\.com/);
+    assert.match(csp, /script-src 'self' blob: https:\/\/www\.youtube\.com/);
     assert.match(csp, /frame-src https:\/\/www\.youtube\.com/);
     assert.match(csp, /frame-ancestors 'none'/);
     assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);

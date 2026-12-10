@@ -269,6 +269,22 @@ test("permintaan tidak valid mendapat respons error", async function () {
   assert.equal(lastPayload(target).error.code, "invalid-params");
 });
 
+test("pesan handshake non-request diabaikan tanpa respons", async function () {
+  const { host, target } = makeHost();
+  const outcome = await host.handleEvent(
+    eventFor(target, { version: 1, type: "vinyl-sandbox-ready" })
+  );
+  assert.equal(outcome.handled, false);
+  assert.equal(outcome.code, "invalid-message");
+  assert.equal(target.posts.length, 0);
+
+  const ready = await host.handleEvent(
+    eventFor(target, { version: 1, type: "vinyl-module-ready", token: "token-uji" })
+  );
+  assert.equal(ready.handled, false);
+  assert.equal(target.posts.length, 0);
+});
+
 test("id kosong tidak menghasilkan respons", async function () {
   const { host, target } = makeHost();
   const outcome = await host.handleEvent(

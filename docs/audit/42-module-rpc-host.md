@@ -178,12 +178,13 @@ Hasil (9 Desember 2026):
 
 ## 7. Langkah berikutnya
 
-1. Bangun dokumen sandbox (iframe `sandbox="allow-scripts"` tanpa
-   `allow-same-origin`) dan loader yang menyalin kode modul dari paket tervalidasi.
+1. ~~Bangun dokumen sandbox dan loader yang menyalin kode modul dari paket
+   tervalidasi.~~ Selesai di `docs/audit/43-module-sandbox-loader.md`
+   (`js/module-loader.js`, `js/module-sandbox.js`).
 2. Hubungkan `AM.ModuleHost` ke lifecycle: host dibuat saat `starting`, dihitung
    `ready` hanya setelah `ping` berhasil, dan di-destroy saat `failed`/`disabled`.
 3. Sediakan handler host untuk metode di tabel, dengan adapter ke
    `AM.Library`, `AM.Player`, `AM.ModuleStorage`, dan kebijakan jaringan.
 4. Tambahkan prompt permission yang memakai `AM.ModulePermissions.summary`.
-5. Tambahkan test integrasi iframe nyata di Playwright setelah sandbox document
-   tersedia.
+5. ~~Tambahkan test integrasi iframe nyata di Playwright setelah sandbox document
+   tersedia.~~ Selesai: `test/e2e/module-sandbox.spec.js`.

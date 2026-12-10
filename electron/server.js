@@ -59,7 +59,10 @@ const MIME = {
 // runtime dan tidak bisa didaftar tetap.
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
+  // `blob:` diperlukan oleh runtime sandbox modul: iframe srcdoc memuat
+  // `/js/module-sandbox.js` (self), lalu mengimpor entry point modul dari Blob
+  // yang dibuat di dalam iframe. CSP ketat tambahan dipasang di srcdoc.
+  "script-src 'self' blob: https://www.youtube.com https://www.youtube-nocookie.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: data: https:",

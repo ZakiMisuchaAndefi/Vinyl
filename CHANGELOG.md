@@ -23,8 +23,13 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Panel **Dibanding tahun lalu** di Wrapped: selisih menit, putaran, hari aktif, dan trek unik, plus pergerakan peringkat trek (naik, turun, tetap, atau baru). Panel hanya muncul bila tahun sebelumnya masih punya data; tidak ada perubahan skema penyimpanan.
 - Kontrak RPC modul (`js/module-rpc.js`): pesan JSON berversi, batas 64 KiB, validasi request/response, id/metode/parameter, daftar metode, dan pemetaan metode ke permission.
 - Host sandbox modul (`js/module-host.js`): verifikasi sumber dan token, origin opsional, validasi RPC sebelum permission, dispatch handler dengan timeout, batas 16 permintaan menunggu, penyaringan hasil JSON, logging, dan `destroy()`.
+- Runtime sandbox modul (`js/module-sandbox.js`): handshake, pemasangan `window.vinyl.rpc()` tanpa token, impor entry point sebagai ES module dari Blob, pelaporan siap/gagal, dan penanganan error runtime.
+- Loader sandbox modul (`js/module-loader.js`): iframe `sandbox="allow-scripts"` tanpa `allow-same-origin`, dokumen `srcdoc` ber-CSP ketat, boot satu kali, promise `ready` dengan timeout, `start()`, dan `destroy()` yang membersihkan iframe serta kanal RPC.
+- E2E sandbox modul (`test/e2e/module-sandbox.spec.js`): membuktikan kode modul terisolasi dari DOM, `localStorage`, jaringan, dan token; RPC `ping`/`library.search` berhasil, metode tanpa permission ditolak, dan `destroy()` membersihkan iframe.
 
 ### Diubah
+- Host modul kini hanya merespons pesan `type: "request"`; handshake sandbox (`vinyl-sandbox-ready`, `vinyl-module-ready`, `vinyl-module-error`, `vinyl-runtime-error`) tidak lagi memicu respons error.
+- CSP aplikasi desktop dan web menambahkan `blob:` pada `script-src` agar runtime sandbox bisa mengimpor entry point modul dari Blob; CSP ketat tambahan dipasang di dokumen `srcdoc`.
 - Kebijakan sumber audio konservatif: web memakai pemutar resmi YouTube (iframe) secara default; proxy/Invidious hanya aktif bila operator menyalakan `VINYL_ALLOW_UNVERIFIED_STREAMING`, dan `/api/stream` serta `/api/download` menolak permintaan di web ketat. Desktop/lokal tetap memakai proxy audio sendiri untuk EQ.
 - Unduhan audio di web resmi dinonaktifkan dengan pesan yang jelas; tombol unduh tidak lagi terlihat tersedia padahal endpoint-nya menolak.
 - Rilis desktop mewajibkan code signing: workflow gagal bila sertifikat Windows atau sertifikat/notarisasi macOS tidak lengkap, dan installer Windows diverifikasi dengan Authenticode.
