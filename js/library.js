@@ -566,6 +566,14 @@
     return state.playlistById.get(id) || null;
   }
 
+  // Daftar playlist sebagai salinan dangkal untuk konsumen luar (misalnya
+  // jembatan modul). Objek asli di `state` tidak pernah dikembalikan.
+  function listPlaylists() {
+    return state.playlists.map(function (playlist) {
+      return normalizePlaylist(playlist);
+    });
+  }
+
   function normalizePlaylist(playlist) {
     return Object.assign({}, playlist, {
       trackIds: Array.isArray(playlist.trackIds) ? playlist.trackIds.filter((id) => state.trackById.has(id)) : []
@@ -1515,6 +1523,7 @@
     clearHistory,
     playlistTracks,
     getPlaylist,
+    listPlaylists,
     totalSize,
     coverURL,
     artFor,

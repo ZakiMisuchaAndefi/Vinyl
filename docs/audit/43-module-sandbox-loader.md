@@ -191,8 +191,9 @@ E2E membuktikan di Chromium:
 
 1. Menghubungkan loader ke lifecycle modul: buat host saat `starting`, hitung
    `ready` setelah `ping`, dan `destroy()` saat `failed`/`disabled`.
-2. Handler host nyata untuk `library.search`, `player.getState`, `queue.add`,
-   `lyrics.get`, `storage.*`, dan `network.fetch` dengan adapter ke modul inti.
+2. ~~Handler host nyata untuk `library.search`, `player.getState`, `queue.add`,
+   `lyrics.get`, `storage.*`, dan `network.fetch` dengan adapter ke modul inti.~~
+   Selesai di `docs/audit/44-module-bridge.md` (`js/module-bridge.js`).
 3. Prompt permission yang memakai `AM.ModulePermissions.summary`.
 4. Halaman pengelolaan modul (daftar, aktif/nonaktif, cabut permission, hapus).
 5. Alur pemasangan ZIP/GitHub yang memanggil `AM.ModulePackage` dan

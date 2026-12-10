@@ -27,14 +27,20 @@ function manifest() {
     name: "Sandbox Uji",
     version: "1.0.0",
     apiVersion: "^1.0.0",
-    permissions: [{ name: "library.read", reason: "Uji pencarian." }]
+    permissions: [
+      { name: "library.read", reason: "Uji pencarian." },
+      { name: "storage.module", reason: "Uji penyimpanan modul." }
+    ]
   };
 }
 
 function grants() {
   return {
     moduleId: "acme.sandbox",
-    permissions: { "library.read": { scopes: [] } }
+    permissions: {
+      "library.read": { scopes: [] },
+      "storage.module": { scopes: [] }
+    }
   };
 }
 
@@ -51,18 +57,15 @@ async function openApp(page) {
 
 async function createLoader(page) {
   return page.evaluate(function (input) {
+    const bridge = window.AM.ModuleBridge.create({
+      manifest: input.manifest,
+      backend: window.localStorage
+    });
     const loader = window.AM.ModuleLoader.create({
       manifest: input.manifest,
       grants: input.grants,
       source: input.source,
-      handlers: {
-        "library.search": function (params) {
-          return {
-            query: String((params && params.query) || ""),
-            tracks: [{ id: "t1", title: "Lagu Uji" }]
-          };
-        }
-      }
+      handlers: bridge.handlers
     });
     if (!loader) return { ok: false };
     window.__loader = loader;
@@ -172,14 +175,29 @@ test("sandbox modul mengisolasi DOM, storage, jaringan, dan token", async functi
     expect.objectContaining({ pong: true, moduleId: "acme.sandbox" })
   );
 
-  // library.search berhasil karena grant library.read diberikan.
+  // library.search berhasil karena grant library.read diberikan dan
+  // jembatan meneruskannya ke AM.Library yang sebenarnya.
   const search = await frame.evaluate(() =>
     window.vinyl.rpc("library.search", { query: "uji" })
   );
-  expect(search).toEqual({
-    query: "uji",
-    tracks: [{ id: "t1", title: "Lagu Uji" }]
-  });
+  expect(search.query).toBe("uji");
+  expect(Array.isArray(search.tracks)).toBe(true);
+  expect(Array.isArray(search.playlists)).toBe(true);
+  expect(typeof search.total).toBe("number");
+
+  // Penyimpanan modul memakai namespace terpisah dan bisa dibaca kembali.
+  const saved = await frame.evaluate(() =>
+    window.vinyl.rpc("storage.set", { key: "uji", value: { a: 1 } })
+  );
+  expect(saved.ok).toBe(true);
+  const stored = await frame.evaluate(() =>
+    window.vinyl.rpc("storage.get", { key: "uji" })
+  );
+  expect(stored.value).toEqual({ a: 1 });
+  const removed = await frame.evaluate(() =>
+    window.vinyl.rpc("storage.remove", { key: "uji" })
+  );
+  expect(removed.removed).toBe(true);
 
   // playlist.list butuh playlist.read yang tidak dideklarasikan/diberikan.
   const denied = await frame.evaluate(async () => {
