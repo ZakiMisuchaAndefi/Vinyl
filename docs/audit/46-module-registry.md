@@ -140,8 +140,9 @@ Hasil (10 Desember 2026):
 
 ## 9. Yang belum dikerjakan
 
-1. Prompt permission yang memakai `AM.ModulePermissions.summary` sebelum grant
-   disimpan.
+1. ~~Prompt permission yang memakai `AM.ModulePermissions.summary` sebelum grant
+   disimpan.~~ Selesai di `docs/audit/47-module-prompt.md`
+   (`js/module-prompt.js`).
 2. Halaman pengelolaan modul: daftar, pasang, aktif/nonaktif, cabut permission,
    dan hapus.
 3. Alur ZIP/GitHub yang memvalidasi `AM.ModulePackage` dan

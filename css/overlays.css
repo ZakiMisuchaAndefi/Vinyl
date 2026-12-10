@@ -1499,3 +1499,151 @@
   }
 }
 
+/* --------------------------------------------------------------------------
+   Prompt permission modul
+   -------------------------------------------------------------------------- */
+
+.module-prompt__intro {
+  margin: 0 0 14px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.module-perm-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.module-perm {
+  display: flex;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.module-perm__check {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  cursor: pointer;
+}
+
+.module-perm__check input {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.module-perm__box {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--border-strong, var(--border));
+  border-radius: 5px;
+  background: transparent;
+  transition: background 120ms var(--ease), border-color 120ms var(--ease);
+}
+
+.module-perm__check input:checked + .module-perm__box {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--bg-elevated);
+}
+
+.module-perm__check input:focus-visible + .module-perm__box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.module-perm__body {
+  min-width: 0;
+}
+
+.module-perm__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.module-perm__label {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.module-perm__risk {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.module-perm__risk--high {
+  background: var(--danger-bg, rgba(220, 60, 60, 0.14));
+  color: var(--danger-text, #e06060);
+}
+
+.module-perm__risk--medium {
+  background: var(--bg-hover);
+  color: var(--text-2);
+}
+
+.module-perm__risk--low {
+  background: var(--bg-hover);
+  color: var(--text-3);
+}
+
+.module-perm__desc,
+.module-perm__reason,
+.module-perm__scopes {
+  margin: 3px 0 0;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.module-perm__reason {
+  color: var(--text-3);
+  font-style: italic;
+}
+
+.module-perm__scopes code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  font-size: 11px;
+}
+
+.module-perm__empty {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.module-prompt__note {
+  margin: 14px 0 0;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+

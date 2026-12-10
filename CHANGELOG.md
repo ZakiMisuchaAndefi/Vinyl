@@ -30,6 +30,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - `AM.Library.listPlaylists()`: daftar playlist salinan dangkal untuk konsumen luar tanpa membocorkan objek `state`.
 - Runtime lifecycle modul (`js/module-runtime.js`): menghubungkan lifecycle `installed → starting → ready`, membuat jembatan dan sandbox, memverifikasi kanal dengan `ping`, menandai `failed` saat gagal, serta menghancurkan sumber daya dan berpindah ke `disabled` saat dihentikan.
 - Registry modul terpasang (`js/module-registry.js`): simpan/baca manifest, grant, record lifecycle, dan entry point di object store IndexedDB `modules` yang terpisah dari perpustakaan; data divalidasi ulang saat dibaca, dengan batas 50 modul dan 5 MiB source. `AM.DB` naik ke versi 3 dan `clearAll()` tidak menghapus modul.
+- Dialog permission modul (`js/module-prompt.js`): ringkasan izin dengan label, deskripsi, badge risiko, dan domain jaringan; pengguna bisa melepas izin sebelum menyetujui, dan hasilnya berupa grant siap disimpan lewat registry.
 
 ### Diubah
 - Host modul kini hanya merespons pesan `type: "request"`; handshake sandbox (`vinyl-sandbox-ready`, `vinyl-module-ready`, `vinyl-module-error`, `vinyl-runtime-error`) tidak lagi memicu respons error.
