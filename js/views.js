@@ -2895,6 +2895,26 @@
      Halaman: Pengaturan
      ------------------------------------------------------------------------ */
 
+  /* ------------------------------------------------------------------------
+     Halaman: modul komunitas
+     ------------------------------------------------------------------------ */
+
+  function modulesView() {
+    return {
+      title: "Modul",
+      html:
+        '<div class="page page--panel page--modules">' +
+        pageHead("Modul", {
+          eyebrow: "Komunitas",
+          sub:
+            "Pasang modul dari folder lokal. Setiap modul berjalan di sandbox " +
+            "terisolasi dan izinnya bisa dicabut kapan saja."
+        }) +
+        '<div id="modulesRoot"></div>' +
+        "</div>"
+    };
+  }
+
   function settingsView(route) {
     const section = route && route.params && route.params.section ? route.params.section : "";
     const meta =
@@ -3035,6 +3055,7 @@
     recent: recentView,
     top: topPlayedView,
     wrapped: wrappedView,
+    modules: modulesView,
     settings: settingsView,
     artists: artistsView,
     albums: albumsView,

@@ -1,0 +1,879 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* ==========================================================================
+   module-page.js — halaman pengelolaan modul komunitas (Phase 3).
+
+   Halaman ini menyatukan lapisan yang sudah ada:
+
+   - `AM.ModuleRegistry`  : daftar modul, grant, dan record lifecycle;
+   - `AM.ModulePrompt`    : persetujuan izin;
+   - `AM.ModuleRuntime`   : start/stop sandbox;
+   - `AM.ModuleInstaller` : rencana pemasangan dari folder;
+   - `AM.ModulePackage`   : validasi isi paket sebelum disimpan.
+
+   Pemasangan menerima folder berisi `manifest.json` dan entry point. Tidak ada
+   ZIP, GitHub, atau dependency baru; alur itu menyusul. Semua teks dari
+   manifest di-escape sebelum masuk HTML.
+   ========================================================================== */
+
+(function (AM) {
+  "use strict";
+
+  const MAX_INSTALL_FILES = 200;
+  const MAX_INSTALL_BYTES = 10 * 1024 * 1024;
+  const MAX_SOURCE_CHARS = 5 * 1024 * 1024;
+  const STARTABLE = ["installed", "disabled", "failed"];
+
+  function isPlainObject(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function text(value) {
+    return String(value == null ? "" : value).trim();
+  }
+
+  function esc(value) {
+    const raw = String(value == null ? "" : value);
+    if (AM.Utils && typeof AM.Utils.esc === "function") return AM.Utils.esc(raw);
+    return raw
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatBytes(value) {
+    const bytes = Number(value) || 0;
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KiB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MiB";
+  }
+
+  function formatDate(value) {
+    const time = Number(value) || 0;
+    if (!time) return "";
+    try {
+      return new Date(time).toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric"
+      });
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function statusOf(record, active) {
+    const state = text(record && record.state);
+    if (active) {
+      return { tone: "ready", label: "Aktif", detail: "Berjalan di sandbox." };
+    }
+    if (state === "permission-pending") {
+      return {
+        tone: "pending",
+        label: "Menunggu izin",
+        detail: "Setujui izin agar modul bisa diaktifkan."
+      };
+    }
+    if (state === "failed") {
+      return {
+        tone: "error",
+        label: "Gagal",
+        detail: text(record && record.error) || "Modul gagal dijalankan."
+      };
+    }
+    if (state === "disabled") {
+      return { tone: "idle", label: "Nonaktif", detail: "Modul tidak sedang berjalan." };
+    }
+    if (state === "ready") {
+      return {
+        tone: "idle",
+        label: "Siap diaktifkan",
+        detail: "Modul berhenti saat halaman dimuat ulang."
+      };
+    }
+    if (state === "installed") {
+      return { tone: "idle", label: "Terpasang", detail: "Belum dijalankan pada sesi ini." };
+    }
+    if (!state) {
+      return { tone: "error", label: "Data rusak", detail: "Record modul tidak dikenal." };
+    }
+    return { tone: "idle", label: state, detail: "" };
+  }
+
+  function permissionNames(module) {
+    const manifest = module && module.manifest;
+    if (!manifest) return [];
+    if (AM.ModulePrompt && typeof AM.ModulePrompt.describe === "function") {
+      const described = AM.ModulePrompt.describe(manifest, module.grants);
+      if (described) {
+        return described.permissions.map(function (entry) {
+          return { name: entry.name, label: entry.label, risk: entry.risk };
+        });
+      }
+    }
+    return (Array.isArray(manifest.permissions) ? manifest.permissions : []).map(function (entry) {
+      return { name: text(entry.name), label: text(entry.name), risk: "medium" };
+    });
+  }
+
+  function permissionChipsHTML(module) {
+    const permissions = permissionNames(module);
+    if (!permissions.length) {
+      return '<p class="module-card__no-perm">Tanpa izin tambahan.</p>';
+    }
+    return (
+      '<ul class="module-chips" aria-label="Izin modul">' +
+      permissions
+        .map(function (permission) {
+          return (
+            '<li class="module-chip module-chip--' +
+            esc(permission.risk) +
+            '">' +
+            esc(permission.label) +
+            "</li>"
+          );
+        })
+        .join("") +
+      "</ul>"
+    );
+  }
+
+  function actionButton(label, action, moduleId, options) {
+    const opts = options || {};
+    return (
+      '<button class="btn btn--small ' +
+      (opts.primary ? "btn--primary" : "btn--secondary") +
+      '" type="button" data-module-action="' +
+      esc(action) +
+      '" data-module-id="' +
+      esc(moduleId) +
+      '"' +
+      (opts.disabled ? " disabled" : "") +
+      "><span>" +
+      esc(label) +
+      "</span></button>"
+    );
+  }
+
+  function cardHTML(module, options) {
+    const opts = options || {};
+    const manifest = (module && module.manifest) || {};
+    const publisher = isPlainObject(manifest.publisher) ? manifest.publisher : {};
+    const status = statusOf(module && module.record, !!opts.active);
+    const busy = !!opts.busy;
+    const name = text(manifest.name) || text(manifest.id) || "Modul";
+    const id = text(module && module.id) || text(manifest.id);
+    const details = [];
+    if (publisher.name) details.push(text(publisher.name));
+    if (manifest.license) details.push(text(manifest.license));
+    if (module && module.installedAt) {
+      const when = formatDate(module.installedAt);
+      if (when) details.push("dipasang " + when);
+    }
+
+    return (
+      '<article class="module-card" data-module-card="' +
+      esc(id) +
+      '">' +
+      '<div class="module-card__head">' +
+      '<div class="module-card__title">' +
+      "<h2 data-i18n-skip>" +
+      esc(name) +
+      (manifest.version ? ' <span class="module-card__version">v' + esc(manifest.version) + "</span>" : "") +
+      "</h2>" +
+      '<p class="module-card__meta" data-i18n-skip>' +
+      esc(details.join(" · ")) +
+      "</p>" +
+      "</div>" +
+      '<span class="module-status module-status--' +
+      esc(status.tone) +
+      '">' +
+      esc(status.label) +
+      "</span>" +
+      "</div>" +
+      (status.detail
+        ? '<p class="module-card__detail">' + esc(status.detail) + "</p>"
+        : "") +
+      permissionChipsHTML(module) +
+      '<div class="module-card__foot">' +
+      '<span class="module-card__entry" data-i18n-skip>' +
+      esc(manifest.entry || "") +
+      "</span>" +
+      '<div class="module-card__actions">' +
+      actionButton(opts.active ? "Nonaktifkan" : "Aktifkan", opts.active ? "disable" : "enable", id, {
+        primary: !opts.active,
+        disabled: busy
+      }) +
+      actionButton("Izin", "permissions", id, { disabled: busy }) +
+      actionButton("Hapus", "remove", id, { disabled: busy }) +
+      "</div>" +
+      "</div>" +
+      "</article>"
+    );
+  }
+
+  function emptyHTML() {
+    return (
+      '<div class="empty module-empty">' +
+      '<span class="empty__icon" aria-hidden="true">' +
+      '<svg class="icon"><use href="#i-grid"></use></svg>' +
+      "</span>" +
+      "<h2>Belum ada modul</h2>" +
+      "<p>Pasang modul komunitas dari folder yang berisi <code>manifest.json</code> " +
+      "dan entry point. Modul berjalan di sandbox tanpa akses DOM, cookie, atau berkas " +
+      "selain yang kamu izinkan.</p>" +
+      "</div>"
+    );
+  }
+
+  function listHTML(state, options) {
+    const opts = options || {};
+    const modules = Array.isArray(state && state.modules) ? state.modules : [];
+    const busy = opts.busy || new Set();
+    let body = "";
+    if (state && state.loading) {
+      body = '<p class="module-loading">Memuat modul…</p>';
+    } else if (state && state.error) {
+      body =
+        '<div class="module-alert module-alert--error" role="alert">' +
+        esc(state.error) +
+        "</div>";
+    } else if (!modules.length) {
+      body = emptyHTML();
+    } else {
+      body =
+        '<div class="module-list">' +
+        modules
+          .map(function (module) {
+            return cardHTML(module, {
+              active: opts.activeIds ? opts.activeIds.has(module.id) : false,
+              busy: busy.has(module.id)
+            });
+          })
+          .join("") +
+        "</div>";
+    }
+
+    return (
+      '<div class="module-panel">' +
+      '<div class="module-toolbar">' +
+      "<div>" +
+      '<p class="module-toolbar__eyebrow eyebrow">Modul komunitas</p>' +
+      '<h2 class="module-toolbar__title">Perluas Vinyl dengan hati-hati</h2>' +
+      '<p class="module-toolbar__text">Modul berjalan di iframe terisolasi. ' +
+      "Izin diberikan per modul dan bisa dicabut kapan saja.</p>" +
+      "</div>" +
+      '<div class="module-toolbar__actions">' +
+      '<button class="btn btn--secondary btn--small" type="button" data-module-action="refresh">Muat ulang</button>' +
+      '<button class="btn btn--primary btn--small" type="button" data-module-action="install">Pasang dari folder</button>' +
+      "</div>" +
+      "</div>" +
+      '<p class="module-alert" data-module-message role="status"' +
+      (state && state.message ? "" : " hidden") +
+      ">" +
+      esc(state && state.message ? state.message : "") +
+      "</p>" +
+      body +
+      (state && state.invalid
+        ? '<p class="module-note">' + esc(String(state.invalid)) + " data modul rusak dilewati.</p>"
+        : "") +
+      '<p class="module-note">Pemasangan dari ZIP atau GitHub belum tersedia. ' +
+      "Saat ini hanya folder lokal yang divalidasi manifest, isi paket, dan izinnya. " +
+      "Modul tidak bisa membaca berkas lain di perangkatmu.</p>" +
+      '<input type="file" data-module-install multiple webkitdirectory hidden>' +
+      "</div>"
+    );
+  }
+
+  function readManifestFile(entries) {
+    const list = Array.isArray(entries) ? entries : [];
+    const candidates = list.filter(function (entry) {
+      const path = text(entry && entry.path).toLowerCase();
+      return path === "manifest.json" || path.endsWith("/manifest.json");
+    });
+    if (!candidates.length) {
+      return { ok: false, error: "Folder tidak berisi manifest.json." };
+    }
+    candidates.sort(function (left, right) {
+      return left.path.length - right.path.length;
+    });
+    return { ok: true, file: candidates[0] };
+  }
+
+  function rootOf(path) {
+    const value = text(path);
+    const index = value.lastIndexOf("/");
+    return index >= 0 ? value.slice(0, index) : "";
+  }
+
+  function relativePath(path, root) {
+    const value = text(path);
+    if (!root) return value;
+    const prefix = root + "/";
+    return value.indexOf(prefix) === 0 ? value.slice(prefix.length) : value;
+  }
+
+  function create(options) {
+    const opts = isPlainObject(options) ? options : {};
+    const registry = opts.registry || (AM.ModuleRegistry && AM.ModuleRegistry.create());
+    if (!registry) return null;
+    const lifecycle = AM.ModuleLifecycle;
+    const prompt = opts.prompt || AM.ModulePrompt;
+    const runtimeFactory =
+      opts.runtimeFactory ||
+      (AM.ModuleRuntime && typeof AM.ModuleRuntime.create === "function"
+        ? AM.ModuleRuntime.create
+        : null);
+    const backend =
+      opts.backend !== undefined
+        ? opts.backend
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    const notify =
+      typeof opts.toast === "function"
+        ? opts.toast
+        : AM.UI && typeof AM.UI.toast === "function"
+          ? function (message, settings) {
+              return AM.UI.toast(message, settings);
+            }
+          : function () {};
+
+    const state = { modules: [], invalid: 0, loading: true, error: "", message: "" };
+    const runtimes = new Map();
+    const busy = new Set();
+    let root = null;
+
+    function activeIds() {
+      const ids = new Set();
+      runtimes.forEach(function (runtime, id) {
+        if (runtime && runtime.phase === "ready") ids.add(id);
+      });
+      return ids;
+    }
+
+    function render() {
+      if (!root) return;
+      const focused = document.activeElement;
+      const focusId =
+        focused && root.contains(focused)
+          ? focused.getAttribute("data-module-action") || ""
+          : "";
+      root.innerHTML = listHTML(state, { busy: busy, activeIds: activeIds() });
+      if (focusId) {
+        const next = root.querySelector('[data-module-action="' + focusId + '"]');
+        if (next && typeof next.focus === "function") next.focus();
+      }
+    }
+
+    async function refresh() {
+      const result = await registry.list();
+      state.loading = false;
+      if (!result || !result.ok) {
+        state.error = (result && result.reason) || "Gagal memuat modul.";
+        state.modules = [];
+        render();
+        return result;
+      }
+      state.modules = result.modules || [];
+      state.invalid = Number(result.invalid) || 0;
+      state.error = "";
+      render();
+      return result;
+    }
+
+    function setMessage(message) {
+      state.message = text(message);
+      render();
+    }
+
+    async function loadModule(id) {
+      const result = await registry.get(id);
+      if (!result || !result.ok) {
+        throw new Error((result && result.reason) || "Modul tidak ditemukan.");
+      }
+      return result.module;
+    }
+
+    async function saveRecord(record) {
+      const result = await registry.updateRecord(record);
+      if (!result || !result.ok) {
+        notify("Gagal menyimpan status modul: " + ((result && result.reason) || "tidak diketahui"), {
+          type: "error"
+        });
+      }
+      return result;
+    }
+
+    async function stopRuntime(id, module) {
+      const runtime = runtimes.get(id);
+      if (runtime) {
+        try {
+          runtime.stop();
+        } catch (error) {
+          /* Abaikan; record tetap disimpan di bawah. */
+        }
+        runtimes.delete(id);
+        await saveRecord(runtime.record);
+        return true;
+      }
+      if (
+        module &&
+        module.record &&
+        lifecycle &&
+        module.record.state !== lifecycle.STATES.DISABLED &&
+        module.record.state !== lifecycle.STATES.UNINSTALLED
+      ) {
+        const moved = lifecycle.transition(module.record, lifecycle.STATES.DISABLED, {
+          note: "dinonaktifkan pengguna"
+        });
+        if (moved.ok) await saveRecord(moved.record);
+        return moved.ok;
+      }
+      return false;
+    }
+
+    function stopAllNow() {
+      runtimes.forEach(function (runtime, id) {
+        try {
+          runtime.stop();
+        } catch (error) {
+          /* Abaikan; record di bawah tetap dicoba disimpan. */
+        }
+        if (runtime && runtime.record) {
+          saveRecord(runtime.record).catch(function () {});
+        }
+        runtimes.delete(id);
+      });
+    }
+
+    async function ensurePermissions(module) {
+      const permissions = AM.ModulePermissions;
+      if (!permissions) throw new Error("Evaluator permission tidak tersedia.");
+      if (permissions.isComplete(module.manifest, module.grants)) return module;
+      if (!prompt || typeof prompt.open !== "function") {
+        throw new Error("Dialog izin tidak tersedia.");
+      }
+      const decision = await prompt.open({
+        manifest: module.manifest,
+        grants: module.grants
+      });
+      if (!decision || !decision.confirmed) return null;
+      const saved = await registry.setGrants(module.id, decision.grants);
+      if (!saved || !saved.ok) {
+        throw new Error((saved && saved.reason) || "Gagal menyimpan izin modul.");
+      }
+      const fresh = await loadModule(module.id);
+      if (!permissions.isComplete(fresh.manifest, fresh.grants)) {
+        setMessage("Izin belum lengkap. Aktifkan lagi setelah menyetujui semua izin.");
+        return null;
+      }
+      return fresh;
+    }
+
+    async function enable(id) {
+      if (busy.has(id)) return;
+      busy.add(id);
+      setMessage("");
+      try {
+        let module = await loadModule(id);
+        module = await ensurePermissions(module);
+        if (!module) return;
+        if (!runtimeFactory) throw new Error("Runtime modul tidak tersedia.");
+
+        let record = module.record;
+        if (lifecycle && STARTABLE.indexOf(record.state) < 0) {
+          const moved = lifecycle.transition(record, lifecycle.STATES.DISABLED, {
+            note: "mulai ulang sesi"
+          });
+          if (!moved.ok) throw new Error(moved.reason || "State modul tidak bisa dijalankan.");
+          record = moved.record;
+          await saveRecord(record);
+        }
+
+        const runtime = runtimeFactory({
+          manifest: module.manifest,
+          record: record,
+          source: module.source,
+          grants: module.grants,
+          backend: backend,
+          onChange: function (next) {
+            saveRecord(next).catch(function () {});
+          }
+        });
+        if (!runtime) throw new Error("Runtime modul tidak bisa dibuat.");
+        runtimes.set(id, runtime);
+        const started = await runtime.start();
+        if (!started || !started.ok) {
+          runtimes.delete(id);
+          const reason =
+            (started && started.message) ||
+            (started && started.record && started.record.error) ||
+            "Modul gagal dijalankan.";
+          throw new Error(reason);
+        }
+        setMessage(
+          "Modul " + ((module.manifest.name || module.id) + " aktif.")
+        );
+      } catch (error) {
+        notify((error && error.message) || "Modul gagal diaktifkan.", { type: "error" });
+      } finally {
+        busy.delete(id);
+        await refresh();
+      }
+    }
+
+    async function disable(id) {
+      if (busy.has(id)) return;
+      busy.add(id);
+      setMessage("");
+      try {
+        const module = await loadModule(id);
+        await stopRuntime(id, module);
+        setMessage("Modul " + ((module.manifest.name || id) + " dinonaktifkan."));
+        notify("Modul dinonaktifkan.", { icon: "check" });
+      } catch (error) {
+        notify((error && error.message) || "Gagal menonaktifkan modul.", { type: "error" });
+      } finally {
+        busy.delete(id);
+        await refresh();
+      }
+    }
+
+    async function editPermissions(id) {
+      if (busy.has(id)) return;
+      busy.add(id);
+      try {
+        const module = await loadModule(id);
+        const active = runtimes.has(id);
+        if (active) await stopRuntime(id, module);
+        if (!prompt || typeof prompt.open !== "function") {
+          throw new Error("Dialog izin tidak tersedia.");
+        }
+        const decision = await prompt.open({
+          manifest: module.manifest,
+          grants: module.grants
+        });
+        if (!decision || !decision.confirmed) return;
+        const saved = await registry.setGrants(id, decision.grants);
+        if (!saved || !saved.ok) {
+          throw new Error((saved && saved.reason) || "Gagal menyimpan izin modul.");
+        }
+        notify("Izin modul diperbarui.", { icon: "check" });
+      } catch (error) {
+        notify((error && error.message) || "Gagal mengubah izin modul.", { type: "error" });
+      } finally {
+        busy.delete(id);
+        await refresh();
+      }
+    }
+
+    async function removeModule(id) {
+      if (busy.has(id)) return;
+      const module = await loadModule(id).catch(function () {
+        return null;
+      });
+      if (!module) return;
+      const UI = typeof opts.confirm === "function" ? null : AM.UI;
+      const name = module.manifest.name || id;
+      let confirmed = true;
+      if (typeof opts.confirm === "function") {
+        confirmed = await opts.confirm(module);
+      } else if (UI && typeof UI.confirm === "function") {
+        confirmed = await UI.confirm({
+          title: "Hapus modul?",
+          message:
+            "Modul " +
+            name +
+            " akan dicopot dan data kecilnya di perangkat ini dihapus. Tindakan ini tidak bisa dibatalkan.",
+          confirmLabel: "Hapus modul",
+          danger: true
+        });
+      }
+      if (!confirmed) return;
+
+      busy.add(id);
+      try {
+        const latest = await loadModule(id).catch(function () {
+          return module;
+        });
+        if (latest) await stopRuntime(id, latest);
+        const result = await registry.remove(id);
+        if (!result || !result.ok) {
+          throw new Error((result && result.reason) || "Gagal menghapus modul.");
+        }
+        if (AM.ModuleStorage && typeof AM.ModuleStorage.createStore === "function" && backend) {
+          const store = AM.ModuleStorage.createStore({ moduleId: id, backend: backend });
+          if (store && typeof store.clear === "function") store.clear();
+        }
+        notify("Modul dihapus.", { icon: "check" });
+      } catch (error) {
+        notify((error && error.message) || "Gagal menghapus modul.", { type: "error" });
+      } finally {
+        busy.delete(id);
+        await refresh();
+      }
+    }
+
+    function fail(message) {
+      state.loading = false;
+      state.error = "";
+      state.message = text(message);
+      render();
+    }
+
+    async function handleInstall(fileList) {
+      state.message = "";
+      const files = Array.prototype.slice.call(fileList || []);
+      if (!files.length) return;
+      if (files.length > MAX_INSTALL_FILES) {
+        fail("Terlalu banyak berkas (maksimum " + MAX_INSTALL_FILES + ").");
+        return;
+      }
+      let total = 0;
+      const entries = files.map(function (file) {
+        total += Number(file.size) || 0;
+        return {
+          file: file,
+          path: text(file.webkitRelativePath || file.name).replace(/\\/g, "/"),
+          size: Number(file.size) || 0
+        };
+      });
+      if (total > MAX_INSTALL_BYTES) {
+        fail("Ukuran folder melebihi " + formatBytes(MAX_INSTALL_BYTES) + ".");
+        return;
+      }
+
+      const found = readManifestFile(entries);
+      if (!found.ok) {
+        fail(found.error);
+        return;
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(await found.file.file.text());
+      } catch (error) {
+        fail("manifest.json bukan JSON yang valid.");
+        return;
+      }
+      const manifestApi = AM.ModuleManifest;
+      const manifestResult = manifestApi && manifestApi.validateManifest(parsed);
+      if (!manifestResult || !manifestResult.valid) {
+        const first = manifestResult && manifestResult.errors && manifestResult.errors[0];
+        fail("Manifest tidak valid: " + (first ? first.message : "periksa kembali manifest.json."));
+        return;
+      }
+      const manifest = manifestResult.manifest;
+      if (!AM.ModuleInstaller || !AM.ModulePackage) {
+        fail("Lapisan pemasangan modul tidak tersedia.");
+        return;
+      }
+
+      const rootPath = rootOf(found.file.path);
+      const inRoot = entries.filter(function (entry) {
+        return entry.path === found.file.path || !rootPath || entry.path.indexOf(rootPath + "/") === 0;
+      });
+      const packageFiles = inRoot.map(function (entry) {
+        return { path: relativePath(entry.path, rootPath), size: entry.size };
+      });
+      const entryPath = text(manifest.entry).replace(/^\.\//, "");
+      const entryFile = inRoot.find(function (entry) {
+        return relativePath(entry.path, rootPath) === entryPath;
+      });
+      if (!entryFile) {
+        fail("Entry point tidak ada di folder: " + manifest.entry + ".");
+        return;
+      }
+      const source = await entryFile.file.text();
+      if (!source) {
+        fail("Entry point modul kosong.");
+        return;
+      }
+      if (source.length > MAX_SOURCE_CHARS) {
+        fail("Entry point melebihi " + formatBytes(MAX_SOURCE_CHARS) + ".");
+        return;
+      }
+
+      const existing = await registry.get(manifest.id);
+      if (existing && existing.ok) {
+        fail("Modul " + manifest.id + " sudah terpasang. Copot dulu sebelum memasang ulang.");
+        return;
+      }
+
+      const plan = AM.ModuleInstaller.planInstall({
+        manifest: parsed,
+        files: packageFiles,
+        grants: AM.ModulePermissions
+          ? AM.ModulePermissions.emptyGrants(manifestResult.manifest)
+          : {}
+      });
+      if (!plan || !plan.ok && plan.code !== "permission-pending") {
+        const message =
+          plan && plan.errors && plan.errors.length
+            ? plan.errors[0]
+            : "Paket modul tidak valid.";
+        fail(message);
+        return;
+      }
+      if (!plan.manifest) {
+        fail("Manifest hasil perencanaan tidak tersedia.");
+        return;
+      }
+
+      if (!prompt || typeof prompt.open !== "function") {
+        fail("Dialog izin tidak tersedia.");
+        return;
+      }
+      const decision = await prompt.open({
+        manifest: plan.manifest,
+        grants:
+          AM.ModulePermissions && AM.ModulePermissions.emptyGrants
+            ? AM.ModulePermissions.emptyGrants(plan.manifest)
+            : {}
+      });
+      if (!decision || !decision.confirmed) return;
+
+      let record = plan.record;
+      if (
+        record &&
+        record.state === "permission-pending" &&
+        AM.ModulePermissions &&
+        AM.ModulePermissions.isComplete(plan.manifest, decision.grants) &&
+        lifecycle
+      ) {
+        const moved = lifecycle.transition(record, lifecycle.STATES.INSTALLED, {
+          note: "izin lengkap saat pemasangan"
+        });
+        if (moved.ok) record = moved.record;
+      }
+
+      const saved = await registry.save({
+        manifest: plan.manifest,
+        record: record,
+        source: source,
+        grants: decision.grants
+      });
+      if (!saved || !saved.ok) {
+        fail((saved && saved.reason) || "Gagal menyimpan modul.");
+        return;
+      }
+      notify("Modul " + (plan.manifest.name || plan.manifest.id) + " dipasang.", {
+        icon: "check"
+      });
+      await refresh();
+    }
+
+    async function onAction(action, id) {
+      if (action === "refresh") {
+        await refresh();
+        return;
+      }
+      if (action === "install") {
+        const input = root && root.querySelector("[data-module-install]");
+        if (input) input.click();
+        return;
+      }
+      if (!id) return;
+      if (action === "enable") await enable(id);
+      else if (action === "disable") await disable(id);
+      else if (action === "permissions") await editPermissions(id);
+      else if (action === "remove") await removeModule(id);
+    }
+
+    function onClick(event) {
+      const target = event.target && event.target.closest
+        ? event.target.closest("[data-module-action]")
+        : null;
+      if (!target || !root || !root.contains(target)) return;
+      const action = target.getAttribute("data-module-action");
+      const id = target.getAttribute("data-module-id") || "";
+      onAction(action, id).catch(function (error) {
+        notify((error && error.message) || "Aksi modul gagal.", { type: "error" });
+      });
+    }
+
+    function onChange(event) {
+      const input = event.target;
+      if (!input || !input.matches || !input.matches("[data-module-install]")) return;
+      // FileList bersifat live: salin dulu sebelum input dikosongkan.
+      const files = Array.prototype.slice.call(input.files || []);
+      input.value = "";
+      handleInstall(files).catch(function (error) {
+        fail((error && error.message) || "Pemasangan modul gagal.");
+      });
+    }
+
+    function attach(nextRoot) {
+      if (root === nextRoot) {
+        refresh();
+        return;
+      }
+      if (root) stopAllNow();
+      detach();
+      root = nextRoot || null;
+      if (!root) return;
+      root.addEventListener("click", onClick);
+      root.addEventListener("change", onChange);
+      refresh();
+    }
+
+    function detach() {
+      if (!root) return;
+      root.removeEventListener("click", onClick);
+      root.removeEventListener("change", onChange);
+      root = null;
+    }
+
+    function shutdown() {
+      stopAllNow();
+      detach();
+    }
+
+    return {
+      state: state,
+      attach: attach,
+      detach: detach,
+      shutdown: shutdown,
+      refresh: refresh,
+      enable: enable,
+      disable: disable,
+      editPermissions: editPermissions,
+      remove: removeModule,
+      handleInstall: handleInstall,
+      runtimes: runtimes
+    };
+  }
+
+  let singleton = null;
+
+  function mount(root, options) {
+    if (!root) return null;
+    if (!singleton) singleton = create(options);
+    if (!singleton) {
+      root.innerHTML =
+        '<div class="module-alert module-alert--error" role="alert">' +
+        "Layanan modul tidak tersedia. Muat ulang halaman lalu coba lagi." +
+        "</div>";
+      return null;
+    }
+    singleton.attach(root);
+    return singleton;
+  }
+
+  function unmount() {
+    if (!singleton) return;
+    singleton.shutdown();
+  }
+
+  AM.ModulePage = {
+    MAX_INSTALL_FILES: MAX_INSTALL_FILES,
+    MAX_INSTALL_BYTES: MAX_INSTALL_BYTES,
+    statusOf: statusOf,
+    cardHTML: cardHTML,
+    listHTML: listHTML,
+    create: create,
+    mount: mount,
+    unmount: unmount
+  };
+})(window.AM = window.AM || {});

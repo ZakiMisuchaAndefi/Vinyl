@@ -6,7 +6,7 @@
    disimpan di cache.
    ========================================================================== */
 
-const VERSION = "vinyl-v31";
+const VERSION = "vinyl-v32";
 const SHELL_CACHE = VERSION + "-shell";
 const RUNTIME_CACHE = VERSION + "-runtime";
 
@@ -42,10 +42,11 @@ const SHELL = [
   "./js/module-runtime.js",
   "./js/module-registry.js",
   "./js/module-prompt.js",
+  "./js/module-page.js",
   "./js/activity.js",
   "./js/storage-health.js",
   "./js/wrapped.js",
-"./js/wrapped-card.js",
+  "./js/wrapped-card.js",
   "./js/ui.js",
   "./js/i18n.js",
   "./js/vendor/pinyin-pro.js",

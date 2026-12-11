@@ -1,7 +1,7 @@
 # Phase 3 — Dialog permission modul
 
 Tanggal: 10 Desember 2026
-Status: selesai (komponen UI, belum dipasang di halaman pengelolaan)
+Status: selesai (komponen UI; kini dipakai halaman modul di `48-module-page.md`)
 
 ## 1. Masalah
 

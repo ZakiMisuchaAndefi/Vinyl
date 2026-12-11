@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "acme.e2e-page",
+  "name": "Modul E2E Folder",
+  "version": "1.0.0",
+  "apiVersion": "^1.0.0",
+  "publisher": {
+    "id": "acme",
+    "name": "Acme Records",
+    "trust": "community"
+  },
+  "type": ["integration"],
+  "entry": "dist/index.js",
+  "capabilities": ["ui.panel"],
+  "permissions": [
+    {
+      "name": "library.read",
+      "scopes": [],
+      "reason": "Menampilkan rekomendasi dari perpustakaan."
+    }
+  ],
+  "platforms": ["web", "desktop"],
+  "license": "MIT",
+  "checksum": {
+    "algorithm": "sha256",
+    "value": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

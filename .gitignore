@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# Folder dist/ milik fixture E2E modul adalah berkas uji, bukan hasil build.
+!test/e2e/fixtures/module-install/dist/
 *.log
 .vercel/
 .env

@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const ROOT = path.join(__dirname, "..");
+const SOURCES = [
+  "js/module-manifest.js",
+  "js/module-package.js",
+  "js/module-permissions.js",
+  "js/module-lifecycle.js",
+  "js/module-installer.js",
+  "js/module-prompt.js",
+  "js/module-page.js"
+].map(function (file) {
+  return { file: file, source: fs.readFileSync(path.join(ROOT, file), "utf8") };
+});
+
+function boot() {
+  const window = {};
+  const sandbox = { window: window, console: console };
+  vm.createContext(sandbox);
+  SOURCES.forEach(function (entry) {
+    vm.runInContext(entry.source, sandbox, { filename: entry.file });
+  });
+  return window.AM;
+}
+
+function baseManifest(overrides) {
+  return Object.assign(
+    {
+      schemaVersion: 1,
+      id: "acme.page",
+      name: "Halaman Uji",
+      version: "1.0.0",
+      apiVersion: "^1.0.0",
+      publisher: { id: "acme", name: "Acme Records", trust: "community" },
+      type: ["integration"],
+      entry: "dist/index.js",
+      capabilities: ["ui.panel"],
+      permissions: [],
+      platforms: ["web"],
+      license: "MIT",
+      checksum: { algorithm: "sha256", value: "a".repeat(64) }
+    },
+    overrides || {}
+  );
+}
+
+function moduleOf(AM, overrides) {
+  const opts = overrides || {};
+  const manifest = AM.ModuleManifest.validateManifest(
+    baseManifest(opts.manifest)
+  ).manifest;
+  let record = AM.ModuleLifecycle.create(manifest.id, { at: 100 });
+  record = AM.ModuleLifecycle.transition(record, "validating", { at: 110 }).record;
+  record = AM.ModuleLifecycle.transition(
+    record,
+    opts.state || "installed",
+    { at: 120 }
+  ).record;
+  return {
+    id: manifest.id,
+    manifest: manifest,
+    grants: AM.ModulePermissions.emptyGrants(manifest),
+    record: record,
+    installedAt: 1000
+  };
+}
+
+function plain(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function fileEntry(name, relative, content) {
+  return {
+    name: name,
+    webkitRelativePath: relative,
+    size: Buffer.byteLength(content),
+    text: function () {
+      return Promise.resolve(content);
+    }
+  };
+}
+
+function fakeRegistry(initial) {
+  const data = new Map();
+  (initial || []).forEach(function (module) {
+    data.set(module.id, module);
+  });
+  const registry = {
+    data: data,
+    list: function () {
+      return Promise.resolve({
+        ok: true,
+        modules: Array.from(data.values()),
+        invalid: 0
+      });
+    },
+    get: function (id) {
+      return Promise.resolve(
+        data.has(id)
+          ? { ok: true, module: data.get(id) }
+          : { ok: false, code: "not-found", reason: "Modul tidak ditemukan." }
+      );
+    },
+    save: function (input) {
+      const module = {
+        id: input.manifest.id,
+        manifest: input.manifest,
+        grants: input.grants,
+        record: input.record,
+        source: input.source,
+        installedAt: 2000,
+        updatedAt: 2000
+      };
+      data.set(module.id, module);
+      return Promise.resolve({ ok: true, module: module });
+    },
+    setGrants: function (id, grants) {
+      const module = data.get(id);
+      if (!module) return Promise.resolve({ ok: false, reason: "Modul tidak ditemukan." });
+      module.grants = grants;
+      return Promise.resolve({ ok: true, module: module });
+    },
+    updateRecord: function (record) {
+      const module = data.get(record.moduleId);
+      if (!module) return Promise.resolve({ ok: false, reason: "Modul tidak ditemukan." });
+      module.record = record;
+      return Promise.resolve({ ok: true, module: module });
+    },
+    remove: function (id) {
+      data.delete(id);
+      return Promise.resolve({ ok: true, removed: true });
+    }
+  };
+  return registry;
+}
+
+test("statusOf memetakan state lifecycle ke label yang ramah", function () {
+  const AM = boot();
+  assert.equal(AM.ModulePage.statusOf({ state: "permission-pending" }, false).label, "Menunggu izin");
+  assert.equal(AM.ModulePage.statusOf({ state: "ready" }, true).label, "Aktif");
+  assert.equal(AM.ModulePage.statusOf({ state: "disabled" }, false).label, "Nonaktif");
+  const failed = AM.ModulePage.statusOf({ state: "failed", error: "gagal boot" }, false);
+  assert.equal(failed.tone, "error");
+  assert.equal(failed.detail, "gagal boot");
+});
+
+test("kartu modul meng-escape teks manifest dan menandai izin berisiko", function () {
+  const AM = boot();
+  const module = moduleOf(AM, {
+    manifest: {
+      id: "acme.escape",
+      name: '<img src=x onerror="alert(1)">',
+      publisher: { id: "acme", name: '<script>alert("x")</script>', trust: "community" }
+    }
+  });
+  module.manifest.permissions = [{ name: "library.read", scopes: [], reason: "Baca." }];
+  module.grants = AM.ModulePermissions.emptyGrants(module.manifest);
+  const html = AM.ModulePage.cardHTML(module, { active: false, busy: false });
+  assert.equal(html.includes("<img src=x"), false);
+  assert.equal(html.includes("<script>"), false);
+  assert.match(html, /&lt;img src=x/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /module-status--idle/);
+  assert.match(html, /module-chip--/);
+  assert.match(html, /data-module-action="enable"/);
+});
+
+test("daftar kosong menampilkan ajakan memasang modul", function () {
+  const AM = boot();
+  const html = AM.ModulePage.listHTML({ modules: [], loading: false }, {});
+  assert.match(html, /Belum ada modul/);
+  assert.match(html, /data-module-action="install"/);
+  assert.equal(html.includes("module-card"), false);
+});
+
+test("daftar modul menonaktifkan tombol saat sibuk dan menandai yang aktif", function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  const html = AM.ModulePage.listHTML(
+    { modules: [module], loading: false, invalid: 0 },
+    { activeIds: new Set([module.id]), busy: new Set([module.id]) }
+  );
+  assert.match(html, /data-module-action="disable"/);
+  assert.match(html, /disabled/);
+  assert.match(html, /module-status--ready/);
+});
+
+test("pemasangan folder menyimpan record installed setelah izin disetujui", async function () {
+  const AM = boot();
+  const registry = fakeRegistry();
+  let promptCalls = 0;
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: null,
+    toast: function () {},
+    prompt: {
+      open: function (input) {
+        promptCalls += 1;
+        return Promise.resolve({
+          confirmed: true,
+          grants: AM.ModulePermissions.emptyGrants(input.manifest)
+        });
+      }
+    }
+  });
+  assert.ok(page);
+
+  const manifestText = JSON.stringify(baseManifest({ id: "acme.folder" }));
+  await page.handleInstall([
+    fileEntry("manifest.json", "acme/manifest.json", manifestText),
+    fileEntry("index.js", "acme/dist/index.js", "export default 1;")
+  ]);
+
+  assert.equal(promptCalls, 1);
+  const saved = registry.data.get("acme.folder");
+  assert.ok(saved);
+  assert.equal(saved.record.state, "installed");
+  assert.equal(saved.source, "export default 1;");
+});
+
+test("izin yang tidak dipilih menyimpan modul sebagai permission-pending", async function () {
+  const AM = boot();
+  const registry = fakeRegistry();
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: null,
+    toast: function () {},
+    prompt: {
+      open: function (input) {
+        return Promise.resolve({
+          confirmed: true,
+          grants: AM.ModulePermissions.emptyGrants(input.manifest)
+        });
+      }
+    }
+  });
+
+  const manifest = baseManifest({
+    id: "acme.pending",
+    permissions: [{ name: "library.read", scopes: [], reason: "Menampilkan rekomendasi." }]
+  });
+  await page.handleInstall([
+    fileEntry("manifest.json", "pending/manifest.json", JSON.stringify(manifest)),
+    fileEntry("index.js", "pending/dist/index.js", "export default 2;")
+  ]);
+
+  const saved = registry.data.get("acme.pending");
+  assert.ok(saved);
+  assert.equal(saved.record.state, "permission-pending");
+  assert.deepEqual(plain(saved.grants.permissions), {});
+});
+
+test("folder tanpa manifest ditolak dan tidak menyimpan apa pun", async function () {
+  const AM = boot();
+  const registry = fakeRegistry();
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: null,
+    toast: function () {}
+  });
+  await page.handleInstall([fileEntry("index.js", "x/dist/index.js", "export default 1;")]);
+  assert.equal(registry.data.size, 0);
+  assert.equal(page.state.error, "");
+  assert.match(page.state.message, /manifest\.json/);
+});

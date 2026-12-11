@@ -787,6 +787,42 @@
     "Permintaan memakan waktu terlalu lama. Periksa koneksi internet lalu coba lagi.":
       "The request took too long. Check your internet connection and try again.",
 
+    /* Modul komunitas */
+    "Modul": "Modules",
+    "Komunitas": "Community",
+    "Pasang modul dari folder lokal. Setiap modul berjalan di sandbox terisolasi dan izinnya bisa dicabut kapan saja.":
+      "Install modules from a local folder. Each module runs in an isolated sandbox and its permissions can be revoked at any time.",
+    "Modul komunitas": "Community modules",
+    "Perluas Vinyl dengan hati-hati": "Extend Vinyl carefully",
+    "Modul berjalan di iframe terisolasi. Izin diberikan per modul dan bisa dicabut kapan saja.":
+      "Modules run in an isolated iframe. Permissions are granted per module and can be revoked at any time.",
+    "Muat ulang": "Reload",
+    "Pasang dari folder": "Install from folder",
+    "Belum ada modul": "No modules yet",
+    "Pasang modul komunitas dari folder yang berisi": "Install a community module from a folder containing",
+    "dan entry point. Modul berjalan di sandbox tanpa akses DOM, cookie, atau berkas selain yang kamu izinkan.":
+      "and an entry point. Modules run in a sandbox without access to the DOM, cookies, or files beyond what you allow.",
+    "Pemasangan dari ZIP atau GitHub belum tersedia. Saat ini hanya folder lokal yang divalidasi manifest, isi paket, dan izinnya. Modul tidak bisa membaca berkas lain di perangkatmu.":
+      "ZIP and GitHub installs aren't available yet. Only local folders are validated for manifest, package contents, and permissions. Modules can't read other files on your device.",
+    "Aktifkan": "Enable",
+    "Nonaktifkan": "Disable",
+    "Izin": "Permissions",
+    "Izin modul": "Module permissions",
+    "Tanpa izin tambahan.": "No extra permissions.",
+    "Menunggu izin": "Waiting for permission",
+    "Setujui izin agar modul bisa diaktifkan.": "Approve permissions so the module can be enabled.",
+    "Siap diaktifkan": "Ready to enable",
+    "Modul berhenti saat halaman dimuat ulang.": "The module stops when the page reloads.",
+    "Berjalan di sandbox.": "Running in the sandbox.",
+    "Modul tidak sedang berjalan.": "The module isn't running.",
+    "Belum dijalankan pada sesi ini.": "Not started in this session yet.",
+    "Data rusak": "Broken data",
+    "Record modul tidak dikenal.": "Unknown module record.",
+    "Memuat modul…": "Loading modules…",
+    "Muat ulang modul": "Reload modules",
+    "Layanan modul tidak tersedia. Muat ulang halaman lalu coba lagi.":
+      "Module service isn't available. Reload the page and try again.",
+
     /* Pemutar: error & unduhan */
     "Lagu ini": "This song",
     "Lagu ini belum siap disimpan. Coba putar dulu.": "This song isn't ready to save yet. Try playing it first.",

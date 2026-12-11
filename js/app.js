@@ -23,6 +23,7 @@
     "recent",
     "top",
     "wrapped",
+    "modules",
     "settings",
     "artists",
     "albums",
@@ -44,6 +45,7 @@
     recent: "recent",
     top: "top",
     wrapped: "wrapped",
+    modules: "modules",
     settings: "settings",
     artists: "artists",
     albums: "albums",
@@ -892,6 +894,12 @@
       fillStorageEstimate(document.getElementById("settingsRoot"));
       bindSettingsPage(document.getElementById("settingsRoot"));
       applySettingsFocusTarget();
+    }
+
+    if (route.name === "modules") {
+      if (AM.ModulePage) AM.ModulePage.mount(document.getElementById("modulesRoot"));
+    } else if (AM.ModulePage) {
+      AM.ModulePage.unmount();
     }
 
     updateActiveNav(route);
