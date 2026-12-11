@@ -1,0 +1,483 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* ==========================================================================
+   module-runtime-manager.js — pemilik runtime modul untuk satu sesi (Phase 3).
+
+   Sebelumnya halaman `/modules` menyimpan runtime di dalam controller-nya
+   sendiri. Itu membuat modul mati setiap kali pengguna pindah rute, dan tidak
+   ada cara menjalankan modul saat aplikasi dibuka. Manager ini memisahkan
+   kepemilikan runtime dari halaman:
+
+   - satu Map runtime per sesi, dipakai halaman maupun auto-start;
+   - batas jumlah modul aktif agar sandbox tidak menumpuk;
+   - pemulihan record `ready`/`starting` yang tertinggal setelah muat ulang;
+   - auto-start hanya untuk modul yang dipilih pengguna (`autoStart`);
+   - record lifecycle selalu dipersistensikan setelah start/stop.
+
+   Manager tidak membuat DOM sendiri dan tidak menjalankan kode di konteks
+   aplikasi; eksekusi tetap lewat `AM.ModuleRuntime` + iframe sandbox.
+   ========================================================================== */
+
+(function (AM) {
+  "use strict";
+
+  const VERSION = 1;
+  const DEFAULT_MAX_ACTIVE = 3;
+  const HARD_MAX_ACTIVE = 5;
+  const STARTABLE = Object.freeze(["installed", "disabled", "failed"]);
+  const RECOVERABLE = Object.freeze(["ready", "starting"]);
+
+  const CODES = Object.freeze({
+    OK: "ok",
+    UNAVAILABLE: "unavailable",
+    INVALID_OPTIONS: "invalid-options",
+    NOT_FOUND: "not-found",
+    BUSY: "busy",
+    LIMIT: "limit",
+    INVALID_STATE: "invalid-state",
+    START_FAILED: "start-failed",
+    STORAGE_FAILED: "storage-failed"
+  });
+
+  function isPlainObject(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function text(value) {
+    return String(value == null ? "" : value).trim();
+  }
+
+  function limitOf(value) {
+    const number = Number(value);
+    if (!isFinite(number) || number <= 0) return DEFAULT_MAX_ACTIVE;
+    return Math.min(Math.max(Math.floor(number), 1), HARD_MAX_ACTIVE);
+  }
+
+  function failure(code, reason) {
+    return { ok: false, code: code, reason: text(reason), message: text(reason), module: null, runtime: null, record: null };
+  }
+
+  function create(options) {
+    const opts = isPlainObject(options) ? options : {};
+    const registry = opts.registry || (AM.ModuleRegistry && AM.ModuleRegistry.create());
+    const lifecycle = AM.ModuleLifecycle;
+    const runtimeFactory =
+      typeof opts.runtimeFactory === "function"
+        ? opts.runtimeFactory
+        : AM.ModuleRuntime && typeof AM.ModuleRuntime.create === "function"
+          ? AM.ModuleRuntime.create
+          : null;
+    const backend =
+      opts.backend !== undefined
+        ? opts.backend
+        : typeof window !== "undefined"
+          ? window.localStorage
+          : null;
+    if (!registry || !lifecycle || !runtimeFactory) return null;
+
+    const maxActive = limitOf(opts.maxActive);
+    const notify =
+      typeof opts.notify === "function" ? opts.notify : function () {};
+
+    const runtimes = new Map();
+    const pending = new Set();
+    const listeners = new Set();
+
+    function activeIds() {
+      const ids = new Set();
+      runtimes.forEach(function (runtime, id) {
+        if (runtime) ids.add(id);
+      });
+      return ids;
+    }
+
+    function count() {
+      return runtimes.size;
+    }
+
+    function isActive(id) {
+      return runtimes.has(text(id));
+    }
+
+    function getRuntime(id) {
+      return runtimes.get(text(id)) || null;
+    }
+
+    function emit() {
+      const ids = activeIds();
+      listeners.forEach(function (listener) {
+        try {
+          listener(ids);
+        } catch (error) {
+          /* Listener UI tidak boleh menghentikan manager. */
+        }
+      });
+    }
+
+    function subscribe(listener) {
+      if (typeof listener !== "function") return function () {};
+      listeners.add(listener);
+      return function () {
+        listeners.delete(listener);
+      };
+    }
+
+    async function persist(record) {
+      if (!record) return { ok: false, code: CODES.INVALID_STATE, reason: "Record kosong." };
+      try {
+        return await registry.updateRecord(record);
+      } catch (error) {
+        return {
+          ok: false,
+          code: CODES.STORAGE_FAILED,
+          reason: text(error && error.message) || "Gagal menyimpan status modul."
+        };
+      }
+    }
+
+    async function loadModule(id) {
+      try {
+        return await registry.get(id);
+      } catch (error) {
+        return {
+          ok: false,
+          code: CODES.STORAGE_FAILED,
+          reason: text(error && error.message) || "Gagal membaca modul."
+        };
+      }
+    }
+
+    async function start(input) {
+      const id = text(
+        typeof input === "string"
+          ? input
+          : input && (input.id || (input.manifest && input.manifest.id))
+      );
+      if (!id) return failure(CODES.INVALID_OPTIONS, "ID modul wajib diisi.");
+
+      const existing = runtimes.get(id);
+      if (existing) {
+        return {
+          ok: true,
+          code: CODES.OK,
+          reason: "",
+          message: "",
+          module: null,
+          runtime: existing,
+          record: existing.record,
+          already: true
+        };
+      }
+      if (pending.has(id)) {
+        return failure(CODES.BUSY, "Modul sedang dijalankan.");
+      }
+      if (runtimes.size >= maxActive) {
+        return failure(
+          CODES.LIMIT,
+          "Maksimum " + maxActive + " modul bisa berjalan bersamaan."
+        );
+      }
+
+      pending.add(id);
+      try {
+        const loaded = await loadModule(id);
+        if (!loaded || !loaded.ok) {
+          return failure(
+            (loaded && loaded.code) || CODES.NOT_FOUND,
+            (loaded && loaded.reason) || "Modul tidak ditemukan."
+          );
+        }
+        const module = loaded.module;
+        let record = module.record;
+
+        if (STARTABLE.indexOf(record.state) < 0) {
+          if (RECOVERABLE.indexOf(record.state) < 0) {
+            return failure(
+              CODES.INVALID_STATE,
+              "State modul tidak bisa dijalankan: " + text(record.state) + "."
+            );
+          }
+          const moved = lifecycle.transition(record, lifecycle.STATES.DISABLED, {
+            note: "pemulihan sesi"
+          });
+          if (!moved.ok) {
+            return failure(CODES.INVALID_STATE, moved.reason || "State modul tidak bisa dipulihkan.");
+          }
+          record = moved.record;
+          const saved = await persist(record);
+          if (!saved || !saved.ok) {
+            return failure(
+              (saved && saved.code) || CODES.STORAGE_FAILED,
+              (saved && saved.reason) || "Gagal memulihkan status modul."
+            );
+          }
+        }
+
+        let runtime;
+        try {
+          runtime = runtimeFactory({
+            manifest: module.manifest,
+            record: record,
+            source: module.source,
+            grants: module.grants,
+            backend: backend,
+            onChange: function (next) {
+              persist(next).catch(function () {});
+            }
+          });
+        } catch (error) {
+          runtime = null;
+        }
+        if (!runtime) return failure(CODES.UNAVAILABLE, "Runtime modul tidak bisa dibuat.");
+
+        let started;
+        try {
+          started = await runtime.start();
+        } catch (error) {
+          started = { ok: false, message: text(error && error.message) };
+        }
+        if (!started || !started.ok) {
+          // Simpan state failed secara eksplisit; onChange runtime bersifat
+          // fire-and-forget dan tidak dijamin selesai sebelum halaman lanjut.
+          const failedRecord = started && started.record ? started.record : runtime.record;
+          if (failedRecord && failedRecord.state === lifecycle.STATES.FAILED) {
+            await persist(failedRecord);
+          }
+          notify("Modul gagal dijalankan.", { type: "error" });
+          return {
+            ok: false,
+            code: CODES.START_FAILED,
+            reason:
+              (started && (started.message || started.reason)) ||
+              (started && started.record && started.record.error) ||
+              "Modul gagal dijalankan.",
+            message: (started && (started.message || started.reason)) || "Modul gagal dijalankan.",
+            module: module,
+            runtime: null,
+            record: failedRecord || record
+          };
+        }
+
+        runtimes.set(id, runtime);
+        emit();
+        return {
+          ok: true,
+          code: CODES.OK,
+          reason: "",
+          message: "",
+          module: module,
+          runtime: runtime,
+          record: runtime.record
+        };
+      } finally {
+        pending.delete(id);
+      }
+    }
+
+    async function stop(id) {
+      const moduleId = text(id);
+      if (!moduleId) return failure(CODES.INVALID_OPTIONS, "ID modul wajib diisi.");
+
+      const runtime = runtimes.get(moduleId);
+      if (runtime) {
+        let outcome = null;
+        try {
+          outcome = runtime.stop();
+        } catch (error) {
+          outcome = null;
+        }
+        runtimes.delete(moduleId);
+        const record = (outcome && outcome.record) || runtime.record || null;
+        const saved = record ? await persist(record) : null;
+        emit();
+        if (saved && !saved.ok) {
+          return failure(
+            (saved && saved.code) || CODES.STORAGE_FAILED,
+            (saved && saved.reason) || "Gagal menyimpan status modul."
+          );
+        }
+        return { ok: true, code: CODES.OK, reason: "", message: "", record: record, runtime: null };
+      }
+
+      // Tidak ada runtime di sesi ini: rapikan record yang tertinggal.
+      const loaded = await loadModule(moduleId);
+      if (!loaded || !loaded.ok) {
+        return failure(
+          (loaded && loaded.code) || CODES.NOT_FOUND,
+          (loaded && loaded.reason) || "Modul tidak ditemukan."
+        );
+      }
+      const record = loaded.module.record;
+      if (RECOVERABLE.indexOf(record.state) >= 0) {
+        const moved = lifecycle.transition(record, lifecycle.STATES.DISABLED, {
+          note: "tanpa runtime"
+        });
+        if (moved.ok) {
+          const saved = await persist(moved.record);
+          if (!saved || !saved.ok) {
+            return failure(
+              (saved && saved.code) || CODES.STORAGE_FAILED,
+              (saved && saved.reason) || "Gagal menyimpan status modul."
+            );
+          }
+          return { ok: true, code: CODES.OK, reason: "", message: "", record: moved.record, runtime: null };
+        }
+      }
+      return {
+        ok: true,
+        code: CODES.OK,
+        reason: "",
+        message: "",
+        record: record,
+        runtime: null,
+        already: true
+      };
+    }
+
+    async function stopAll() {
+      const ids = Array.from(runtimes.keys());
+      for (let index = 0; index < ids.length; index += 1) {
+        await stop(ids[index]);
+      }
+      return { ok: true, code: CODES.OK, stopped: ids };
+    }
+
+    async function recover() {
+      let listed;
+      try {
+        listed = await registry.list();
+      } catch (error) {
+        return failure(CODES.STORAGE_FAILED, "Gagal membaca daftar modul.");
+      }
+      if (!listed || !listed.ok) {
+        return failure(
+          (listed && listed.code) || CODES.STORAGE_FAILED,
+          (listed && listed.reason) || "Gagal membaca daftar modul."
+        );
+      }
+      const fixed = [];
+      const modules = Array.isArray(listed.modules) ? listed.modules : [];
+      for (let index = 0; index < modules.length; index += 1) {
+        const module = modules[index];
+        const record = module.record;
+        if (RECOVERABLE.indexOf(record.state) < 0) continue;
+        if (runtimes.has(module.id)) continue;
+        const moved = lifecycle.transition(record, lifecycle.STATES.DISABLED, {
+          note: "pemulihan setelah muat ulang"
+        });
+        if (!moved.ok) continue;
+        const saved = await persist(moved.record);
+        if (saved && saved.ok) fixed.push(module.id);
+      }
+      return { ok: true, code: CODES.OK, fixed: fixed };
+    }
+
+    async function autoStart() {
+      let listed;
+      try {
+        listed = await registry.list();
+      } catch (error) {
+        return failure(CODES.STORAGE_FAILED, "Gagal membaca daftar modul.");
+      }
+      if (!listed || !listed.ok) {
+        return failure(
+          (listed && listed.code) || CODES.STORAGE_FAILED,
+          (listed && listed.reason) || "Gagal membaca daftar modul."
+        );
+      }
+      const started = [];
+      const failed = [];
+      const skipped = [];
+      const modules = (Array.isArray(listed.modules) ? listed.modules : []).filter(
+        function (module) {
+          return module.autoStart === true;
+        }
+      );
+      for (let index = 0; index < modules.length; index += 1) {
+        const module = modules[index];
+        if (module.record.state === lifecycle.STATES.PERMISSION_PENDING) {
+          skipped.push({ id: module.id, reason: "permission" });
+          continue;
+        }
+        if (
+          STARTABLE.indexOf(module.record.state) < 0 &&
+          RECOVERABLE.indexOf(module.record.state) < 0
+        ) {
+          skipped.push({ id: module.id, reason: "state" });
+          continue;
+        }
+        if (runtimes.size >= maxActive) {
+          skipped.push({ id: module.id, reason: "limit" });
+          continue;
+        }
+        const outcome = await start(module.id);
+        if (outcome.ok) {
+          started.push(module.id);
+        } else {
+          failed.push({ id: module.id, reason: outcome.reason || outcome.message || "" });
+        }
+      }
+      return { ok: true, code: CODES.OK, started: started, failed: failed, skipped: skipped };
+    }
+
+    async function setAutoStart(id, enabled) {
+      if (!registry || typeof registry.setAutoStart !== "function") {
+        return failure(CODES.UNAVAILABLE, "Preferensi modul tidak didukung.");
+      }
+      try {
+        return await registry.setAutoStart(text(id), enabled === true);
+      } catch (error) {
+        return failure(
+          CODES.STORAGE_FAILED,
+          text(error && error.message) || "Gagal menyimpan preferensi modul."
+        );
+      }
+    }
+
+    async function destroy() {
+      await stopAll();
+      listeners.clear();
+      pending.clear();
+    }
+
+    return {
+      VERSION: VERSION,
+      CODES: CODES,
+      MAX_ACTIVE: maxActive,
+      HARD_MAX_ACTIVE: HARD_MAX_ACTIVE,
+      count: count,
+      isActive: isActive,
+      activeIds: activeIds,
+      getRuntime: getRuntime,
+      subscribe: subscribe,
+      start: start,
+      stop: stop,
+      stopAll: stopAll,
+      recover: recover,
+      autoStart: autoStart,
+      setAutoStart: setAutoStart,
+      destroy: destroy,
+      runtimes: runtimes
+    };
+  }
+
+  let shared = null;
+
+  function sharedManager(options) {
+    if (!shared) shared = create(options);
+    return shared;
+  }
+
+  function resetShared() {
+    shared = null;
+  }
+
+  AM.ModuleRuntimeManager = {
+    VERSION: VERSION,
+    DEFAULT_MAX_ACTIVE: DEFAULT_MAX_ACTIVE,
+    HARD_MAX_ACTIVE: HARD_MAX_ACTIVE,
+    CODES: CODES,
+    create: create,
+    shared: sharedManager,
+    resetShared: resetShared
+  };
+})(window.AM = window.AM || {});

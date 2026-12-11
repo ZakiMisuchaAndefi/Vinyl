@@ -145,8 +145,48 @@ test("save menyimpan manifest, record, grant, dan source", async function () {
   });
 });
 
-test("save menolak manifest, record, dan source yang tidak valid", async function () {
-  const { AM, registry } = setup();
+test("autoStart tersimpan, terbaca, dan tidak hilang saat update", async function () {
+  const { AM, registry, store } = setup();
+  const saved = await registry.save(input(AM));
+  assert.equal(saved.ok, true);
+  assert.equal(saved.module.autoStart, false);
+
+  const on = await registry.setAutoStart("acme.registry", true);
+  assert.equal(on.ok, true);
+  assert.equal(on.module.autoStart, true);
+
+  const full = await registry.get("acme.registry");
+  assert.equal(full.module.autoStart, true);
+  const listed = await registry.list();
+  assert.equal(listed.modules[0].autoStart, true);
+
+  // updateRecord, setGrants, dan save ulang tidak boleh menghapus preferensi.
+  const updated = await registry.updateRecord(recordOf(AM));
+  assert.equal(updated.ok, true);
+  assert.equal(updated.module.autoStart, true);
+
+  const grants = await registry.setGrants("acme.registry", {
+    moduleId: "acme.registry",
+    permissions: {}
+  });
+  assert.equal(grants.ok, true);
+  assert.equal(grants.module.autoStart, true);
+
+  const resaved = await registry.save(input(AM));
+  assert.equal(resaved.ok, true);
+  assert.equal(resaved.module.autoStart, true);
+  assert.equal(store.data.get("acme.registry").autoStart, true);
+
+  const off = await registry.setAutoStart("acme.registry", false);
+  assert.equal(off.ok, true);
+  assert.equal(off.module.autoStart, false);
+
+  const missing = await registry.setAutoStart("acme.tidak-ada", true);
+  assert.equal(missing.ok, false);
+  assert.equal(missing.code, "not-found");
+});
+
+test("save menolak manifest, record, dan source yang tidak valid", async function () {  const { AM, registry } = setup();
   const badManifest = await registry.save(input(AM, { manifest: manifest({ id: "Bad Id" }) }));
   assert.equal(badManifest.ok, false);
   assert.equal(badManifest.code, "manifest-invalid");

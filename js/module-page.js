@@ -6,7 +6,7 @@
 
    - `AM.ModuleRegistry`  : daftar modul, grant, dan record lifecycle;
    - `AM.ModulePrompt`    : persetujuan izin;
-   - `AM.ModuleRuntime`   : start/stop sandbox;
+   - `AM.ModuleRuntimeManager` : pemilik runtime sandbox satu sesi;
    - `AM.ModuleInstaller` : rencana pemasangan dari folder;
    - `AM.ModulePackage`   : validasi isi paket sebelum disimpan.
 
@@ -21,7 +21,6 @@
   const MAX_INSTALL_FILES = 200;
   const MAX_INSTALL_BYTES = 10 * 1024 * 1024;
   const MAX_SOURCE_CHARS = 5 * 1024 * 1024;
-  const STARTABLE = ["installed", "disabled", "failed"];
 
   function isPlainObject(value) {
     return !!value && typeof value === "object" && !Array.isArray(value);
@@ -156,6 +155,21 @@
     );
   }
 
+  function autoStartButton(moduleId, enabled, busy) {
+    return (
+      '<button class="module-auto" type="button" data-module-action="autostart" data-module-id="' +
+      esc(moduleId) +
+      '" aria-pressed="' +
+      (enabled ? "true" : "false") +
+      '"' +
+      (busy ? " disabled" : "") +
+      ' title="Jalankan otomatis saat Vinyl dibuka">' +
+      '<span class="module-auto__dot" aria-hidden="true"></span>' +
+      "<span>Mulai otomatis</span>" +
+      "</button>"
+    );
+  }
+
   function cardHTML(module, options) {
     const opts = options || {};
     const manifest = (module && module.manifest) || {};
@@ -201,6 +215,7 @@
       esc(manifest.entry || "") +
       "</span>" +
       '<div class="module-card__actions">' +
+      autoStartButton(id, !!(module && module.autoStart), busy) +
       actionButton(opts.active ? "Nonaktifkan" : "Aktifkan", opts.active ? "disable" : "enable", id, {
         primary: !opts.active,
         disabled: busy
@@ -262,7 +277,8 @@
       '<p class="module-toolbar__eyebrow eyebrow">Modul komunitas</p>' +
       '<h2 class="module-toolbar__title">Perluas Vinyl dengan hati-hati</h2>' +
       '<p class="module-toolbar__text">Modul berjalan di iframe terisolasi. ' +
-      "Izin diberikan per modul dan bisa dicabut kapan saja.</p>" +
+      "Izin diberikan per modul dan bisa dicabut kapan saja. " +
+      "Hingga 3 modul aktif dalam satu waktu.</p>" +
       "</div>" +
       '<div class="module-toolbar__actions">' +
       '<button class="btn btn--secondary btn--small" type="button" data-module-action="refresh">Muat ulang</button>' +
@@ -339,18 +355,44 @@
               return AM.UI.toast(message, settings);
             }
           : function () {};
+    const managerFactory =
+      AM.ModuleRuntimeManager && typeof AM.ModuleRuntimeManager.create === "function"
+        ? AM.ModuleRuntimeManager.create
+        : null;
+    if (!managerFactory) return null;
+    // Halaman memakai manager sesi yang sama dengan auto-start, kecuali
+    // pemanggil menyuntikkan registry/runtime/manager khusus (mis. test).
+    const useShared =
+      !opts.manager &&
+      opts.registry === undefined &&
+      opts.runtimeFactory === undefined &&
+      typeof AM.ModuleRuntimeManager.shared === "function";
+    const manager = opts.manager
+      ? opts.manager
+      : useShared
+        ? AM.ModuleRuntimeManager.shared({
+            registry: registry,
+            runtimeFactory: runtimeFactory,
+            backend: backend,
+            notify: notify,
+            maxActive: opts.maxActive
+          })
+        : managerFactory({
+            registry: registry,
+            runtimeFactory: runtimeFactory,
+            backend: backend,
+            notify: notify,
+            maxActive: opts.maxActive
+          });
+    if (!manager) return null;
 
     const state = { modules: [], invalid: 0, loading: true, error: "", message: "" };
-    const runtimes = new Map();
     const busy = new Set();
     let root = null;
+    let unsubscribe = null;
 
     function activeIds() {
-      const ids = new Set();
-      runtimes.forEach(function (runtime, id) {
-        if (runtime && runtime.phase === "ready") ids.add(id);
-      });
-      return ids;
+      return manager.activeIds();
     }
 
     function render() {
@@ -396,56 +438,12 @@
       return result.module;
     }
 
-    async function saveRecord(record) {
-      const result = await registry.updateRecord(record);
-      if (!result || !result.ok) {
-        notify("Gagal menyimpan status modul: " + ((result && result.reason) || "tidak diketahui"), {
-          type: "error"
-        });
+    async function stopRuntime(id) {
+      const result = await manager.stop(id);
+      if (result && result.ok === false) {
+        throw new Error(result.reason || result.message || "Gagal menonaktifkan modul.");
       }
       return result;
-    }
-
-    async function stopRuntime(id, module) {
-      const runtime = runtimes.get(id);
-      if (runtime) {
-        try {
-          runtime.stop();
-        } catch (error) {
-          /* Abaikan; record tetap disimpan di bawah. */
-        }
-        runtimes.delete(id);
-        await saveRecord(runtime.record);
-        return true;
-      }
-      if (
-        module &&
-        module.record &&
-        lifecycle &&
-        module.record.state !== lifecycle.STATES.DISABLED &&
-        module.record.state !== lifecycle.STATES.UNINSTALLED
-      ) {
-        const moved = lifecycle.transition(module.record, lifecycle.STATES.DISABLED, {
-          note: "dinonaktifkan pengguna"
-        });
-        if (moved.ok) await saveRecord(moved.record);
-        return moved.ok;
-      }
-      return false;
-    }
-
-    function stopAllNow() {
-      runtimes.forEach(function (runtime, id) {
-        try {
-          runtime.stop();
-        } catch (error) {
-          /* Abaikan; record di bawah tetap dicoba disimpan. */
-        }
-        if (runtime && runtime.record) {
-          saveRecord(runtime.record).catch(function () {});
-        }
-        runtimes.delete(id);
-      });
     }
 
     async function ensurePermissions(module) {
@@ -480,38 +478,11 @@
         let module = await loadModule(id);
         module = await ensurePermissions(module);
         if (!module) return;
-        if (!runtimeFactory) throw new Error("Runtime modul tidak tersedia.");
-
-        let record = module.record;
-        if (lifecycle && STARTABLE.indexOf(record.state) < 0) {
-          const moved = lifecycle.transition(record, lifecycle.STATES.DISABLED, {
-            note: "mulai ulang sesi"
-          });
-          if (!moved.ok) throw new Error(moved.reason || "State modul tidak bisa dijalankan.");
-          record = moved.record;
-          await saveRecord(record);
-        }
-
-        const runtime = runtimeFactory({
-          manifest: module.manifest,
-          record: record,
-          source: module.source,
-          grants: module.grants,
-          backend: backend,
-          onChange: function (next) {
-            saveRecord(next).catch(function () {});
-          }
-        });
-        if (!runtime) throw new Error("Runtime modul tidak bisa dibuat.");
-        runtimes.set(id, runtime);
-        const started = await runtime.start();
+        const started = await manager.start(module.id);
         if (!started || !started.ok) {
-          runtimes.delete(id);
-          const reason =
-            (started && started.message) ||
-            (started && started.record && started.record.error) ||
-            "Modul gagal dijalankan.";
-          throw new Error(reason);
+          throw new Error(
+            (started && (started.reason || started.message)) || "Modul gagal dijalankan."
+          );
         }
         setMessage(
           "Modul " + ((module.manifest.name || module.id) + " aktif.")
@@ -530,11 +501,35 @@
       setMessage("");
       try {
         const module = await loadModule(id);
-        await stopRuntime(id, module);
+        await stopRuntime(id);
         setMessage("Modul " + ((module.manifest.name || id) + " dinonaktifkan."));
         notify("Modul dinonaktifkan.", { icon: "check" });
       } catch (error) {
         notify((error && error.message) || "Gagal menonaktifkan modul.", { type: "error" });
+      } finally {
+        busy.delete(id);
+        await refresh();
+      }
+    }
+
+    async function toggleAutoStart(id) {
+      if (busy.has(id)) return;
+      busy.add(id);
+      setMessage("");
+      try {
+        const module = await loadModule(id);
+        const next = !(module.autoStart === true);
+        const saved = await manager.setAutoStart(id, next);
+        if (!saved || !saved.ok) {
+          throw new Error((saved && (saved.reason || saved.message)) || "Gagal menyimpan preferensi modul.");
+        }
+        setMessage(
+          next
+            ? "Modul " + (module.manifest.name || id) + " akan berjalan otomatis saat Vinyl dibuka."
+            : "Modul " + (module.manifest.name || id) + " tidak lagi berjalan otomatis."
+        );
+      } catch (error) {
+        notify((error && error.message) || "Gagal mengubah preferensi modul.", { type: "error" });
       } finally {
         busy.delete(id);
         await refresh();
@@ -546,8 +541,7 @@
       busy.add(id);
       try {
         const module = await loadModule(id);
-        const active = runtimes.has(id);
-        if (active) await stopRuntime(id, module);
+        if (manager.isActive(id)) await stopRuntime(id);
         if (!prompt || typeof prompt.open !== "function") {
           throw new Error("Dialog izin tidak tersedia.");
         }
@@ -598,7 +592,9 @@
         const latest = await loadModule(id).catch(function () {
           return module;
         });
-        if (latest) await stopRuntime(id, latest);
+        if (latest && manager.isActive(id)) {
+          await manager.stop(id).catch(function () {});
+        }
         const result = await registry.remove(id);
         if (!result || !result.ok) {
           throw new Error((result && result.reason) || "Gagal menghapus modul.");
@@ -777,6 +773,7 @@
       if (!id) return;
       if (action === "enable") await enable(id);
       else if (action === "disable") await disable(id);
+      else if (action === "autostart") await toggleAutoStart(id);
       else if (action === "permissions") await editPermissions(id);
       else if (action === "remove") await removeModule(id);
     }
@@ -809,24 +806,37 @@
         refresh();
         return;
       }
-      if (root) stopAllNow();
       detach();
       root = nextRoot || null;
       if (!root) return;
       root.addEventListener("click", onClick);
       root.addEventListener("change", onChange);
+      unsubscribe = manager.subscribe(function () {
+        // State di registry berubah setelah start/stop; muat ulang agar detail
+        // status (termasuk error) ikut akurat, bukan hanya badge aktif.
+        refresh().catch(function () {
+          if (root) render();
+        });
+      });
       refresh();
     }
 
     function detach() {
+      if (unsubscribe) {
+        unsubscribe();
+        unsubscribe = null;
+      }
       if (!root) return;
       root.removeEventListener("click", onClick);
       root.removeEventListener("change", onChange);
       root = null;
     }
 
+    // Runtime sengaja tidak dihentikan saat pengguna pindah rute: sandbox
+    // hidup di document.body lewat manager sesi, dan modul auto-start harus
+    // tetap berjalan. Penghentian hanya lewat tombol Nonaktifkan, Hapus, atau
+    // penutupan aplikasi.
     function shutdown() {
-      stopAllNow();
       detach();
     }
 
@@ -838,10 +848,11 @@
       refresh: refresh,
       enable: enable,
       disable: disable,
+      toggleAutoStart: toggleAutoStart,
       editPermissions: editPermissions,
       remove: removeModule,
       handleInstall: handleInstall,
-      runtimes: runtimes
+      manager: manager
     };
   }
 

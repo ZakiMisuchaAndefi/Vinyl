@@ -84,33 +84,44 @@ test("halaman modul memasang, mengaktifkan, mengubah izin, dan mencopot modul", 
   await expect(card.locator(".module-status")).toHaveText("Aktif");
   await expect(page.locator('iframe[sandbox="allow-scripts"]')).toHaveCount(1);
 
+  // Nyalakan auto-start, lalu nonaktifkan modul untuk menguji pemulihan.
+  const autoButton = card.getByRole("button", { name: "Mulai otomatis" });
+  await expect(autoButton).toHaveAttribute("aria-pressed", "false");
+  await autoButton.click();
+  await expect(card.getByRole("button", { name: "Mulai otomatis" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+
   await card.getByRole("button", { name: "Nonaktifkan" }).click();
   await expect(card.locator(".module-status")).toHaveText("Nonaktif");
   await expect(page.locator('iframe[sandbox="allow-scripts"]')).toHaveCount(0);
 
-  // Persistensi: modul dan status disabled bertahan setelah muat ulang.
+  // Muat ulang: modul tetap terdaftar dan auto-start menjalankannya kembali.
   await page.reload();
   await waitApp(page);
-  await expect(page.locator('[data-module-card="' + MODULE_ID + '"]')).toBeVisible();
-  await expect(
-    page.locator('[data-module-card="' + MODULE_ID + '"] .module-status')
-  ).toHaveText("Nonaktif");
+  const reloaded = page.locator('[data-module-card="' + MODULE_ID + '"]');
+  await expect(reloaded).toBeVisible();
+  await expect(reloaded.locator(".module-status")).toHaveText("Aktif");
+  await expect(page.locator('iframe[sandbox="allow-scripts"]')).toHaveCount(1);
 
-  // Ubah izin lewat dialog yang sama; grant tetap tersimpan.
-  await page
-    .locator('[data-module-card="' + MODULE_ID + '"]')
-    .getByRole("button", { name: "Izin" })
-    .click();
+  // Ubah izin lewat dialog yang sama; runtime aktif dihentikan lebih dulu.
+  await reloaded.getByRole("button", { name: "Izin" }).click();
   const editDialog = page.getByRole("dialog", { name: "Setujui izin modul" });
   await expect(editDialog).toBeVisible();
   await editDialog.getByRole("button", { name: "Setujui & pasang" }).click();
   await expect(editDialog).toHaveCount(0);
+  await expect(reloaded.locator(".module-status")).toHaveText("Nonaktif");
+
+  // Matikan auto-start agar preferensi ikut teruji.
+  await reloaded.getByRole("button", { name: "Mulai otomatis" }).click();
+  await expect(reloaded.getByRole("button", { name: "Mulai otomatis" })).toHaveAttribute(
+    "aria-pressed",
+    "false"
+  );
 
   // Copot modul: dialog konfirmasi lalu kartu dan record hilang.
-  await page
-    .locator('[data-module-card="' + MODULE_ID + '"]')
-    .getByRole("button", { name: "Hapus" })
-    .click();
+  await reloaded.getByRole("button", { name: "Hapus" }).click();
   const confirm = page.getByRole("dialog", { name: "Hapus modul?" });
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "Hapus modul" }).click();

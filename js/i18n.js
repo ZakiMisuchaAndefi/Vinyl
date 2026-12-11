@@ -799,6 +799,11 @@
     "Muat ulang": "Reload",
     "Pasang dari folder": "Install from folder",
     "Belum ada modul": "No modules yet",
+    "Mulai otomatis": "Start automatically",
+    "Jalankan otomatis saat Vinyl dibuka": "Start automatically when Vinyl opens",
+    "Hingga 3 modul aktif dalam satu waktu.": "Up to 3 modules can run at once.",
+    "1 modul dijalankan otomatis.": "1 module started automatically.",
+    "Beberapa modul dijalankan otomatis.": "Some modules started automatically.",
     "Pasang modul komunitas dari folder yang berisi": "Install a community module from a folder containing",
     "dan entry point. Modul berjalan di sandbox tanpa akses DOM, cookie, atau berkas selain yang kamu izinkan.":
       "and an entry point. Modules run in a sandbox without access to the DOM, cookies, or files beyond what you allow.",

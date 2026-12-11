@@ -11,7 +11,9 @@ const SOURCES = [
   "js/module-package.js",
   "js/module-permissions.js",
   "js/module-lifecycle.js",
+  "js/module-runtime.js",
   "js/module-installer.js",
+  "js/module-runtime-manager.js",
   "js/module-prompt.js",
   "js/module-page.js"
 ].map(function (file) {
@@ -66,6 +68,7 @@ function moduleOf(AM, overrides) {
     manifest: manifest,
     grants: AM.ModulePermissions.emptyGrants(manifest),
     record: record,
+    autoStart: false,
     installedAt: 1000
   };
 }
@@ -125,6 +128,12 @@ function fakeRegistry(initial) {
       module.grants = grants;
       return Promise.resolve({ ok: true, module: module });
     },
+    setAutoStart: function (id, enabled) {
+      const module = data.get(id);
+      if (!module) return Promise.resolve({ ok: false, reason: "Modul tidak ditemukan." });
+      module.autoStart = enabled === true;
+      return Promise.resolve({ ok: true, module: module });
+    },
     updateRecord: function (record) {
       const module = data.get(record.moduleId);
       if (!module) return Promise.resolve({ ok: false, reason: "Modul tidak ditemukan." });
@@ -168,6 +177,9 @@ test("kartu modul meng-escape teks manifest dan menandai izin berisiko", functio
   assert.match(html, /module-status--idle/);
   assert.match(html, /module-chip--/);
   assert.match(html, /data-module-action="enable"/);
+  assert.match(html, /data-module-action="autostart"/);
+  assert.match(html, /aria-pressed="false"/);
+  assert.match(html, /Mulai otomatis/);
 });
 
 test("daftar kosong menampilkan ajakan memasang modul", function () {
@@ -267,4 +279,72 @@ test("folder tanpa manifest ditolak dan tidak menyimpan apa pun", async function
   assert.equal(registry.data.size, 0);
   assert.equal(page.state.error, "");
   assert.match(page.state.message, /manifest\.json/);
+});
+
+function fakeRuntimeFactory(AM) {
+  const lifecycle = AM.ModuleLifecycle;
+  return function (input) {
+    let record = input.record;
+    function move(next) {
+      const outcome = lifecycle.transition(record, next, {});
+      if (outcome.ok) record = outcome.record;
+      return outcome;
+    }
+    return {
+      start: function () {
+        move("starting");
+        move("ready");
+        if (typeof input.onChange === "function") input.onChange(record);
+        return Promise.resolve({ ok: true, record: record });
+      },
+      stop: function () {
+        move("disabled");
+        if (typeof input.onChange === "function") input.onChange(record);
+        return { ok: true, record: record };
+      },
+      get record() {
+        return record;
+      }
+    };
+  };
+}
+
+test("mengaktifkan dan menonaktifkan modul lewat manager runtime", async function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  const registry = fakeRegistry([module]);
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: null,
+    toast: function () {},
+    runtimeFactory: fakeRuntimeFactory(AM)
+  });
+  assert.ok(page);
+
+  await page.enable(module.id);
+  assert.equal(page.manager.isActive(module.id), true);
+  assert.equal(registry.data.get(module.id).record.state, "ready");
+  assert.match(page.state.message, /aktif/);
+
+  await page.disable(module.id);
+  assert.equal(page.manager.isActive(module.id), false);
+  assert.equal(registry.data.get(module.id).record.state, "disabled");
+});
+
+test("tombol mulai otomatis menyimpan preferensi ke registry", async function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  const registry = fakeRegistry([module]);
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: null,
+    toast: function () {}
+  });
+
+  await page.toggleAutoStart(module.id);
+  assert.equal(registry.data.get(module.id).autoStart, true);
+  assert.match(page.state.message, /otomatis/);
+
+  await page.toggleAutoStart(module.id);
+  assert.equal(registry.data.get(module.id).autoStart, false);
 });

@@ -420,6 +420,12 @@
     renderRoute({ focusSearch: true });
     registerServiceWorker();
     initDesktopUpdates();
+    if (AM.ModuleAutoStart && typeof AM.ModuleAutoStart.start === "function") {
+      // Tidak ditunggu: boot aplikasi tidak boleh tertahan sandbox modul.
+      AM.ModuleAutoStart.start().catch(function (error) {
+        console.warn("[modul] auto-start gagal:", (error && error.message) || error);
+      });
+    }
 
     // Intro pertama hanya muncul sekali; setelah selesai nama dipakai Beranda.
     if (AM.Onboarding && typeof AM.Onboarding.init === "function") {

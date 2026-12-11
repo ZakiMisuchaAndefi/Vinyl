@@ -104,6 +104,8 @@
         grants: grants,
         record: record,
         source: source,
+        // Field aditif: entri lama tanpa autoStart tetap valid dan dianggap mati.
+        autoStart: raw.autoStart === true,
         installedAt: timeOf(raw.installedAt, 0),
         updatedAt: timeOf(raw.updatedAt, 0)
       };
@@ -115,6 +117,7 @@
         manifest: entry.manifest,
         grants: entry.grants,
         record: entry.record,
+        autoStart: entry.autoStart === true,
         installedAt: entry.installedAt,
         updatedAt: entry.updatedAt
       };
@@ -215,6 +218,7 @@
         grants: grants,
         record: record,
         source: entrySource,
+        autoStart: existing ? existing.autoStart === true : false,
         installedAt: existing ? timeOf(existing.installedAt, at) : at,
         updatedAt: at
       };
@@ -256,6 +260,7 @@
         grants: normalized,
         record: record,
         source: current.module.source,
+        autoStart: current.module.autoStart === true,
         installedAt: current.module.installedAt,
         updatedAt: at
       };
@@ -292,6 +297,7 @@
         grants: current.module.grants,
         record: restored,
         source: current.module.source,
+        autoStart: current.module.autoStart === true,
         installedAt: current.module.installedAt,
         updatedAt: at
       };
@@ -299,6 +305,38 @@
         await store.put(STORE_NAME, entry);
       } catch (error) {
         return failure(CODES.STORAGE_FAILED, "Gagal memperbarui state modul.");
+      }
+      return {
+        ok: true,
+        code: CODES.OK,
+        reason: "",
+        module: publicView(entry, false),
+        modules: [],
+        invalid: 0
+      };
+    }
+
+    async function setAutoStart(id, enabled) {
+      const current = await get(id);
+      if (!current.ok) return current;
+      const at = timeOf(now(), 0) || Date.now();
+      const entry = {
+        schema: SCHEMA_VERSION,
+        id: current.module.id,
+        manifest: current.module.manifest,
+        grants: current.module.grants,
+        record: current.module.record,
+        source: current.module.source,
+        autoStart: enabled === true,
+        installedAt: current.module.installedAt,
+        updatedAt: at
+      };
+      const check = normalizeEntry(entry);
+      if (!check) return failure(CODES.INVALID_RECORD, "Data modul menjadi tidak valid.");
+      try {
+        await store.put(STORE_NAME, entry);
+      } catch (error) {
+        return failure(CODES.STORAGE_FAILED, "Gagal menyimpan preferensi modul.");
       }
       return {
         ok: true,
@@ -341,6 +379,7 @@
       save: save,
       setGrants: setGrants,
       updateRecord: updateRecord,
+      setAutoStart: setAutoStart,
       remove: remove
     };
   }

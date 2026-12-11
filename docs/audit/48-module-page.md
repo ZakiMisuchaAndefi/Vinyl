@@ -3,6 +3,11 @@
 Tanggal: 11 Desember 2026
 Status: selesai (pasang dari folder, aktif/nonaktif, izin, hapus)
 
+> Diperbarui: runtime kini dimiliki `AM.ModuleRuntimeManager` dan halaman
+> memakai manager sesi yang sama dengan auto-start. Lihat
+> `49-module-autostart.md` untuk perilaku terbaru (pindah rute tidak lagi
+> menghentikan modul).
+
 ## 1. Masalah
 
 Registry, dialog izin, dan runtime sudah tersedia, tetapi semuanya belum bisa
@@ -147,7 +152,8 @@ E2E membuktikan:
 1. Pemasangan ZIP dan GitHub, termasuk unduhan bertanda tangan/checksum dan
    tampilan isi paket sebelum ekstraksi.
 2. Auto-start modul tepercaya saat aplikasi dibuka, dengan batas jumlah modul
-   aktif dan pemulihan record `ready` yang terputus.
+   aktif dan pemulihan record `ready` yang terputus. **Selesai** di
+   `49-module-autostart.md`.
 3. Pengaturan modul lebih rinci: lihat log, health, ukuran penyimpanan, dan
    halaman detail per modul.
 4. Watchdog dan penghentian otomatis modul yang berulang gagal.
