@@ -438,14 +438,18 @@ test("destroy setelah siap mengirim destroy ke sandbox dan melepas host", async 
   assert.equal(lastPost(target).token, "token-loader");
 });
 
-test("runtime-error hanya dicatat dan tidak menggagalkan modul yang sudah siap", async function () {
+test("runtime-error dicatat, diteruskan ke pengawas, dan tidak menggagalkan modul siap", async function () {
   const log = [];
+  const reported = [];
   const { loader, target, hostWindow } = setup({
     logger: {
       info: function () {},
       warn: function (message, detail) {
         log.push({ message: message, detail: detail });
       }
+    },
+    onRuntimeError: function (error) {
+      reported.push(error);
     }
   });
   hostWindow.dispatch(
@@ -470,6 +474,9 @@ test("runtime-error hanya dicatat dan tidak menggagalkan modul yang sudah siap",
   assert.equal(loader.state, "ready");
   assert.equal(log.length, 1);
   assert.equal(log[0].detail.message, "setelah siap");
+  assert.deepEqual(JSON.parse(JSON.stringify(reported)), [
+    { code: "runtime-error", message: "setelah siap" }
+  ]);
   loader.destroy();
 });
 

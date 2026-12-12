@@ -393,6 +393,34 @@ test("start kedua kali ditolak", async function () {
   runtime.stop();
 });
 
+test("fail menghentikan runtime aktif, menyimpan failed, dan meneruskan error loader", async function () {
+  const errors = [];
+  const { runtime, loader, changes } = setup({
+    onRuntimeError: function (error) {
+      errors.push(error);
+    }
+  });
+  const promise = runtime.start();
+  loader.resolveReady();
+  await promise;
+
+  loader.options.onRuntimeError({ code: "boom", message: "kesalahan sandbox" });
+  assert.deepEqual(errors, [{ code: "boom", message: "kesalahan sandbox" }]);
+
+  const result = runtime.fail("watchdog", "dihentikan pengawas", "watchdog");
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "watchdog");
+  assert.equal(result.record.state, "failed");
+  assert.match(result.record.error, /dihentikan pengawas/);
+  assert.equal(runtime.phase, "failed");
+  assert.deepEqual(changes, ["starting", "ready", "failed"]);
+  assert.equal(loader.destroyCalls.length, 1);
+
+  const stopped = runtime.stop();
+  assert.equal(stopped.ok, false);
+  assert.equal(stopped.code, "stopped");
+});
+
 test("destroy adalah alias stop", async function () {
   const { runtime, loader } = setup();
   const promise = runtime.start();

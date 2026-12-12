@@ -32,6 +32,7 @@
     UNAVAILABLE: "unavailable",
     MODULE_ERROR: "module-error",
     PING_FAILED: "ping-failed",
+    WATCHDOG: "watchdog",
     STOPPED: "stopped"
   });
 
@@ -247,7 +248,15 @@
         timeoutMs: opts.timeoutMs,
         origin: opts.origin,
         targetOrigin: opts.targetOrigin,
-        logger: opts.logger
+        logger: opts.logger,
+        onRuntimeError: function (error) {
+          if (typeof opts.onRuntimeError !== "function") return;
+          try {
+            opts.onRuntimeError(error);
+          } catch (callbackError) {
+            /* Watchdog tidak boleh menghentikan loader. */
+          }
+        }
       });
       if (!loader || typeof loader.ready !== "object") {
         return failWith(CODES.UNAVAILABLE, "Loader sandbox tidak tersedia.");
@@ -318,12 +327,40 @@
       return { ok: true, code: CODES.OK, record: record };
     }
 
+    // Dipakai watchdog: hentikan runtime dan simpan `failed`, bukan `disabled`.
+    // Transisi dari `ready`/`starting` ke `failed` diizinkan lifecycle; state
+    // lain ditolak dengan aman tanpa melempar.
+    function fail(code, message, note) {
+      if (stopped) {
+        return { ok: false, code: CODES.STOPPED, message: "Modul sudah dihentikan.", record: record };
+      }
+      const failure = errorOf(code || CODES.WATCHDOG, message || "Modul dihentikan.");
+      const outcome = lifecycle.transition(record, lifecycle.STATES.FAILED, {
+        error: failure.message,
+        note: note || "watchdog"
+      });
+      if (outcome.ok) {
+        record = outcome.record;
+        notify();
+      }
+      stopped = true;
+      phase = "failed";
+      cleanup();
+      return {
+        ok: false,
+        code: failure.code,
+        message: failure.message,
+        record: record
+      };
+    }
+
     return {
       moduleId: moduleId,
       VERSION: VERSION,
       CODES: CODES,
       start: start,
       stop: stop,
+      fail: fail,
       destroy: stop,
       get record() {
         return record;

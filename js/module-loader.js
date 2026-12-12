@@ -213,6 +213,8 @@
     const readyTimeoutMs = timeoutOf(opts.readyTimeoutMs);
     const logger = loggerOf(opts, manifest);
     const runtimePath = runtimePathOf(opts.runtimePath);
+    const onRuntimeError =
+      typeof opts.onRuntimeError === "function" ? opts.onRuntimeError : null;
 
     let state = "created";
     let booted = false;
@@ -383,10 +385,18 @@
       if (data.type === RUNTIME_ERROR_TYPE) {
         if (typeof data.token !== "string" || data.token !== token) return;
         const error = isPlainObject(data.error) ? data.error : {};
-        log("warn", "Kesalahan runtime modul.", {
+        const detail = {
           code: clip(error.code, 80),
           message: clip(error.message, MAX_ERROR_LENGTH)
-        });
+        };
+        log("warn", "Kesalahan runtime modul.", detail);
+        if (onRuntimeError) {
+          try {
+            onRuntimeError(detail);
+          } catch (callbackError) {
+            /* Callback pengawas tidak boleh menghentikan loader. */
+          }
+        }
       }
     }
 

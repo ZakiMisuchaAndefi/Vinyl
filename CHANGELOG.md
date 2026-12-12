@@ -38,9 +38,11 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Pemasangan modul dari GitHub publik: URL repositori atau folder `/tree/<cabang>/<folder>` dibaca lewat REST API dan `raw.githubusercontent.com` tanpa token maupun kredensial, dengan batas 200 berkas/10 MiB dan pesan jelas saat kuota GitHub habis.
 - Pratinjau isi paket di dialog izin: sumber (folder/ZIP/GitHub), jumlah dan ukuran berkas, serta maksimal delapan nama entry sebelum pengguna menyetujui.
 - Detail diagnosis per modul di halaman `/modules`: kesehatan runtime (fase siap/ping), pemakaian penyimpanan per namespace, dan 20 entri log sesi terakhir, dengan tombol **Bersihkan data** dan **Bersihkan log**. Tidak ada data yang diunggah.
+- Watchdog runtime modul (`js/module-watchdog.js`): kesalahan sandbox dihitung dalam jendela 60 detik; setelah 3 kesalahan modul dihentikan, iframe dibersihkan, dan record disimpan sebagai `failed` dengan pesan penyebab agar tidak terjadi restart loop diam-diam.
 
 ### Diubah
 - Log host dan loader kini berbagi satu buffer per modul lewat `AM.ModuleLog.loggerFor()`, sehingga halaman diagnosis melihat seluruh kejadian sesi, bukan hanya milik salah satu lapisan.
+- Loader meneruskan `vinyl-runtime-error` ke pengawas, dan runtime menyediakan `fail()` untuk berhenti dengan status `failed` (bukan `disabled`) saat watchdog aktif.
 - Halaman `/modules` menerima folder, berkas ZIP, atau repositori GitHub publik; ketiganya memakai validasi manifest, isi paket, dan izin yang sama.
 - Halaman `/modules` memakai manager runtime sesi yang sama dengan auto-start: pindah rute tidak menghentikan modul, dan status kartu dimuat ulang dari registry setiap kali runtime berubah.
 - Registry modul menyimpan preferensi `autoStart` sebagai field aditif (schema tetap 1); entri lama tetap valid dan dianggap tidak auto-start.

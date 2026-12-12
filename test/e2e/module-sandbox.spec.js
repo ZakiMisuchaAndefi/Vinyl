@@ -144,6 +144,92 @@ test("runtime menghubungkan lifecycle, loader, dan jembatan sampai ready", async
   expect(outcome.iframesAfterStop).toBe(0);
 });
 
+test("watchdog menghentikan modul setelah kesalahan runtime berulang", async function ({ page }) {
+  await openApp(page);
+
+  const started = await page.evaluate(async function () {
+    const id = "acme.watchdog";
+    const manifest = {
+      id: id,
+      name: "Watchdog Uji",
+      version: "1.0.0",
+      apiVersion: "^1.0.0",
+      permissions: []
+    };
+    let record = window.AM.ModuleLifecycle.create(id);
+    record = window.AM.ModuleLifecycle.transition(record, "validating").record;
+    record = window.AM.ModuleLifecycle.transition(record, "installed").record;
+    const module = {
+      id: id,
+      manifest: manifest,
+      grants: { moduleId: id, permissions: {} },
+      record: record,
+      source: [
+        "setTimeout(function () { throw new Error('watchdog-uji'); }, 250);",
+        "setTimeout(function () { throw new Error('watchdog-uji'); }, 400);",
+        "setTimeout(function () { throw new Error('watchdog-uji'); }, 550);",
+        "export default true;"
+      ].join("\n")
+    };
+    const registry = {
+      get: function () {
+        return Promise.resolve({ ok: true, module: module });
+      },
+      list: function () {
+        return Promise.resolve({ ok: true, modules: [module], invalid: 0 });
+      },
+      updateRecord: function (next) {
+        module.record = next;
+        return Promise.resolve({ ok: true, module: module });
+      }
+    };
+    const manager = window.AM.ModuleRuntimeManager.create({
+      registry: registry,
+      runtimeFactory: window.AM.ModuleRuntime.create,
+      backend: window.localStorage,
+      watchdogThreshold: 3,
+      notify: function () {}
+    });
+    if (!manager) return { ok: false, code: "manager-null" };
+    window.__watchdogManager = manager;
+    window.__watchdogModule = module;
+    const result = await manager.start(id);
+    return {
+      ok: result.ok,
+      code: result.code,
+      state: module.record.state,
+      iframes: document.querySelectorAll('iframe[sandbox="allow-scripts"]').length
+    };
+  });
+  expect(started.ok, JSON.stringify(started)).toBe(true);
+  expect(started.state).toBe("ready");
+  expect(started.iframes).toBe(1);
+
+  await page.waitForFunction(function () {
+    return (
+      window.__watchdogModule &&
+      window.__watchdogModule.record &&
+      window.__watchdogModule.record.state === "failed"
+    );
+  });
+
+  const outcome = await page.evaluate(function () {
+    return {
+      state: window.__watchdogModule.record.state,
+      error: window.__watchdogModule.record.error,
+      note: window.__watchdogModule.record.history.slice(-1)[0].note,
+      active: window.__watchdogManager.isActive("acme.watchdog"),
+      iframes: document.querySelectorAll('iframe[sandbox="allow-scripts"]').length
+    };
+  });
+  expect(outcome.state).toBe("failed");
+  expect(outcome.error).toMatch(/3 kesalahan runtime/);
+  expect(outcome.error).toMatch(/watchdog-uji/);
+  expect(outcome.note).toBe("watchdog");
+  expect(outcome.active).toBe(false);
+  expect(outcome.iframes).toBe(0);
+});
+
 test("sandbox modul mengisolasi DOM, storage, jaringan, dan token", async function ({ page }) {
   await openApp(page);
 

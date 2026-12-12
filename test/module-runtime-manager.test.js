@@ -8,6 +8,7 @@ const vm = require("node:vm");
 const ROOT = path.join(__dirname, "..");
 const SOURCES = [
   "js/module-lifecycle.js",
+  "js/module-watchdog.js",
   "js/module-runtime-manager.js"
 ].map(function (file) {
   return { file: file, source: fs.readFileSync(path.join(ROOT, file), "utf8") };
@@ -307,6 +308,48 @@ test("setAutoStart meneruskan preferensi ke registry", async function () {
   const off = await manager.setAutoStart("acme.pref", false);
   assert.equal(off.ok, true);
   assert.equal(registry.data.get("acme.pref").autoStart, false);
+});
+
+test("watchdog menghentikan runtime dan menyimpan failed setelah kesalahan berulang", async function () {
+  const AM = boot();
+  const module = moduleOf(AM, "acme.runtime");
+  const registry = fakeRegistry([module]);
+  const toasts = [];
+  const manager = managerOf(AM, registry, null, {
+    watchdogThreshold: 2,
+    notify: function (message, options) {
+      toasts.push({ message: message, options: options });
+    }
+  });
+
+  const started = await manager.start("acme.runtime");
+  assert.equal(started.ok, true);
+
+  const first = manager.reportError("acme.runtime", {
+    code: "boom",
+    message: "kesalahan pertama"
+  });
+  assert.equal(first.tripped, false);
+  assert.equal(manager.isActive("acme.runtime"), true);
+
+  const second = manager.reportError("acme.runtime", {
+    code: "boom",
+    message: "kesalahan kedua"
+  });
+  assert.equal(second.tripped, true);
+  assert.equal(manager.isActive("acme.runtime"), false);
+  assert.equal(manager.reportError("acme.runtime", { message: "x" }).code, "not-found");
+
+  await new Promise(function (resolve) {
+    setImmediate(resolve);
+  });
+  const saved = registry.data.get("acme.runtime").record;
+  assert.equal(saved.state, "failed");
+  assert.match(saved.error, /2 kesalahan runtime/);
+  assert.match(saved.error, /kesalahan kedua/);
+  assert.equal(saved.history[saved.history.length - 1].note, "watchdog");
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].options.type, "error");
 });
 
 test("manager tanpa dependency wajib mengembalikan null", function () {

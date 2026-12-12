@@ -101,4 +101,5 @@ Hasil (11 Desember 2026):
 2. Halaman detail modul: log, health, ukuran penyimpanan, dan pembersihan data.
    **Selesai** di `51-module-detail.md`.
 3. Watchdog untuk modul yang berulang gagal setelah aktif.
+   **Selesai** di `52-module-watchdog.md`.
 4. Penandatanganan paket komunitas dan kebijakan kurasi.

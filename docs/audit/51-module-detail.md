@@ -89,5 +89,6 @@ Hasil (12 Desember 2026):
 ## 6. Langkah berikutnya
 
 1. Watchdog untuk modul yang berulang gagal setelah aktif.
+   **Selesai** di `52-module-watchdog.md`.
 2. Riwayat transisi lifecycle dan ukuran source di panel detail.
 3. Penandatanganan paket komunitas dan kebijakan kurasi.

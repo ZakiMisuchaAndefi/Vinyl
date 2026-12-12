@@ -35,7 +35,8 @@
     LIMIT: "limit",
     INVALID_STATE: "invalid-state",
     START_FAILED: "start-failed",
-    STORAGE_FAILED: "storage-failed"
+    STORAGE_FAILED: "storage-failed",
+    WATCHDOG: "watchdog"
   });
 
   function isPlainObject(value) {
@@ -77,6 +78,27 @@
     const maxActive = limitOf(opts.maxActive);
     const notify =
       typeof opts.notify === "function" ? opts.notify : function () {};
+    const watchdogFactory =
+      typeof opts.watchdogFactory === "function"
+        ? opts.watchdogFactory
+        : AM.ModuleWatchdog && typeof AM.ModuleWatchdog.create === "function"
+          ? AM.ModuleWatchdog.create
+          : null;
+    const watchdog = opts.watchdog
+      ? opts.watchdog
+      : watchdogFactory
+        ? watchdogFactory({
+            threshold: opts.watchdogThreshold,
+            windowMs: opts.watchdogWindowMs,
+            maxModules: opts.watchdogMaxModules,
+            now: opts.now,
+            onTrip: function (info) {
+              watchdogTrip(info).catch(function () {
+                /* Penghentian best-effort; kegagalan simpan ditangani di dalam. */
+              });
+            }
+          })
+        : null;
 
     const runtimes = new Map();
     const pending = new Set();
@@ -119,6 +141,67 @@
       return function () {
         listeners.delete(listener);
       };
+    }
+
+    // Dipanggil watchdog setelah ambang kesalahan tercapai. Runtime dihentikan
+    // dan record disimpan sebagai `failed` supaya pengguna melihat penyebabnya,
+    // bukan sekadar `disabled`.
+    async function watchdogTrip(info) {
+      const id = text(info && info.moduleId);
+      if (!id) return null;
+      const runtime = runtimes.get(id);
+      if (!runtime) {
+        if (watchdog) watchdog.forget(id);
+        return null;
+      }
+      runtimes.delete(id);
+      const count = Number(info && info.count) || 0;
+      const detail = text(info && info.error && info.error.message);
+      const reason =
+        "Dihentikan otomatis setelah " +
+        count +
+        " kesalahan runtime" +
+        (detail ? ": " + detail : ".");
+      let record = null;
+      try {
+        if (typeof runtime.fail === "function") {
+          const outcome = runtime.fail(CODES.WATCHDOG, reason, "watchdog");
+          record = outcome && outcome.record ? outcome.record : runtime.record;
+        } else {
+          const current = runtime.record;
+          const failed = lifecycle.transition(current, lifecycle.STATES.FAILED, {
+            error: reason,
+            note: "watchdog"
+          });
+          if (failed.ok) record = failed.record;
+        }
+      } catch (error) {
+        record = runtime.record || null;
+      }
+      if (record) {
+        try {
+          await persist(record);
+        } catch (error) {
+          /* Status tetap dilaporkan lewat toast meski penyimpanan gagal. */
+        }
+      }
+      if (watchdog) watchdog.forget(id);
+      emit();
+      notify("Modul " + id + " dihentikan otomatis setelah gagal berulang.", {
+        type: "error"
+      });
+      return { ok: true, code: CODES.OK, moduleId: id, record: record };
+    }
+
+    function reportError(id, error) {
+      if (!watchdog) {
+        return { ok: false, code: CODES.UNAVAILABLE, count: 0, tripped: false };
+      }
+      const moduleId = text(id);
+      if (!moduleId || !runtimes.has(moduleId)) {
+        return { ok: false, code: CODES.NOT_FOUND, count: 0, tripped: false };
+      }
+      return watchdog.report(moduleId, error);
     }
 
     async function persist(record) {
@@ -177,6 +260,7 @@
         );
       }
 
+      if (watchdog) watchdog.reset(id);
       pending.add(id);
       try {
         const loaded = await loadModule(id);
@@ -222,6 +306,9 @@
             backend: backend,
             onChange: function (next) {
               persist(next).catch(function () {});
+            },
+            onRuntimeError: function (error) {
+              reportError(id, error);
             }
           });
         } catch (error) {
@@ -276,6 +363,7 @@
     async function stop(id) {
       const moduleId = text(id);
       if (!moduleId) return failure(CODES.INVALID_OPTIONS, "ID modul wajib diisi.");
+      if (watchdog) watchdog.reset(moduleId);
 
       const runtime = runtimes.get(moduleId);
       if (runtime) {
@@ -435,6 +523,7 @@
 
     async function destroy() {
       await stopAll();
+      if (watchdog && typeof watchdog.clear === "function") watchdog.clear();
       listeners.clear();
       pending.clear();
     }
@@ -455,8 +544,10 @@
       recover: recover,
       autoStart: autoStart,
       setAutoStart: setAutoStart,
+      reportError: reportError,
       destroy: destroy,
-      runtimes: runtimes
+      runtimes: runtimes,
+      watchdog: watchdog
     };
   }
 
