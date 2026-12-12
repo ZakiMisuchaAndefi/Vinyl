@@ -7,12 +7,13 @@
    - `AM.ModuleRegistry`  : daftar modul, grant, dan record lifecycle;
    - `AM.ModulePrompt`    : persetujuan izin;
    - `AM.ModuleRuntimeManager` : pemilik runtime sandbox satu sesi;
-   - `AM.ModuleInstaller` : rencana pemasangan dari folder;
-   - `AM.ModulePackage`   : validasi isi paket sebelum disimpan.
+   - `AM.ModuleInstaller` : rencana pemasangan paket;
+   - `AM.ModulePackage`   : validasi isi paket sebelum disimpan;
+   - `AM.ModuleArchive`   : pembaca ZIP dan GitHub tanpa dependency.
 
-   Pemasangan menerima folder berisi `manifest.json` dan entry point. Tidak ada
-   ZIP, GitHub, atau dependency baru; alur itu menyusul. Semua teks dari
-   manifest di-escape sebelum masuk HTML.
+   Pemasangan menerima folder lokal, berkas ZIP, atau repositori GitHub publik.
+   Semua sumber melewati validasi manifest, daftar berkas, dan izin yang sama
+   sebelum record disimpan. Teks dari manifest di-escape sebelum masuk HTML.
    ========================================================================== */
 
 (function (AM) {
@@ -20,6 +21,7 @@
 
   const MAX_INSTALL_FILES = 200;
   const MAX_INSTALL_BYTES = 10 * 1024 * 1024;
+  const MAX_ZIP_BYTES = 16 * 1024 * 1024;
   const MAX_SOURCE_CHARS = 5 * 1024 * 1024;
 
   function isPlainObject(value) {
@@ -235,9 +237,9 @@
       '<svg class="icon"><use href="#i-grid"></use></svg>' +
       "</span>" +
       "<h2>Belum ada modul</h2>" +
-      "<p>Pasang modul komunitas dari folder yang berisi <code>manifest.json</code> " +
-      "dan entry point. Modul berjalan di sandbox tanpa akses DOM, cookie, atau berkas " +
-      "selain yang kamu izinkan.</p>" +
+      "<p>Pasang modul komunitas dari folder, berkas ZIP, atau repositori GitHub " +
+      "publik yang berisi <code>manifest.json</code> dan entry point. Modul berjalan " +
+      "di sandbox tanpa akses DOM, cookie, atau berkas selain yang kamu izinkan.</p>" +
       "</div>"
     );
   }
@@ -282,7 +284,9 @@
       "</div>" +
       '<div class="module-toolbar__actions">' +
       '<button class="btn btn--secondary btn--small" type="button" data-module-action="refresh">Muat ulang</button>' +
-      '<button class="btn btn--primary btn--small" type="button" data-module-action="install">Pasang dari folder</button>' +
+      '<button class="btn btn--secondary btn--small" type="button" data-module-action="install-zip">Pasang ZIP</button>' +
+      '<button class="btn btn--secondary btn--small" type="button" data-module-action="install-github">Pasang GitHub</button>' +
+      '<button class="btn btn--primary btn--small" type="button" data-module-action="install">Pasang folder</button>' +
       "</div>" +
       "</div>" +
       '<p class="module-alert" data-module-message role="status"' +
@@ -294,10 +298,12 @@
       (state && state.invalid
         ? '<p class="module-note">' + esc(String(state.invalid)) + " data modul rusak dilewati.</p>"
         : "") +
-      '<p class="module-note">Pemasangan dari ZIP atau GitHub belum tersedia. ' +
-      "Saat ini hanya folder lokal yang divalidasi manifest, isi paket, dan izinnya. " +
-      "Modul tidak bisa membaca berkas lain di perangkatmu.</p>" +
+      '<p class="module-note">Folder, ZIP, dan GitHub memakai validasi manifest, ' +
+      "isi paket, dan izin yang sama. GitHub hanya untuk repositori publik tanpa " +
+      "token; batas permintaan GitHub tetap berlaku. Modul tidak bisa membaca " +
+      "berkas lain di perangkatmu.</p>" +
       '<input type="file" data-module-install multiple webkitdirectory hidden>' +
+      '<input type="file" data-module-zip accept=".zip,application/zip" hidden>' +
       "</div>"
     );
   }
@@ -330,6 +336,49 @@
     return value.indexOf(prefix) === 0 ? value.slice(prefix.length) : value;
   }
 
+  // Folder lokal dibungkus menjadi sumber paket yang bentuknya sama dengan
+  // hasil `AM.ModuleArchive`, sehingga jalur validasi/pemasangan hanya satu.
+  function folderSource(fileList) {
+    const files = Array.prototype.slice.call(fileList || []);
+    const byPath = new Map();
+    const entries = files.map(function (file) {
+      const path = text(file.webkitRelativePath || file.name).replace(/\\/g, "/");
+      if (!byPath.has(path)) byPath.set(path, file);
+      return { path: path, size: Number(file.size) || 0 };
+    });
+    const first = entries.length ? entries[0].path : "";
+    const rootName = first.indexOf("/") > 0 ? first.split("/")[0] : "";
+    return {
+      files: entries,
+      origin: {
+        type: "folder",
+        label: rootName ? "Folder · " + rootName : "Folder lokal"
+      },
+      readText: async function (path) {
+        const file = byPath.get(text(path));
+        if (!file) throw new Error("Berkas tidak ditemukan: " + text(path));
+        return file.text();
+      }
+    };
+  }
+
+  function packagePreview(plan, files, origin) {
+    const list = (Array.isArray(files) ? files : [])
+      .filter(function (entry) {
+        return entry.kind !== "directory";
+      })
+      .map(function (entry) {
+        return entry.path;
+      });
+    const total = plan && plan.package ? Number(plan.package.totalBytes) || 0 : 0;
+    return {
+      origin: (origin && origin.label) || "Paket lokal",
+      meta: list.length + " berkas · " + formatBytes(total),
+      files: list.slice(0, 8),
+      more: Math.max(0, list.length - 8)
+    };
+  }
+
   function create(options) {
     const opts = isPlainObject(options) ? options : {};
     const registry = opts.registry || (AM.ModuleRegistry && AM.ModuleRegistry.create());
@@ -355,6 +404,7 @@
               return AM.UI.toast(message, settings);
             }
           : function () {};
+    const archive = opts.archive || AM.ModuleArchive || null;
     const managerFactory =
       AM.ModuleRuntimeManager && typeof AM.ModuleRuntimeManager.create === "function"
         ? AM.ModuleRuntimeManager.create
@@ -619,36 +669,41 @@
       render();
     }
 
-    async function handleInstall(fileList) {
+    async function installFromSource(source) {
       state.message = "";
-      const files = Array.prototype.slice.call(fileList || []);
-      if (!files.length) return;
-      if (files.length > MAX_INSTALL_FILES) {
+      const files = Array.isArray(source && source.files) ? source.files : [];
+      if (!files.length) {
+        fail("Paket tidak berisi berkas.");
+        return;
+      }
+      const fileEntries = files.filter(function (entry) {
+        return entry.kind !== "directory";
+      });
+      if (!fileEntries.length) {
+        fail("Paket tidak berisi berkas.");
+        return;
+      }
+      if (fileEntries.length > MAX_INSTALL_FILES) {
         fail("Terlalu banyak berkas (maksimum " + MAX_INSTALL_FILES + ").");
         return;
       }
       let total = 0;
-      const entries = files.map(function (file) {
-        total += Number(file.size) || 0;
-        return {
-          file: file,
-          path: text(file.webkitRelativePath || file.name).replace(/\\/g, "/"),
-          size: Number(file.size) || 0
-        };
-      });
+      for (let index = 0; index < fileEntries.length; index += 1) {
+        total += Number(fileEntries[index].size) || 0;
+      }
       if (total > MAX_INSTALL_BYTES) {
-        fail("Ukuran folder melebihi " + formatBytes(MAX_INSTALL_BYTES) + ".");
+        fail("Ukuran paket melebihi " + formatBytes(MAX_INSTALL_BYTES) + ".");
         return;
       }
 
-      const found = readManifestFile(entries);
+      const found = readManifestFile(files);
       if (!found.ok) {
         fail(found.error);
         return;
       }
       let parsed;
       try {
-        parsed = JSON.parse(await found.file.file.text());
+        parsed = JSON.parse(await source.readText(found.file.path));
       } catch (error) {
         fail("manifest.json bukan JSON yang valid.");
         return;
@@ -667,26 +722,40 @@
       }
 
       const rootPath = rootOf(found.file.path);
-      const inRoot = entries.filter(function (entry) {
+      const inRoot = files.filter(function (entry) {
         return entry.path === found.file.path || !rootPath || entry.path.indexOf(rootPath + "/") === 0;
       });
       const packageFiles = inRoot.map(function (entry) {
-        return { path: relativePath(entry.path, rootPath), size: entry.size };
+        return {
+          path: relativePath(entry.path, rootPath),
+          kind: entry.kind === "directory" ? "directory" : "file",
+          size: entry.size,
+          compressedSize: entry.compressedSize
+        };
       });
       const entryPath = text(manifest.entry).replace(/^\.\//, "");
       const entryFile = inRoot.find(function (entry) {
-        return relativePath(entry.path, rootPath) === entryPath;
+        return (
+          entry.kind !== "directory" &&
+          relativePath(entry.path, rootPath) === entryPath
+        );
       });
       if (!entryFile) {
-        fail("Entry point tidak ada di folder: " + manifest.entry + ".");
+        fail("Entry point tidak ada di paket: " + manifest.entry + ".");
         return;
       }
-      const source = await entryFile.file.text();
-      if (!source) {
+      let sourceText;
+      try {
+        sourceText = await source.readText(entryFile.path);
+      } catch (error) {
+        fail((error && error.message) || "Entry point tidak bisa dibaca.");
+        return;
+      }
+      if (!sourceText) {
         fail("Entry point modul kosong.");
         return;
       }
-      if (source.length > MAX_SOURCE_CHARS) {
+      if (sourceText.length > MAX_SOURCE_CHARS) {
         fail("Entry point melebihi " + formatBytes(MAX_SOURCE_CHARS) + ".");
         return;
       }
@@ -700,11 +769,16 @@
       const plan = AM.ModuleInstaller.planInstall({
         manifest: parsed,
         files: packageFiles,
+        limits: {
+          maxFiles: MAX_INSTALL_FILES,
+          maxTotalBytes: MAX_INSTALL_BYTES,
+          maxFileBytes: MAX_INSTALL_BYTES
+        },
         grants: AM.ModulePermissions
           ? AM.ModulePermissions.emptyGrants(manifestResult.manifest)
           : {}
       });
-      if (!plan || !plan.ok && plan.code !== "permission-pending") {
+      if (!plan || (!plan.ok && plan.code !== "permission-pending")) {
         const message =
           plan && plan.errors && plan.errors.length
             ? plan.errors[0]
@@ -726,7 +800,8 @@
         grants:
           AM.ModulePermissions && AM.ModulePermissions.emptyGrants
             ? AM.ModulePermissions.emptyGrants(plan.manifest)
-            : {}
+            : {},
+        package: packagePreview(plan, packageFiles, source.origin)
       });
       if (!decision || !decision.confirmed) return;
 
@@ -747,7 +822,7 @@
       const saved = await registry.save({
         manifest: plan.manifest,
         record: record,
-        source: source,
+        source: sourceText,
         grants: decision.grants
       });
       if (!saved || !saved.ok) {
@@ -760,6 +835,93 @@
       await refresh();
     }
 
+    async function handleInstall(fileList) {
+      const files = Array.prototype.slice.call(fileList || []);
+      if (!files.length) return;
+      if (files.length > MAX_INSTALL_FILES) {
+        fail("Terlalu banyak berkas (maksimum " + MAX_INSTALL_FILES + ").");
+        return;
+      }
+      await installFromSource(folderSource(files));
+    }
+
+    async function handleZip(file) {
+      if (!file) return;
+      state.message = "";
+      if (!archive || typeof archive.readZip !== "function") {
+        fail("Pembaca ZIP tidak tersedia.");
+        return;
+      }
+      if ((Number(file.size) || 0) > MAX_ZIP_BYTES) {
+        fail("Berkas ZIP melebihi " + formatBytes(MAX_ZIP_BYTES) + ".");
+        return;
+      }
+      state.message = "Membaca paket ZIP…";
+      render();
+      try {
+        const buffer = await file.arrayBuffer();
+        const result = await archive.readZip(buffer, {
+          name: file.name,
+          limits: {
+            maxFiles: MAX_INSTALL_FILES,
+            maxTotalBytes: MAX_INSTALL_BYTES,
+            maxFileBytes: MAX_INSTALL_BYTES,
+            maxTextBytes: MAX_SOURCE_CHARS
+          }
+        });
+        if (!result || !result.ok) {
+          fail((result && result.errors && result.errors[0] && result.errors[0].message) || "ZIP tidak bisa dibaca.");
+          return;
+        }
+        await installFromSource(result);
+      } catch (error) {
+        fail((error && error.message) || "ZIP gagal dibaca.");
+      }
+    }
+
+    async function handleGitHub(value) {
+      state.message = "";
+      if (!archive || typeof archive.readGitHub !== "function") {
+        fail("Pembaca GitHub tidak tersedia.");
+        return;
+      }
+      state.message = "Mengunduh paket dari GitHub…";
+      render();
+      try {
+        const result = await archive.readGitHub(value, {
+          limits: {
+            maxFiles: MAX_INSTALL_FILES,
+            maxTotalBytes: MAX_INSTALL_BYTES,
+            maxFileBytes: MAX_INSTALL_BYTES,
+            maxTextBytes: MAX_SOURCE_CHARS
+          }
+        });
+        if (!result || !result.ok) {
+          fail((result && result.errors && result.errors[0] && result.errors[0].message) || "Paket GitHub tidak bisa diunduh.");
+          return;
+        }
+        await installFromSource(result);
+      } catch (error) {
+        fail((error && error.message) || "Paket GitHub gagal diunduh.");
+      }
+    }
+
+    async function askGitHub() {
+      if (!AM.UI || typeof AM.UI.prompt !== "function") {
+        fail("Dialog GitHub tidak tersedia.");
+        return;
+      }
+      const value = await AM.UI.prompt({
+        title: "Pasang dari GitHub",
+        label: "URL repositori",
+        placeholder: "https://github.com/pemilik/repo",
+        hint: "Repositori publik tanpa token. URL folder /tree/<cabang>/<folder> juga didukung.",
+        confirmLabel: "Unduh"
+      });
+      if (!value) return;
+      await handleGitHub(value);
+    }
+
     async function onAction(action, id) {
       if (action === "refresh") {
         await refresh();
@@ -768,6 +930,15 @@
       if (action === "install") {
         const input = root && root.querySelector("[data-module-install]");
         if (input) input.click();
+        return;
+      }
+      if (action === "install-zip") {
+        const input = root && root.querySelector("[data-module-zip]");
+        if (input) input.click();
+        return;
+      }
+      if (action === "install-github") {
+        await askGitHub();
         return;
       }
       if (!id) return;
@@ -792,13 +963,23 @@
 
     function onChange(event) {
       const input = event.target;
-      if (!input || !input.matches || !input.matches("[data-module-install]")) return;
-      // FileList bersifat live: salin dulu sebelum input dikosongkan.
-      const files = Array.prototype.slice.call(input.files || []);
-      input.value = "";
-      handleInstall(files).catch(function (error) {
-        fail((error && error.message) || "Pemasangan modul gagal.");
-      });
+      if (!input || !input.matches) return;
+      if (input.matches("[data-module-install]")) {
+        // FileList bersifat live: salin dulu sebelum input dikosongkan.
+        const files = Array.prototype.slice.call(input.files || []);
+        input.value = "";
+        handleInstall(files).catch(function (error) {
+          fail((error && error.message) || "Pemasangan modul gagal.");
+        });
+        return;
+      }
+      if (input.matches("[data-module-zip]")) {
+        const file = input.files && input.files[0] ? input.files[0] : null;
+        input.value = "";
+        handleZip(file).catch(function (error) {
+          fail((error && error.message) || "Pemasangan ZIP gagal.");
+        });
+      }
     }
 
     function attach(nextRoot) {
@@ -852,6 +1033,8 @@
       editPermissions: editPermissions,
       remove: removeModule,
       handleInstall: handleInstall,
+      handleZip: handleZip,
+      handleGitHub: handleGitHub,
       manager: manager
     };
   }

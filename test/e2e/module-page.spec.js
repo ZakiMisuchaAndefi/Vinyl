@@ -8,15 +8,111 @@
    3. Aktifkan modul (sandbox iframe), lalu nonaktifkan.
    4. Muat ulang halaman dan pastikan modul tetap terdaftar.
    5. Ubah izin, lalu copot modul lewat dialog konfirmasi.
+   6. Pasang modul dari berkas ZIP dan pastikan pratinjau isi paket tampil.
    ========================================================================== */
 
 "use strict";
 
+const fs = require("node:fs");
 const path = require("node:path");
+const zlib = require("node:zlib");
 const { test, expect } = require("@playwright/test");
 
 const FIXTURE = path.join(__dirname, "fixtures", "module-install");
 const MODULE_ID = "acme.e2e-page";
+const ZIP_ID = "acme.e2e-zip";
+
+function crc32(buffer) {
+  let crc = 0xffffffff;
+  for (let index = 0; index < buffer.length; index += 1) {
+    crc ^= buffer[index];
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function buildZip(entries) {
+  const locals = [];
+  const central = [];
+  let offset = 0;
+  entries.forEach(function (entry) {
+    const name = Buffer.from(entry.name, "utf8");
+    const data = Buffer.from(entry.data, "utf8");
+    const compressed = zlib.deflateRawSync(data);
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0, 6);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(compressed.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    local.writeUInt16LE(0, 28);
+    locals.push(local, name, compressed);
+
+    const header = Buffer.alloc(46);
+    header.writeUInt32LE(0x02014b50, 0);
+    header.writeUInt16LE(0x031e, 4);
+    header.writeUInt16LE(20, 6);
+    header.writeUInt16LE(0, 8);
+    header.writeUInt16LE(8, 10);
+    header.writeUInt32LE(crc, 16);
+    header.writeUInt32LE(compressed.length, 20);
+    header.writeUInt32LE(data.length, 24);
+    header.writeUInt16LE(name.length, 28);
+    header.writeUInt16LE(0, 30);
+    header.writeUInt16LE(0, 32);
+    header.writeUInt16LE(0, 34);
+    header.writeUInt16LE(0, 36);
+    header.writeUInt32LE(0, 38);
+    header.writeUInt32LE(offset, 42);
+    central.push(header, name);
+
+    offset += local.length + name.length + compressed.length;
+  });
+
+  const localPart = Buffer.concat(locals);
+  const centralPart = Buffer.concat(central);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(centralPart.length, 12);
+  eocd.writeUInt32LE(localPart.length, 16);
+  return Buffer.concat([localPart, centralPart, eocd]);
+}
+
+function zipFixture() {
+  const manifest = {
+    schemaVersion: 1,
+    id: ZIP_ID,
+    name: "Modul E2E ZIP",
+    version: "1.0.0",
+    apiVersion: "^1.0.0",
+    publisher: { id: "acme", name: "Acme Records", trust: "community" },
+    type: ["integration"],
+    entry: "dist/index.js",
+    capabilities: ["ui.panel"],
+    permissions: [
+      { name: "library.read", scopes: [], reason: "Menampilkan rekomendasi." }
+    ],
+    platforms: ["web", "desktop"],
+    license: "MIT",
+    checksum: { algorithm: "sha256", value: "0".repeat(64) }
+  };
+  const buffer = buildZip([
+    { name: "modul-e2e/manifest.json", data: JSON.stringify(manifest) },
+    { name: "modul-e2e/dist/index.js", data: 'export default "zip";' }
+  ]);
+  const file = path.join(__dirname, "..", "..", "test-results", "module-e2e.zip");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, buffer);
+  return file;
+}
 
 async function waitApp(page) {
   await page.waitForFunction(function () {
@@ -127,4 +223,44 @@ test("halaman modul memasang, mengaktifkan, mengubah izin, dan mencopot modul", 
   await confirm.getByRole("button", { name: "Hapus modul" }).click();
   await expect(page.locator('[data-module-card="' + MODULE_ID + '"]')).toHaveCount(0);
   await expect(page.getByText("Belum ada modul")).toBeVisible();
+});
+
+test("halaman modul memasang modul dari berkas ZIP", async function ({ page }) {
+  await openApp(page);
+  await dismissOnboarding(page);
+  await page.goto("/modules");
+  await expect(page.getByText("Belum ada modul")).toBeVisible();
+
+  // Tombol GitHub membuka dialog URL tanpa menyentuh jaringan saat dibatalkan.
+  await page.getByRole("button", { name: "Pasang GitHub" }).click();
+  const githubDialog = page.getByRole("dialog", { name: "Pasang dari GitHub" });
+  await expect(githubDialog).toBeVisible();
+  await expect(githubDialog).toContainText("URL repositori");
+  await githubDialog.getByRole("button", { name: "Batal" }).click();
+  await expect(githubDialog).toHaveCount(0);
+
+  const zip = zipFixture();
+  await page.locator("[data-module-zip]").setInputFiles(zip);
+
+  const dialog = page.getByRole("dialog", { name: "Setujui izin modul" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("Modul E2E ZIP");
+  await expect(dialog).toContainText("Isi paket");
+  await expect(dialog).toContainText("ZIP · module-e2e.zip");
+  await expect(dialog).toContainText("2 berkas");
+  await dialog.getByRole("button", { name: "Setujui & pasang" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const card = page.locator('[data-module-card="' + ZIP_ID + '"]');
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Modul E2E ZIP");
+  await card.getByRole("button", { name: "Aktifkan" }).click();
+  await expect(card.locator(".module-status")).toHaveText("Aktif");
+  await expect(page.locator('iframe[sandbox="allow-scripts"]')).toHaveCount(1);
+
+  await card.getByRole("button", { name: "Hapus" }).click();
+  const confirm = page.getByRole("dialog", { name: "Hapus modul?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Hapus modul" }).click();
+  await expect(page.locator('[data-module-card="' + ZIP_ID + '"]')).toHaveCount(0);
 });

@@ -150,7 +150,9 @@ E2E membuktikan:
 ## 7. Yang belum dikerjakan
 
 1. Pemasangan ZIP dan GitHub, termasuk unduhan bertanda tangan/checksum dan
-   tampilan isi paket sebelum ekstraksi.
+   tampilan isi paket sebelum ekstraksi. **Dasar ZIP/GitHub dan pratinjau isi
+   paket selesai** di `50-module-archive.md`; verifikasi checksum byte dan
+   signature belum.
 2. Auto-start modul tepercaya saat aplikasi dibuka, dengan batas jumlah modul
    aktif dan pemulihan record `ready` yang terputus. **Selesai** di
    `49-module-autostart.md`.

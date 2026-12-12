@@ -187,6 +187,9 @@ test("daftar kosong menampilkan ajakan memasang modul", function () {
   const html = AM.ModulePage.listHTML({ modules: [], loading: false }, {});
   assert.match(html, /Belum ada modul/);
   assert.match(html, /data-module-action="install"/);
+  assert.match(html, /data-module-action="install-zip"/);
+  assert.match(html, /data-module-action="install-github"/);
+  assert.match(html, /data-module-zip/);
   assert.equal(html.includes("module-card"), false);
 });
 
@@ -279,6 +282,141 @@ test("folder tanpa manifest ditolak dan tidak menyimpan apa pun", async function
   assert.equal(registry.data.size, 0);
   assert.equal(page.state.error, "");
   assert.match(page.state.message, /manifest\.json/);
+});
+
+function archiveSource(files, label) {
+  const map = new Map(
+    files.map(function (entry) {
+      return [entry.path, entry.content];
+    })
+  );
+  return {
+    ok: true,
+    files: files.map(function (entry) {
+      return { path: entry.path, kind: "file", size: Buffer.byteLength(entry.content) };
+    }),
+    origin: { type: "test", label: label },
+    readText: function (path) {
+      return Promise.resolve(map.get(path));
+    }
+  };
+}
+
+test("pemasangan ZIP memakai pembaca arsip dan menampilkan isi paket", async function () {
+  const AM = boot();
+  const registry = fakeRegistry();
+  let promptInput = null;
+  let received = null;
+  const manifestText = JSON.stringify(baseManifest({ id: "acme.zip-page", name: "Modul ZIP" }));
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: null,
+    toast: function () {},
+    archive: {
+      readZip: function (buffer, options) {
+        received = { bytes: buffer.byteLength, name: options.name };
+        return Promise.resolve(
+          archiveSource(
+            [
+              { path: "paket/manifest.json", content: manifestText },
+              { path: "paket/dist/index.js", content: "export default 'zip';" }
+            ],
+            "ZIP · " + options.name
+          )
+        );
+      }
+    },
+    prompt: {
+      open: function (input) {
+        promptInput = input;
+        return Promise.resolve({
+          confirmed: true,
+          grants: AM.ModulePermissions.emptyGrants(input.manifest)
+        });
+      }
+    }
+  });
+
+  await page.handleZip({
+    name: "modul.zip",
+    size: 12,
+    arrayBuffer: function () {
+      return Promise.resolve(new ArrayBuffer(12));
+    }
+  });
+
+  assert.deepEqual(received, { bytes: 12, name: "modul.zip" });
+  assert.equal(registry.data.get("acme.zip-page").source, "export default 'zip';");
+  assert.equal(promptInput.package.origin, "ZIP · modul.zip");
+  assert.match(promptInput.package.meta, /2 berkas/);
+  assert.deepEqual(plain(promptInput.package.files), ["manifest.json", "dist/index.js"]);
+});
+
+test("pemasangan GitHub memakai pembaca arsip dan menyimpan entry point", async function () {
+  const AM = boot();
+  const registry = fakeRegistry();
+  let inputSeen = "";
+  const manifestText = JSON.stringify(baseManifest({ id: "acme.gh-page", name: "Modul GitHub" }));
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: null,
+    toast: function () {},
+    archive: {
+      readGitHub: function (value) {
+        inputSeen = value;
+        return Promise.resolve(
+          archiveSource(
+            [
+              { path: "manifest.json", content: manifestText },
+              { path: "dist/index.js", content: "export default 'github';" }
+            ],
+            "GitHub · acme/modul"
+          )
+        );
+      }
+    },
+    prompt: {
+      open: function (input) {
+        return Promise.resolve({
+          confirmed: true,
+          grants: AM.ModulePermissions.emptyGrants(input.manifest)
+        });
+      }
+    }
+  });
+
+  await page.handleGitHub("https://github.com/acme/modul");
+  assert.equal(inputSeen, "https://github.com/acme/modul");
+  assert.equal(registry.data.get("acme.gh-page").source, "export default 'github';");
+});
+
+test("pembaca arsip yang gagal menampilkan pesan tanpa menyimpan modul", async function () {
+  const AM = boot();
+  const registry = fakeRegistry();
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: null,
+    toast: function () {},
+    archive: {
+      readZip: function () {
+        return Promise.resolve({
+          ok: false,
+          errors: [{ field: "", message: "ZIP rusak." }],
+          files: []
+        });
+      }
+    }
+  });
+
+  await page.handleZip({
+    name: "rusak.zip",
+    size: 4,
+    arrayBuffer: function () {
+      return Promise.resolve(new ArrayBuffer(4));
+    }
+  });
+  assert.equal(registry.data.size, 0);
+  assert.match(page.state.message, /ZIP rusak/);
 });
 
 function fakeRuntimeFactory(AM) {

@@ -255,6 +255,36 @@
     return '<ul class="module-perm-list">' + rows + "</ul>";
   }
 
+  function packageHtml(pkg, esc) {
+    if (!isPlainObject(pkg)) return "";
+    const files = Array.isArray(pkg.files) ? pkg.files.slice(0, 8) : [];
+    return (
+      '<div class="module-prompt__package">' +
+      '<p class="module-prompt__package-title">Isi paket</p>' +
+      '<p class="module-prompt__package-origin">' +
+      esc(pkg.origin || "") +
+      "</p>" +
+      '<p class="module-prompt__package-meta">' +
+      esc(pkg.meta || "") +
+      "</p>" +
+      (files.length
+        ? '<ul class="module-prompt__files">' +
+          files
+            .map(function (path) {
+              return "<li><code>" + esc(path) + "</code></li>";
+            })
+            .join("") +
+          "</ul>"
+        : "") +
+      (Number(pkg.more) > 0
+        ? '<p class="module-prompt__package-more">+' +
+          esc(String(pkg.more)) +
+          " berkas lain</p>"
+        : "") +
+      "</div>"
+    );
+  }
+
   function open(options) {
     const opts = isPlainObject(options) ? options : {};
     const UI = opts.UI || AM.UI;
@@ -278,6 +308,7 @@
       (described.module.publisher ? " oleh " + esc(described.module.publisher) : "") +
       " meminta izin berikut. Lepas centang izin yang tidak kamu berikan; " +
       "modul tetap bisa dipasang dengan izin terbatas.</p>" +
+      packageHtml(opts.package, esc) +
       permissionRowsHtml(described, esc) +
       '<p class="module-prompt__note">Izin bisa diubah kapan saja di halaman ' +
       "pengelolaan modul. Modul berjalan di sandbox tanpa akses DOM, cookie, " +

@@ -34,8 +34,12 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Halaman pengelolaan modul (`/modules`, `js/module-page.js`): daftar modul terpasang, pasang dari folder lokal, aktif/nonaktif dengan sandbox, ubah izin, dan copot modul beserta data kecilnya; kartu menampilkan publisher, versi, entry point, dan status lifecycle.
 - Manager runtime modul (`js/module-runtime-manager.js`): satu pemilik runtime per sesi dengan `start`/`stop`/`stopAll`, batas 3 modul aktif (maksimum keras 5), pemulihan record `ready`/`starting` yang tertinggal, dan persistensi record setiap transisi. Runtime tidak lagi mati saat pengguna pindah rute.
 - Auto-start modul (`js/module-autostart.js`): modul yang ditandai pengguna lewat tombol **Mulai otomatis** dijalankan setelah boot, didahului pemulihan record, dengan toast ringkas dan tanpa menahan boot aplikasi. Modul tanpa `autoStart` tidak pernah dijalankan otomatis.
+- Pemasangan modul dari ZIP (`js/module-archive.js`): pembaca ZIP tanpa dependency yang menolak ZIP64, multi-disk, symlink, enkripsi, rasio kompresi ekstrem, dan arsip terpotong; hanya manifest dan entry point yang di-inflate, dengan verifikasi CRC32.
+- Pemasangan modul dari GitHub publik: URL repositori atau folder `/tree/<cabang>/<folder>` dibaca lewat REST API dan `raw.githubusercontent.com` tanpa token maupun kredensial, dengan batas 200 berkas/10 MiB dan pesan jelas saat kuota GitHub habis.
+- Pratinjau isi paket di dialog izin: sumber (folder/ZIP/GitHub), jumlah dan ukuran berkas, serta maksimal delapan nama entry sebelum pengguna menyetujui.
 
 ### Diubah
+- Halaman `/modules` menerima folder, berkas ZIP, atau repositori GitHub publik; ketiganya memakai validasi manifest, isi paket, dan izin yang sama.
 - Halaman `/modules` memakai manager runtime sesi yang sama dengan auto-start: pindah rute tidak menghentikan modul, dan status kartu dimuat ulang dari registry setiap kali runtime berubah.
 - Registry modul menyimpan preferensi `autoStart` sebagai field aditif (schema tetap 1); entri lama tetap valid dan dianggap tidak auto-start.
 - Host modul kini hanya merespons pesan `type: "request"`; handshake sandbox (`vinyl-sandbox-ready`, `vinyl-module-ready`, `vinyl-module-error`, `vinyl-runtime-error`) tidak lagi memicu respons error.

@@ -798,13 +798,22 @@
       "Modules run in an isolated iframe. Permissions are granted per module and can be revoked at any time.",
     "Muat ulang": "Reload",
     "Pasang dari folder": "Install from folder",
+    "Pasang ZIP": "Install ZIP",
+    "Pasang GitHub": "Install from GitHub",
+    "Pasang dari GitHub": "Install from GitHub",
+    "URL repositori": "Repository URL",
+    "Unduh": "Download",
+    "Isi paket": "Package contents",
+    "Membaca paket ZIP…": "Reading ZIP package…",
+    "Mengunduh paket dari GitHub…": "Downloading package from GitHub…",
     "Belum ada modul": "No modules yet",
     "Mulai otomatis": "Start automatically",
     "Jalankan otomatis saat Vinyl dibuka": "Start automatically when Vinyl opens",
     "Hingga 3 modul aktif dalam satu waktu.": "Up to 3 modules can run at once.",
     "1 modul dijalankan otomatis.": "1 module started automatically.",
     "Beberapa modul dijalankan otomatis.": "Some modules started automatically.",
-    "Pasang modul komunitas dari folder yang berisi": "Install a community module from a folder containing",
+    "Pasang modul komunitas dari folder, berkas ZIP, atau repositori GitHub publik yang berisi":
+      "Install a community module from a folder, ZIP file, or public GitHub repository containing",
     "dan entry point. Modul berjalan di sandbox tanpa akses DOM, cookie, atau berkas selain yang kamu izinkan.":
       "and an entry point. Modules run in a sandbox without access to the DOM, cookies, or files beyond what you allow.",
     "Pemasangan dari ZIP atau GitHub belum tersedia. Saat ini hanya folder lokal yang divalidasi manifest, isi paket, dan izinnya. Modul tidak bisa membaca berkas lain di perangkatmu.":

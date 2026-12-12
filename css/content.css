@@ -4252,6 +4252,8 @@
 .module-toolbar__actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 
