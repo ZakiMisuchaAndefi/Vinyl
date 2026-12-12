@@ -78,6 +78,85 @@
     }
   }
 
+  // Encoder UTF-8 kecil agar checksum tidak bergantung pada TextEncoder dan
+  // tetap sama di peramban maupun lingkungan uji.
+  function utf8Bytes(value) {
+    const raw = String(value == null ? "" : value);
+    const bytes = [];
+    for (let index = 0; index < raw.length; index += 1) {
+      const code = raw.charCodeAt(index);
+      if (code < 0x80) {
+        bytes.push(code);
+      } else if (code < 0x800) {
+        bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+      } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < raw.length) {
+        const next = raw.charCodeAt(index + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          const point = 0x10000 + ((code - 0xd800) << 10) + (next - 0xdc00);
+          bytes.push(
+            0xf0 | (point >> 18),
+            0x80 | ((point >> 12) & 0x3f),
+            0x80 | ((point >> 6) & 0x3f),
+            0x80 | (point & 0x3f)
+          );
+          index += 1;
+        } else {
+          bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+        }
+      } else {
+        bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+      }
+    }
+    return new Uint8Array(bytes);
+  }
+
+  function cryptoObject() {
+    if (typeof crypto !== "undefined" && crypto) return crypto;
+    if (typeof window !== "undefined" && window && window.crypto) return window.crypto;
+    return null;
+  }
+
+  // Checksum manifest adalah checksum byte entry point yang disimpan (UTF-8).
+  // Bila WebCrypto tidak tersedia, verifikasi gagal tertutup, bukan dilewati.
+  async function verifySourceChecksum(manifest, sourceText) {
+    const checksum = manifest && manifest.checksum;
+    if (!checksum) return { ok: true, skipped: true };
+    const algorithm = text(checksum.algorithm).toLowerCase();
+    const expected = text(checksum.value).toLowerCase();
+    if (algorithm !== "sha256" && algorithm !== "sha512") {
+      return { ok: false, error: "Algoritma checksum manifest tidak didukung." };
+    }
+    const object = cryptoObject();
+    if (!object || !object.subtle || typeof object.subtle.digest !== "function") {
+      return {
+        ok: false,
+        error: "Verifikasi checksum tidak tersedia di peramban ini. Modul tidak dipasang."
+      };
+    }
+    let digest;
+    try {
+      digest = await object.subtle.digest(
+        algorithm === "sha512" ? "SHA-512" : "SHA-256",
+        utf8Bytes(sourceText)
+      );
+    } catch (error) {
+      return { ok: false, error: "Checksum entry point gagal dihitung." };
+    }
+    const view = new Uint8Array(digest);
+    let hex = "";
+    for (let index = 0; index < view.length; index += 1) {
+      hex += view[index].toString(16).padStart(2, "0");
+    }
+    if (hex !== expected) {
+      return {
+        ok: false,
+        error:
+          "Checksum entry point tidak cocok. Paket mungkin berubah atau manifest tidak sesuai."
+      };
+    }
+    return { ok: true };
+  }
+
   // Kesehatan di sini bukan tebakan: runtime yang aktif harus berada pada fase
   // `ready` (ping sandbox sudah dijawab). State `failed` selalu menang agar
   // error terakhir tetap terlihat meski runtime sudah dibersihkan.
@@ -1028,6 +1107,11 @@
         fail("Entry point melebihi " + formatBytes(MAX_SOURCE_CHARS) + ".");
         return;
       }
+      const checksum = await verifySourceChecksum(manifest, sourceText);
+      if (!checksum.ok) {
+        fail(checksum.error);
+        return;
+      }
 
       const existing = await registry.get(manifest.id);
       if (existing && existing.ok) {
@@ -1340,6 +1424,7 @@
     MAX_INSTALL_BYTES: MAX_INSTALL_BYTES,
     statusOf: statusOf,
     healthOf: healthOf,
+    verifySourceChecksum: verifySourceChecksum,
     detailHTML: detailHTML,
     cardHTML: cardHTML,
     listHTML: listHTML,

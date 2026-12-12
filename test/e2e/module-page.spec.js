@@ -16,6 +16,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
+const nodeCrypto = require("node:crypto");
 const { test, expect } = require("@playwright/test");
 
 const FIXTURE = path.join(__dirname, "fixtures", "module-install");
@@ -87,6 +88,7 @@ function buildZip(entries) {
 }
 
 function zipFixture() {
+  const source = 'export default "zip";';
   const manifest = {
     schemaVersion: 1,
     id: ZIP_ID,
@@ -102,11 +104,14 @@ function zipFixture() {
     ],
     platforms: ["web", "desktop"],
     license: "MIT",
-    checksum: { algorithm: "sha256", value: "0".repeat(64) }
+    checksum: {
+      algorithm: "sha256",
+      value: nodeCrypto.createHash("sha256").update(source, "utf8").digest("hex")
+    }
   };
   const buffer = buildZip([
     { name: "modul-e2e/manifest.json", data: JSON.stringify(manifest) },
-    { name: "modul-e2e/dist/index.js", data: 'export default "zip";' }
+    { name: "modul-e2e/dist/index.js", data: source }
   ]);
   const file = path.join(__dirname, "..", "..", "test-results", "module-e2e.zip");
   fs.mkdirSync(path.dirname(file), { recursive: true });

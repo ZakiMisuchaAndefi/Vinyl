@@ -64,7 +64,8 @@ Tidak ada dependency baru. ZIP dibaca dengan API peramban yang sudah ada
 ## 5. Batas dan keamanan
 
 - Semua sumber memakai validator yang sama, termasuk checksum wajib di
-  manifest (keberadaan/format; verifikasi byte belum dilakukan).
+  manifest. Byte entry point diverifikasi terhadap checksum sebelum disimpan
+  (lihat `53-module-checksum.md`).
 - ZIP tidak pernah diekstrak ke disk; hanya dua berkas yang dibaca ke memori.
 - Path traversal, symlink, enkripsi, ZIP64, rasio kompresi ekstrem, dan
   dekompresi melebihi metadata ditolak sebelum kode dijalankan.
@@ -94,8 +95,6 @@ Hasil (11 Desember 2026):
 
 ## 7. Risiko dan batasan
 
-- Pemeriksaan checksum terhadap byte entry point belum dilakukan; manifest
-  tetap wajib mencantumkan checksum.
 - Modul multi-berkas yang mengimpor berkas relatif belum didukung karena
   registry hanya menyimpan satu entry point (sama seperti pemasangan folder).
 - Pemasangan GitHub bergantung pada kuota REST API tanpa token (60 permintaan
@@ -106,6 +105,7 @@ Hasil (11 Desember 2026):
 ## 8. Langkah berikutnya
 
 1. Verifikasi checksum byte entry point sebelum menyimpan.
+   **Selesai** di `53-module-checksum.md`.
 2. Dukungan paket multi-berkas (menyimpan seluruh entry yang diizinkan) atau
    aturan bundel satu berkas yang eksplisit.
 3. Halaman detail modul: log, health, ukuran penyimpanan, dan pembersihan data.

@@ -4,8 +4,17 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const nodeCrypto = require("node:crypto");
 
 const ROOT = path.join(__dirname, "..");
+
+function sha256(value) {
+  return nodeCrypto.createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function sha512(value) {
+  return nodeCrypto.createHash("sha512").update(value, "utf8").digest("hex");
+}
 const SOURCES = [
   "js/module-manifest.js",
   "js/module-package.js",
@@ -24,7 +33,7 @@ const SOURCES = [
 
 function boot() {
   const window = {};
-  const sandbox = { window: window, console: console };
+  const sandbox = { window: window, console: console, crypto: nodeCrypto.webcrypto };
   vm.createContext(sandbox);
   SOURCES.forEach(function (entry) {
     vm.runInContext(entry.source, sandbox, { filename: entry.file });
@@ -47,7 +56,7 @@ function baseManifest(overrides) {
       permissions: [],
       platforms: ["web"],
       license: "MIT",
-      checksum: { algorithm: "sha256", value: "a".repeat(64) }
+      checksum: { algorithm: "sha256", value: sha256("export default 1;") }
     },
     overrides || {}
   );
@@ -259,7 +268,8 @@ test("izin yang tidak dipilih menyimpan modul sebagai permission-pending", async
 
   const manifest = baseManifest({
     id: "acme.pending",
-    permissions: [{ name: "library.read", scopes: [], reason: "Menampilkan rekomendasi." }]
+    permissions: [{ name: "library.read", scopes: [], reason: "Menampilkan rekomendasi." }],
+    checksum: { algorithm: "sha256", value: sha256("export default 2;") }
   });
   await page.handleInstall([
     fileEntry("manifest.json", "pending/manifest.json", JSON.stringify(manifest)),
@@ -309,7 +319,13 @@ test("pemasangan ZIP memakai pembaca arsip dan menampilkan isi paket", async fun
   const registry = fakeRegistry();
   let promptInput = null;
   let received = null;
-  const manifestText = JSON.stringify(baseManifest({ id: "acme.zip-page", name: "Modul ZIP" }));
+  const manifestText = JSON.stringify(
+    baseManifest({
+      id: "acme.zip-page",
+      name: "Modul ZIP",
+      checksum: { algorithm: "sha256", value: sha256("export default 'zip';") }
+    })
+  );
   const page = AM.ModulePage.create({
     registry: registry,
     backend: null,
@@ -358,7 +374,13 @@ test("pemasangan GitHub memakai pembaca arsip dan menyimpan entry point", async 
   const AM = boot();
   const registry = fakeRegistry();
   let inputSeen = "";
-  const manifestText = JSON.stringify(baseManifest({ id: "acme.gh-page", name: "Modul GitHub" }));
+  const manifestText = JSON.stringify(
+    baseManifest({
+      id: "acme.gh-page",
+      name: "Modul GitHub",
+      checksum: { algorithm: "sha256", value: sha256("export default 'github';") }
+    })
+  );
   const page = AM.ModulePage.create({
     registry: registry,
     backend: null,
@@ -487,6 +509,54 @@ test("tombol mulai otomatis menyimpan preferensi ke registry", async function ()
 
   await page.toggleAutoStart(module.id);
   assert.equal(registry.data.get(module.id).autoStart, false);
+});
+
+test("checksum byte entry point diverifikasi untuk sha256 dan sha512", async function () {
+  const AM = boot();
+  const source = "export default 'halo';";
+  const sha256Result = await AM.ModulePage.verifySourceChecksum(
+    { checksum: { algorithm: "sha256", value: sha256(source) } },
+    source
+  );
+  assert.equal(sha256Result.ok, true);
+  const sha512Result = await AM.ModulePage.verifySourceChecksum(
+    { checksum: { algorithm: "sha512", value: sha512(source) } },
+    source
+  );
+  assert.equal(sha512Result.ok, true);
+});
+
+test("checksum yang tidak cocok menolak pemasangan tanpa menyimpan modul", async function () {
+  const AM = boot();
+  const registry = fakeRegistry();
+  let promptCalls = 0;
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: null,
+    toast: function () {},
+    prompt: {
+      open: function (input) {
+        promptCalls += 1;
+        return Promise.resolve({
+          confirmed: true,
+          grants: AM.ModulePermissions.emptyGrants(input.manifest)
+        });
+      }
+    }
+  });
+
+  const manifest = baseManifest({
+    id: "acme.badsum",
+    checksum: { algorithm: "sha256", value: sha256("isi lain") }
+  });
+  await page.handleInstall([
+    fileEntry("manifest.json", "badsum/manifest.json", JSON.stringify(manifest)),
+    fileEntry("index.js", "badsum/dist/index.js", "export default 1;")
+  ]);
+
+  assert.equal(promptCalls, 0);
+  assert.equal(registry.data.size, 0);
+  assert.match(page.state.message, /Checksum entry point tidak cocok/);
 });
 
 function memoryBackend(initial) {
