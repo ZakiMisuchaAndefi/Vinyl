@@ -37,8 +37,10 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Pemasangan modul dari ZIP (`js/module-archive.js`): pembaca ZIP tanpa dependency yang menolak ZIP64, multi-disk, symlink, enkripsi, rasio kompresi ekstrem, dan arsip terpotong; hanya manifest dan entry point yang di-inflate, dengan verifikasi CRC32.
 - Pemasangan modul dari GitHub publik: URL repositori atau folder `/tree/<cabang>/<folder>` dibaca lewat REST API dan `raw.githubusercontent.com` tanpa token maupun kredensial, dengan batas 200 berkas/10 MiB dan pesan jelas saat kuota GitHub habis.
 - Pratinjau isi paket di dialog izin: sumber (folder/ZIP/GitHub), jumlah dan ukuran berkas, serta maksimal delapan nama entry sebelum pengguna menyetujui.
+- Detail diagnosis per modul di halaman `/modules`: kesehatan runtime (fase siap/ping), pemakaian penyimpanan per namespace, dan 20 entri log sesi terakhir, dengan tombol **Bersihkan data** dan **Bersihkan log**. Tidak ada data yang diunggah.
 
 ### Diubah
+- Log host dan loader kini berbagi satu buffer per modul lewat `AM.ModuleLog.loggerFor()`, sehingga halaman diagnosis melihat seluruh kejadian sesi, bukan hanya milik salah satu lapisan.
 - Halaman `/modules` menerima folder, berkas ZIP, atau repositori GitHub publik; ketiganya memakai validasi manifest, isi paket, dan izin yang sama.
 - Halaman `/modules` memakai manager runtime sesi yang sama dengan auto-start: pindah rute tidak menghentikan modul, dan status kartu dimuat ulang dari registry setiap kali runtime berubah.
 - Registry modul menyimpan preferensi `autoStart` sebagai field aditif (schema tetap 1); entri lama tetap valid dan dianggap tidak auto-start.

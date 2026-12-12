@@ -11,6 +11,8 @@ const SOURCES = [
   "js/module-package.js",
   "js/module-permissions.js",
   "js/module-lifecycle.js",
+  "js/module-storage.js",
+  "js/module-log.js",
   "js/module-runtime.js",
   "js/module-installer.js",
   "js/module-runtime-manager.js",
@@ -485,4 +487,133 @@ test("tombol mulai otomatis menyimpan preferensi ke registry", async function ()
 
   await page.toggleAutoStart(module.id);
   assert.equal(registry.data.get(module.id).autoStart, false);
+});
+
+function memoryBackend(initial) {
+  const data = new Map(Object.entries(initial || {}));
+  return {
+    data: data,
+    getItem: function (key) {
+      return data.has(key) ? data.get(key) : null;
+    },
+    setItem: function (key, value) {
+      data.set(key, String(value));
+    },
+    removeItem: function (key) {
+      data.delete(key);
+    },
+    keys: function () {
+      return Array.from(data.keys());
+    }
+  };
+}
+
+test("healthOf membedakan runtime siap dan record gagal", function () {
+  const AM = boot();
+  assert.equal(
+    AM.ModulePage.healthOf({ record: { state: "ready" } }, { phase: "ready" }).label,
+    "Sehat"
+  );
+  assert.equal(
+    AM.ModulePage.healthOf({ record: { state: "ready" } }, { phase: "starting" }).label,
+    "Memulai"
+  );
+  const failed = AM.ModulePage.healthOf(
+    { record: { state: "failed", error: "ping gagal" } },
+    null
+  );
+  assert.equal(failed.tone, "error");
+  assert.equal(failed.detail, "ping gagal");
+  assert.equal(
+    AM.ModulePage.healthOf({ record: { state: "disabled" } }, null).label,
+    "Tidak berjalan"
+  );
+});
+
+test("detail modul menampilkan kesehatan, penyimpanan, dan log yang di-escape", function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  const details = {
+    health: { tone: "ready", label: "Sehat", detail: "Runtime menjawab ping sandbox." },
+    storage: { keys: 2, usage: 64, quota: 256 * 1024 },
+    logs: {
+      available: true,
+      total: 2,
+      entries: [
+        {
+          at: 1000,
+          level: "info",
+          message: "Modul siap.",
+          detail: null
+        },
+        {
+          at: 2000,
+          level: "warn",
+          message: '<img src=x onerror="alert(1)">',
+          detail: null
+        }
+      ]
+    }
+  };
+  const html = AM.ModulePage.detailHTML(module, details);
+  assert.match(html, /data-module-detail="acme\.page"/);
+  assert.match(html, /Sehat/);
+  assert.match(html, /2 kunci/);
+  assert.match(html, /Modul siap\./);
+  assert.match(html, /data-module-action="clear-storage"/);
+  assert.match(html, /data-module-action="clear-log"/);
+  assert.equal(html.includes('<img src=x'), false);
+  assert.match(html, /&lt;img src=x/);
+});
+
+test("daftar memperluas detail dan menandai tombol tutup", function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  const details = new Map([
+    [
+      module.id,
+      {
+        health: { tone: "idle", label: "Tidak berjalan", detail: "Aktifkan modul." },
+        storage: { keys: 0, usage: 0, quota: 256 * 1024 },
+        logs: { available: false, total: 0, entries: [] }
+      }
+    ]
+  ]);
+  const html = AM.ModulePage.listHTML(
+    { modules: [module], loading: false },
+    { expandedIds: new Set([module.id]), details: details }
+  );
+  assert.match(html, /data-module-detail="acme\.page"/);
+  assert.match(html, /data-module-action="detail"/);
+  assert.match(html, />Tutup</);
+  assert.match(html, /Belum ada log\. Jalankan modul/);
+});
+
+test("membersihkan penyimpanan dan log hanya untuk modul yang dipilih", async function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  const registry = fakeRegistry([module]);
+  const backend = memoryBackend({
+    "vinyl.module.v1:acme.page:prefs": '{"theme":"gelap"}',
+    "vinyl.module.v1:lain:prefs": '{"theme":"terang"}'
+  });
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: backend,
+    toast: function () {},
+    confirm: function () {
+      return Promise.resolve(true);
+    }
+  });
+
+  const logger = AM.ModuleLog.loggerFor(module.id);
+  logger.info("halo");
+  assert.equal(logger.count(), 1);
+
+  await page.clearStorage(module.id);
+  assert.equal(backend.data.has("vinyl.module.v1:acme.page:prefs"), false);
+  assert.equal(backend.data.has("vinyl.module.v1:lain:prefs"), true);
+
+  page.clearLog(module.id);
+  assert.equal(logger.count(), 0);
 });

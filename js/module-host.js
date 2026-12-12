@@ -164,11 +164,15 @@
     }
     if (
       AM.ModuleLog &&
-      typeof AM.ModuleLog.createLogger === "function" &&
       manifest &&
       text(manifest.id)
     ) {
-      return AM.ModuleLog.createLogger(text(manifest.id), { minLevel: "info" });
+      if (typeof AM.ModuleLog.loggerFor === "function") {
+        return AM.ModuleLog.loggerFor(text(manifest.id), { minLevel: "info" });
+      }
+      if (typeof AM.ModuleLog.createLogger === "function") {
+        return AM.ModuleLog.createLogger(text(manifest.id), { minLevel: "info" });
+      }
     }
     return null;
   }

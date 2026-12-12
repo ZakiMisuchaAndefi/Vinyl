@@ -9,6 +9,10 @@
 
    Bukan crash reporter dan tidak mengunggah apa pun. Pemanggil bisa membaca
    `entries()` untuk halaman diagnosis atau menyambungkannya ke log desktop.
+
+   `loggerFor()` menyimpan satu logger per modul agar host, loader, dan halaman
+   diagnosis melihat buffer yang sama. Registry dibatasi 50 modul dan tidak
+   pernah menyimpan detail mentah di luar buffer yang sudah disanitasi.
    ========================================================================== */
 
 (function (AM) {
@@ -18,6 +22,7 @@
   const WEIGHT = Object.freeze({ debug: 0, info: 1, warn: 2, error: 3 });
   const DEFAULT_MAX_ENTRIES = 200;
   const MAX_ENTRIES_LIMIT = 1000;
+  const MAX_LOGGERS = 50;
   const MAX_MESSAGE = 500;
   const MAX_STRING = 300;
   const MAX_KEYS = 30;
@@ -189,14 +194,47 @@
     };
   }
 
+  const loggers = new Map();
+
+  // Satu logger per modul untuk seluruh sesi. Host dan loader memakai ini agar
+  // halaman diagnosis tidak hanya melihat sebagian kejadian.
+  function loggerFor(moduleId, options) {
+    const id = text(moduleId);
+    if (!id) return null;
+    const existing = loggers.get(id);
+    if (existing) return existing;
+    const logger = createLogger(id, options);
+    if (!logger) return null;
+    if (loggers.size >= MAX_LOGGERS) {
+      const oldest = loggers.keys().next().value;
+      if (oldest !== undefined) loggers.delete(oldest);
+    }
+    loggers.set(id, logger);
+    return logger;
+  }
+
+  // Hanya membaca logger yang sudah ada; membuka halaman detail tidak boleh
+  // membuat buffer baru yang tampak seolah modul pernah berjalan.
+  function peekLogger(moduleId) {
+    return loggers.get(text(moduleId)) || null;
+  }
+
+  function resetLoggers() {
+    loggers.clear();
+  }
+
   AM.ModuleLog = {
     LEVELS: LEVELS,
     DEFAULT_MAX_ENTRIES: DEFAULT_MAX_ENTRIES,
     MAX_ENTRIES_LIMIT: MAX_ENTRIES_LIMIT,
+    MAX_LOGGERS: MAX_LOGGERS,
     redactText: redactText,
     sanitize: function (value) {
       return sanitize(value, [], 0);
     },
-    createLogger: createLogger
+    createLogger: createLogger,
+    loggerFor: loggerFor,
+    peekLogger: peekLogger,
+    resetLoggers: resetLoggers
   };
 })(window.AM = window.AM || {});

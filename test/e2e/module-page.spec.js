@@ -180,6 +180,16 @@ test("halaman modul memasang, mengaktifkan, mengubah izin, dan mencopot modul", 
   await expect(card.locator(".module-status")).toHaveText("Aktif");
   await expect(page.locator('iframe[sandbox="allow-scripts"]')).toHaveCount(1);
 
+  // Detail: kesehatan runtime, penyimpanan, dan log sesi terlihat.
+  await card.getByRole("button", { name: "Detail" }).click();
+  const detail = card.locator('[data-module-detail="' + MODULE_ID + '"]');
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText("Sehat");
+  await expect(detail).toContainText("Modul siap.");
+  await expect(detail).toContainText("0 kunci");
+  await card.getByRole("button", { name: "Tutup" }).click();
+  await expect(detail).toHaveCount(0);
+
   // Nyalakan auto-start, lalu nonaktifkan modul untuk menguji pemulihan.
   const autoButton = card.getByRole("button", { name: "Mulai otomatis" });
   await expect(autoButton).toHaveAttribute("aria-pressed", "false");

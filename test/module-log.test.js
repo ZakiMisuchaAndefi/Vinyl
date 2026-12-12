@@ -220,3 +220,20 @@ test("recent, export, dan clear bekerja", function () {
   assert.equal(logger.count(), 0);
   assert.deepEqual(Array.from(logger.entries()), []);
 });
+
+test("loggerFor berbagi buffer per modul dan peekLogger tidak membuat logger", function () {
+  const log = boot();
+  assert.equal(log.peekLogger("acme.shared"), null);
+
+  const first = log.loggerFor("acme.shared");
+  const second = log.loggerFor("acme.shared");
+  assert.ok(first);
+  assert.equal(first, second);
+  first.info("halo");
+  assert.equal(log.peekLogger("acme.shared").count(), 1);
+  assert.equal(log.peekLogger("acme.lain"), null);
+
+  assert.equal(log.loggerFor("../evil"), null);
+  log.resetLoggers();
+  assert.equal(log.peekLogger("acme.shared"), null);
+});

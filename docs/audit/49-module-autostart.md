@@ -99,5 +99,6 @@ Hasil (11 Desember 2026):
 
 1. Pemasangan ZIP dan GitHub. **Selesai** di `50-module-archive.md`.
 2. Halaman detail modul: log, health, ukuran penyimpanan, dan pembersihan data.
+   **Selesai** di `51-module-detail.md`.
 3. Watchdog untuk modul yang berulang gagal setelah aktif.
 4. Penandatanganan paket komunitas dan kebijakan kurasi.

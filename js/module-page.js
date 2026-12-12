@@ -64,6 +64,179 @@
     }
   }
 
+  function formatTime(value) {
+    const time = Number(value) || 0;
+    if (!time) return "";
+    try {
+      return new Date(time).toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    } catch (error) {
+      return "";
+    }
+  }
+
+  // Kesehatan di sini bukan tebakan: runtime yang aktif harus berada pada fase
+  // `ready` (ping sandbox sudah dijawab). State `failed` selalu menang agar
+  // error terakhir tetap terlihat meski runtime sudah dibersihkan.
+  function healthOf(module, runtime) {
+    const record = (module && module.record) || {};
+    if (text(record.state) === "failed") {
+      return {
+        tone: "error",
+        label: "Bermasalah",
+        detail: text(record.error) || "Modul gagal dijalankan."
+      };
+    }
+    if (runtime) {
+      const phase = text(runtime.phase);
+      if (phase === "ready") {
+        return {
+          tone: "ready",
+          label: "Sehat",
+          detail: "Runtime menjawab ping sandbox."
+        };
+      }
+      if (phase === "starting") {
+        return {
+          tone: "pending",
+          label: "Memulai",
+          detail: "Menunggu ping sandbox."
+        };
+      }
+      return {
+        tone: "error",
+        label: "Bermasalah",
+        detail: "Runtime tidak berada pada fase siap."
+      };
+    }
+    if (text(record.state) === "permission-pending") {
+      return {
+        tone: "pending",
+        label: "Menunggu izin",
+        detail: "Kesehatan diuji setelah izin lengkap."
+      };
+    }
+    return {
+      tone: "idle",
+      label: "Tidak berjalan",
+      detail: "Aktifkan modul untuk menguji kesehatan runtime."
+    };
+  }
+
+  function storageInfo(moduleId, backend) {
+    const api = AM.ModuleStorage;
+    if (!api || typeof api.createStore !== "function" || !backend) return null;
+    const store = api.createStore({ moduleId: moduleId, backend: backend });
+    if (!store) return null;
+    const keys = store.keys();
+    return {
+      keys: keys.length,
+      usage: store.usage(),
+      quota: store.quota
+    };
+  }
+
+  function logsOf(moduleId) {
+    const api = AM.ModuleLog;
+    const logger =
+      api && typeof api.peekLogger === "function" ? api.peekLogger(moduleId) : null;
+    if (!logger) return { available: false, total: 0, entries: [] };
+    return {
+      available: true,
+      total: logger.count(),
+      entries: logger.recent(20)
+    };
+  }
+
+  function logListHTML(logs) {
+    if (!logs || !logs.available) {
+      return '<p class="module-detail__empty">Belum ada log. Jalankan modul untuk mulai mencatat.</p>';
+    }
+    if (!logs.entries || !logs.entries.length) {
+      return '<p class="module-detail__empty">Belum ada entri log pada sesi ini.</p>';
+    }
+    return (
+      '<ol class="module-log" aria-label="Log modul">' +
+      logs.entries
+        .map(function (entry) {
+          return (
+            '<li class="module-log__item module-log__item--' +
+            esc(entry.level) +
+            '">' +
+            '<span class="module-log__time">' +
+            esc(formatTime(entry.at)) +
+            "</span>" +
+            '<span class="module-log__level">' +
+            esc(entry.level) +
+            "</span>" +
+            '<span class="module-log__message">' +
+            esc(entry.message) +
+            "</span>" +
+            "</li>"
+          );
+        })
+        .join("") +
+      "</ol>"
+    );
+  }
+
+  function detailHTML(module, details) {
+    const id = text(module && module.id);
+    const data = details || {};
+    const health = data.health || {
+      tone: "idle",
+      label: "Tidak diketahui",
+      detail: "Aktifkan modul untuk menguji kesehatan runtime."
+    };
+    const storage = data.storage;
+    const logs = data.logs || { available: false, total: 0, entries: [] };
+    const storageText = storage
+      ? storage.keys + " kunci · " + formatBytes(storage.usage) + " / " + formatBytes(storage.quota)
+      : "Penyimpanan modul tidak tersedia.";
+    return (
+      '<section class="module-detail" data-module-detail="' +
+      esc(id) +
+      '" aria-label="Detail modul">' +
+      '<div class="module-detail__grid">' +
+      '<div class="module-detail__block">' +
+      "<h3>Kesehatan</h3>" +
+      '<p><span class="module-status module-status--' +
+      esc(health.tone) +
+      '">' +
+      esc(health.label) +
+      "</span></p>" +
+      '<p class="module-detail__text">' +
+      esc(health.detail) +
+      "</p>" +
+      "</div>" +
+      '<div class="module-detail__block">' +
+      "<h3>Penyimpanan</h3>" +
+      '<p class="module-detail__text" data-module-storage>' +
+      esc(storageText) +
+      "</p>" +
+      actionButton("Bersihkan data", "clear-storage", id, {
+        disabled: !storage || !storage.keys
+      }) +
+      "</div>" +
+      "</div>" +
+      '<div class="module-detail__block">' +
+      '<div class="module-detail__head">' +
+      "<h3>Log sesi</h3>" +
+      actionButton("Bersihkan log", "clear-log", id, {
+        disabled: !logs.available || !logs.total
+      }) +
+      "</div>" +
+      logListHTML(logs) +
+      "</div>" +
+      '<p class="module-detail__note">Log dan data di atas hanya ada di perangkat ini. ' +
+      "Tidak ada log yang diunggah.</p>" +
+      "</section>"
+    );
+  }
+
   function statusOf(record, active) {
     const state = text(record && record.state);
     if (active) {
@@ -222,10 +395,12 @@
         primary: !opts.active,
         disabled: busy
       }) +
+      actionButton(opts.expanded ? "Tutup" : "Detail", "detail", id, {}) +
       actionButton("Izin", "permissions", id, { disabled: busy }) +
       actionButton("Hapus", "remove", id, { disabled: busy }) +
       "</div>" +
       "</div>" +
+      (opts.details ? detailHTML(module, opts.details) : "") +
       "</article>"
     );
   }
@@ -265,7 +440,9 @@
           .map(function (module) {
             return cardHTML(module, {
               active: opts.activeIds ? opts.activeIds.has(module.id) : false,
-              busy: busy.has(module.id)
+              busy: busy.has(module.id),
+              expanded: opts.expandedIds ? opts.expandedIds.has(module.id) : false,
+              details: opts.details ? opts.details.get(module.id) : null
             });
           })
           .join("") +
@@ -438,11 +615,29 @@
 
     const state = { modules: [], invalid: 0, loading: true, error: "", message: "" };
     const busy = new Set();
+    const expanded = new Set();
     let root = null;
     let unsubscribe = null;
 
     function activeIds() {
       return manager.activeIds();
+    }
+
+    function detailsMap() {
+      const map = new Map();
+      if (!expanded.size) return map;
+      expanded.forEach(function (id) {
+        const module = state.modules.find(function (item) {
+          return item.id === id;
+        });
+        if (!module) return;
+        map.set(id, {
+          health: healthOf(module, manager.getRuntime(id)),
+          storage: storageInfo(id, backend),
+          logs: logsOf(id)
+        });
+      });
+      return map;
     }
 
     function render() {
@@ -452,7 +647,12 @@
         focused && root.contains(focused)
           ? focused.getAttribute("data-module-action") || ""
           : "";
-      root.innerHTML = listHTML(state, { busy: busy, activeIds: activeIds() });
+      root.innerHTML = listHTML(state, {
+        busy: busy,
+        activeIds: activeIds(),
+        expandedIds: expanded,
+        details: detailsMap()
+      });
       if (focusId) {
         const next = root.querySelector('[data-module-action="' + focusId + '"]');
         if (next && typeof next.focus === "function") next.focus();
@@ -471,6 +671,14 @@
       state.modules = result.modules || [];
       state.invalid = Number(result.invalid) || 0;
       state.error = "";
+      const ids = new Set(
+        state.modules.map(function (module) {
+          return module.id;
+        })
+      );
+      expanded.forEach(function (id) {
+        if (!ids.has(id)) expanded.delete(id);
+      });
       render();
       return result;
     }
@@ -478,6 +686,67 @@
     function setMessage(message) {
       state.message = text(message);
       render();
+    }
+
+    function toggleDetail(id) {
+      if (expanded.has(id)) expanded.delete(id);
+      else expanded.add(id);
+      render();
+    }
+
+    function clearLog(id) {
+      const api = AM.ModuleLog;
+      const logger =
+        api && typeof api.peekLogger === "function" ? api.peekLogger(id) : null;
+      if (logger && typeof logger.clear === "function") logger.clear();
+      render();
+    }
+
+    async function clearStorage(id) {
+      if (busy.has(id)) return;
+      const module = await loadModule(id).catch(function () {
+        return null;
+      });
+      if (!module) return;
+      const name = module.manifest.name || id;
+      let confirmed = true;
+      if (typeof opts.confirm === "function") {
+        confirmed = await opts.confirm(module);
+      } else if (AM.UI && typeof AM.UI.confirm === "function") {
+        confirmed = await AM.UI.confirm({
+          title: "Bersihkan data modul?",
+          message:
+            "Data kecil milik " +
+            name +
+            " akan dihapus dari perangkat ini. Modul yang sedang aktif " +
+            "bisa menulis data baru setelah ini.",
+          confirmLabel: "Bersihkan data",
+          danger: true
+        });
+      }
+      if (!confirmed) return;
+
+      busy.add(id);
+      try {
+        const info = storageInfo(id, backend);
+        if (!info) throw new Error("Penyimpanan modul tidak tersedia.");
+        if (!backend || !AM.ModuleStorage || typeof AM.ModuleStorage.createStore !== "function") {
+          throw new Error("Penyimpanan modul tidak tersedia.");
+        }
+        const store = AM.ModuleStorage.createStore({ moduleId: id, backend: backend });
+        if (!store || typeof store.clear !== "function") {
+          throw new Error("Penyimpanan modul tidak tersedia.");
+        }
+        store.clear();
+        notify("Data modul dibersihkan.", { icon: "check" });
+      } catch (error) {
+        notify((error && error.message) || "Gagal membersihkan data modul.", {
+          type: "error"
+        });
+      } finally {
+        busy.delete(id);
+        await refresh();
+      }
     }
 
     async function loadModule(id) {
@@ -945,6 +1214,9 @@
       if (action === "enable") await enable(id);
       else if (action === "disable") await disable(id);
       else if (action === "autostart") await toggleAutoStart(id);
+      else if (action === "detail") toggleDetail(id);
+      else if (action === "clear-log") clearLog(id);
+      else if (action === "clear-storage") await clearStorage(id);
       else if (action === "permissions") await editPermissions(id);
       else if (action === "remove") await removeModule(id);
     }
@@ -1030,6 +1302,9 @@
       enable: enable,
       disable: disable,
       toggleAutoStart: toggleAutoStart,
+      toggleDetail: toggleDetail,
+      clearLog: clearLog,
+      clearStorage: clearStorage,
       editPermissions: editPermissions,
       remove: removeModule,
       handleInstall: handleInstall,
@@ -1064,6 +1339,8 @@
     MAX_INSTALL_FILES: MAX_INSTALL_FILES,
     MAX_INSTALL_BYTES: MAX_INSTALL_BYTES,
     statusOf: statusOf,
+    healthOf: healthOf,
+    detailHTML: detailHTML,
     cardHTML: cardHTML,
     listHTML: listHTML,
     create: create,
