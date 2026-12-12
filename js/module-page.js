@@ -110,6 +110,74 @@
     return new Uint8Array(bytes);
   }
 
+  // Registry hanya menyimpan satu berkas entry point. Impor relatif atau paket
+  // akan gagal di sandbox, jadi ditolak lebih awal dengan pesan yang jelas.
+  // Bundel (esbuild/rollup) menghasilkan kode tanpa impor dan tetap didukung.
+  function stripComments(sourceText) {
+    const source = String(sourceText == null ? "" : sourceText);
+    let out = "";
+    let quote = "";
+    let index = 0;
+    while (index < source.length) {
+      const char = source.charAt(index);
+      const next = source.charAt(index + 1);
+      if (quote) {
+        out += char;
+        if (char === "\\") {
+          index += 1;
+          if (index < source.length) out += source.charAt(index);
+        } else if (char === quote) {
+          quote = "";
+        }
+        index += 1;
+        continue;
+      }
+      if (char === "'" || char === '"' || char === "`") {
+        quote = char;
+        out += char;
+        index += 1;
+        continue;
+      }
+      if (char === "/" && next === "/") {
+        while (index < source.length && source.charAt(index) !== "\n") index += 1;
+        continue;
+      }
+      if (char === "/" && next === "*") {
+        index += 2;
+        while (
+          index < source.length &&
+          !(source.charAt(index) === "*" && source.charAt(index + 1) === "/")
+        ) {
+          index += 1;
+        }
+        index += 2;
+        continue;
+      }
+      out += char;
+      index += 1;
+    }
+    return out;
+  }
+
+  function externalImportOf(sourceText) {
+    const source = stripComments(sourceText);
+    const patterns = [
+      /(?:^|[^\w$.])import\s+(?:[^;'"()]*?\s+from\s+)?["']([^"']+)["']/g,
+      /(?:^|[^\w$.])export\s+(?:[^;'"()]*?\s+from\s+)["']([^"']+)["']/g,
+      /(?:^|[^\w$.])import\s*\(\s*["']([^"']+)["']\s*\)/g
+    ];
+    for (let index = 0; index < patterns.length; index += 1) {
+      const matcher = patterns[index];
+      let match;
+      while ((match = matcher.exec(source))) {
+        const specifier = text(match[1]);
+        if (!specifier || /^(?:data|blob):/i.test(specifier)) continue;
+        return specifier;
+      }
+    }
+    return "";
+  }
+
   function cryptoObject() {
     if (typeof crypto !== "undefined" && crypto) return crypto;
     if (typeof window !== "undefined" && window && window.crypto) return window.crypto;
@@ -555,9 +623,10 @@
         ? '<p class="module-note">' + esc(String(state.invalid)) + " data modul rusak dilewati.</p>"
         : "") +
       '<p class="module-note">Folder, ZIP, dan GitHub memakai validasi manifest, ' +
-      "isi paket, dan izin yang sama. GitHub hanya untuk repositori publik tanpa " +
-      "token; batas permintaan GitHub tetap berlaku. Modul tidak bisa membaca " +
-      "berkas lain di perangkatmu.</p>" +
+      "isi paket, dan izin yang sama. Entry point harus berupa satu berkas mandiri " +
+      "(bundel); impor relatif atau paket ditolak saat pemasangan. GitHub hanya " +
+      "untuk repositori publik tanpa token; batas permintaan GitHub tetap berlaku. " +
+      "Modul tidak bisa membaca berkas lain di perangkatmu.</p>" +
       '<input type="file" data-module-install multiple webkitdirectory hidden>' +
       '<input type="file" data-module-zip accept=".zip,application/zip" hidden>' +
       "</div>"
@@ -1112,6 +1181,16 @@
         fail(checksum.error);
         return;
       }
+      const imported = externalImportOf(sourceText);
+      if (imported) {
+        fail(
+          (imported.charAt(0) === "."
+            ? "Entry point mengimpor berkas relatif (\"" + imported + "\")."
+            : "Entry point mengimpor paket lain (\"" + imported + "\").") +
+            " Sandbox hanya memuat satu berkas; bundel modul menjadi satu berkas sebelum dipasang."
+        );
+        return;
+      }
 
       const existing = await registry.get(manifest.id);
       if (existing && existing.ok) {
@@ -1424,6 +1503,7 @@
     MAX_INSTALL_BYTES: MAX_INSTALL_BYTES,
     statusOf: statusOf,
     healthOf: healthOf,
+    externalImportOf: externalImportOf,
     verifySourceChecksum: verifySourceChecksum,
     detailHTML: detailHTML,
     cardHTML: cardHTML,

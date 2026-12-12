@@ -108,6 +108,7 @@ Hasil (11 Desember 2026):
    **Selesai** di `53-module-checksum.md`.
 2. Dukungan paket multi-berkas (menyimpan seluruh entry yang diizinkan) atau
    aturan bundel satu berkas yang eksplisit.
+   **Selesai** sebagai aturan satu berkas di `54-module-single-file.md`.
 3. Halaman detail modul: log, health, ukuran penyimpanan, dan pembersihan data.
    **Selesai** di `51-module-detail.md`.
 4. Watchdog modul yang berulang gagal setelah aktif.

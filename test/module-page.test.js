@@ -559,6 +559,53 @@ test("checksum yang tidak cocok menolak pemasangan tanpa menyimpan modul", async
   assert.match(page.state.message, /Checksum entry point tidak cocok/);
 });
 
+test("entry point dengan impor relatif atau paket ditolak sebelum disimpan", async function () {
+  const AM = boot();
+  assert.equal(AM.ModulePage.externalImportOf("export default 1;"), "");
+  assert.equal(
+    AM.ModulePage.externalImportOf("import nilai from './lain.js';"),
+    "./lain.js"
+  );
+  assert.equal(
+    AM.ModulePage.externalImportOf("export { x } from '../x.js';"),
+    "../x.js"
+  );
+  assert.equal(
+    AM.ModulePage.externalImportOf("const modul = await import('lodash');"),
+    "lodash"
+  );
+  assert.equal(
+    AM.ModulePage.externalImportOf("const url = new URL('./x.js', import.meta.url);"),
+    ""
+  );
+  assert.equal(
+    AM.ModulePage.externalImportOf("// import x from './komentar.js';\nexport default 1;"),
+    ""
+  );
+  assert.equal(
+    AM.ModulePage.externalImportOf("/* import './komentar.js' */\nexport default 1;"),
+    ""
+  );
+
+  const registry = fakeRegistry();
+  const source = "import x from './bagian.js';\nexport default x;";
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: null,
+    toast: function () {}
+  });
+  const manifest = baseManifest({
+    id: "acme.multifile",
+    checksum: { algorithm: "sha256", value: sha256(source) }
+  });
+  await page.handleInstall([
+    fileEntry("manifest.json", "multifile/manifest.json", JSON.stringify(manifest)),
+    fileEntry("index.js", "multifile/dist/index.js", source)
+  ]);
+  assert.equal(registry.data.size, 0);
+  assert.match(page.state.message, /bundel modul menjadi satu berkas/i);
+});
+
 function memoryBackend(initial) {
   const data = new Map(Object.entries(initial || {}));
   return {

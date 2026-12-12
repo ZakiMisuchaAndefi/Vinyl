@@ -42,6 +42,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Verifikasi checksum byte entry point saat pemasangan: manifest `sha256`/`sha512` dibandingkan dengan byte UTF-8 entry point sebelum modul disimpan; ketidakcocokan menolak pemasangan, dan ketiadaan WebCrypto menggagalkan verifikasi (fail-closed).
 
 ### Diubah
+- Pemasangan modul memberlakukan aturan **satu berkas mandiri**: entry point yang memuat impor relatif atau paket ditolak lebih awal dengan pesan untuk membundel modul, karena registry dan sandbox hanya memuat satu entry point. Komentar tidak ikut diperiksa.
 - Log host dan loader kini berbagi satu buffer per modul lewat `AM.ModuleLog.loggerFor()`, sehingga halaman diagnosis melihat seluruh kejadian sesi, bukan hanya milik salah satu lapisan.
 - Loader meneruskan `vinyl-runtime-error` ke pengawas, dan runtime menyediakan `fail()` untuk berhenti dengan status `failed` (bukan `disabled`) saat watchdog aktif.
 - Halaman `/modules` menerima folder, berkas ZIP, atau repositori GitHub publik; ketiganya memakai validasi manifest, isi paket, dan izin yang sama.
