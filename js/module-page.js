@@ -540,10 +540,236 @@
       "</div>" +
       logListHTML(logs) +
       "</div>" +
+      '<div class="module-detail__actions">' +
+      actionButton("Ekspor diagnosis", "export-diagnosis", id, {}) +
+      "</div>" +
       '<p class="module-detail__note">Log dan data di atas hanya ada di perangkat ini. ' +
-      "Tidak ada log yang diunggah.</p>" +
+      "Tidak ada log yang diunggah. Ekspor diagnosis membuat berkas teks lokal " +
+      "yang bisa kamu periksa sendiri.</p>" +
       "</section>"
     );
+  }
+
+  // --------------------------------------------------------------------------
+  // Ekspor diagnosis
+  //
+  // Panel detail hanya bisa dibaca di layar. Saat pengguna melaporkan bug, ia
+  // perlu berkas teks yang bisa diperiksa dan dikirim sendiri. Teks disusun di
+  // sini sebagai fungsi murni agar bisa diuji tanpa DOM; penulisan berkas
+  // diserahkan ke `defaultSaveFile` atau fungsi yang disuntikkan.
+  // --------------------------------------------------------------------------
+
+  const MAX_DIAGNOSIS_CHARS = 128 * 1024;
+
+  function lineSafe(value) {
+    return String(value == null ? "" : value)
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // Pesan log bisa memuat beberapa baris (mis. stack trace). Baris baru
+  // dipertahankan, karakter kontrol lain dibuang, dan indentasi diterapkan
+  // hanya pada baris lanjutan oleh pemanggil.
+  function blockSafe(value) {
+    return String(value == null ? "" : value)
+      .replace(/\r\n?/g, "\n")
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ")
+      .replace(/[ \t]+$/gm, "");
+  }
+
+  function padRight(value, size) {
+    let out = String(value == null ? "" : value);
+    while (out.length < size) out += " ";
+    return out;
+  }
+
+  function stampOf(value) {
+    const time = Number(value) || 0;
+    if (!time) return "-";
+    try {
+      return new Date(time).toLocaleString("id-ID", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    } catch (error) {
+      return new Date(time).toISOString();
+    }
+  }
+
+  function twoDigit(value) {
+    return value < 10 ? "0" + value : String(value);
+  }
+
+  function diagnosisFilename(module, now) {
+    const id =
+      text(module && module.id)
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, "-")
+        .replace(/^-+|-+$/g, "") || "modul";
+    const date = new Date(Number(now) || Date.now());
+    const stamp =
+      date.getFullYear() +
+      twoDigit(date.getMonth() + 1) +
+      twoDigit(date.getDate()) +
+      "-" +
+      twoDigit(date.getHours()) +
+      twoDigit(date.getMinutes()) +
+      twoDigit(date.getSeconds());
+    return "vinyl-diagnosis-" + id + "-" + stamp + ".txt";
+  }
+
+  function diagnosisText(module, details, now) {
+    const data = details || {};
+    const manifest = (module && module.manifest) || {};
+    const record = (module && module.record) || {};
+    const publisher = isPlainObject(manifest.publisher) ? manifest.publisher : {};
+    const health = data.health || {
+      tone: "idle",
+      label: "Tidak diketahui",
+      detail: ""
+    };
+    const status = data.status || statusOf(record, data.active === true);
+    const signature = data.signature || signatureInfo(module, data.trust || null);
+    const storage = data.storage;
+    const logs = data.logs || { available: false, total: 0, entries: [] };
+    const size = Number(module && module.sourceSize);
+    const lines = [];
+
+    lines.push("Vinyl — Diagnosis Modul");
+    lines.push("Dibuat     : " + stampOf(now || Date.now()));
+    lines.push("");
+    lines.push("Modul      : " + (lineSafe(manifest.id || (module && module.id)) || "-"));
+    lines.push("Nama       : " + (lineSafe(manifest.name) || "-"));
+    lines.push("Versi      : " + (lineSafe(manifest.version) || "-"));
+    lines.push(
+      "Publisher  : " +
+        (lineSafe(publisher.name) || "-") +
+        " (" +
+        (lineSafe(publisher.id) || "-") +
+        ")"
+    );
+    lines.push(
+      "Platform   : " +
+        (Array.isArray(manifest.platforms) && manifest.platforms.length
+          ? manifest.platforms.map(lineSafe).join(", ")
+          : "-")
+    );
+    lines.push(
+      "Izin       : " +
+        (permissionNames(module)
+          .map(function (entry) {
+            return entry.name;
+          })
+          .join(", ") || "-")
+    );
+    lines.push("Entry      : " + (lineSafe(manifest.entry) || "-"));
+    lines.push("Ukuran     : " + (isFinite(size) && size > 0 ? formatBytes(size) : "-"));
+    lines.push(
+      "Status     : " +
+        lineSafe(status.label) +
+        (lineSafe(status.detail) ? " — " + lineSafe(status.detail) : "")
+    );
+    lines.push(
+      "Kesehatan  : " +
+        lineSafe(health.label) +
+        (lineSafe(health.detail) ? " — " + lineSafe(health.detail) : "")
+    );
+    lines.push(
+      "Penyimpanan: " +
+        (storage
+          ? storage.keys + " kunci · " + formatBytes(storage.usage) + " / " + formatBytes(storage.quota)
+          : "tidak tersedia")
+    );
+    lines.push("Tanda tangan: " + signatureText(signature));
+
+    const history = historyOf(record);
+    lines.push("");
+    lines.push("Riwayat (" + history.length + " transisi, 50 terakhir):");
+    if (!history.length) {
+      lines.push("  (belum ada)");
+    } else {
+      history.slice(-50).forEach(function (entry) {
+        const note = lineSafe(entry.note);
+        lines.push(
+          "  " +
+            stampOf(entry.at) +
+            "  " +
+            stateLabel(entry.state) +
+            (note ? " — " + note : "")
+        );
+      });
+    }
+
+    lines.push("");
+    lines.push(
+      "Log sesi (" +
+        (logs.available ? logs.total : 0) +
+        " entri tersimpan, 20 terakhir):"
+    );
+    if (!logs.available) {
+      lines.push("  (log tidak tersedia)");
+    } else if (!logs.entries.length) {
+      lines.push("  (belum ada entri)");
+    } else {
+      logs.entries.forEach(function (entry) {
+        const message = blockSafe(entry.message).split("\n").join("\n      ");
+        lines.push(
+          "  " + stampOf(entry.at) + "  " + padRight(lineSafe(entry.level), 5) + "  " + message
+        );
+      });
+    }
+
+    lines.push("");
+    lines.push("Catatan: berkas ini dibuat di perangkat ini dan tidak diunggah.");
+    lines.push("Isinya bisa memuat judul trek atau URL dari log; periksa sebelum dibagikan.");
+
+    let output = lines.join("\n") + "\n";
+    if (output.length > MAX_DIAGNOSIS_CHARS) {
+      output = output.slice(0, MAX_DIAGNOSIS_CHARS) + "\n... (dipotong)\n";
+    }
+    return output;
+  }
+
+  // Blob + anchor adalah cara paling luas didukung untuk mengunduh berkas dari
+  // halaman tanpa server. Kegagalan apa pun dikembalikan sebagai `false` agar
+  // pemanggil bisa memberi pesan, bukan melempar error ke event handler.
+  function defaultSaveFile(name, content) {
+    if (
+      typeof document === "undefined" ||
+      typeof Blob === "undefined" ||
+      typeof URL === "undefined" ||
+      typeof URL.createObjectURL !== "function"
+    ) {
+      return false;
+    }
+    try {
+      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = name;
+      anchor.rel = "noopener";
+      anchor.style.display = "none";
+      (document.body || document.documentElement).appendChild(anchor);
+      anchor.click();
+      if (typeof anchor.remove === "function") anchor.remove();
+      else if (anchor.parentNode) anchor.parentNode.removeChild(anchor);
+      if (typeof setTimeout === "function") {
+        setTimeout(function () {
+          URL.revokeObjectURL(url);
+        }, 1000);
+      } else {
+        URL.revokeObjectURL(url);
+      }
+      return true;
+    } catch (error) {
+      return false;
+    }
   }
 
   function statusOf(record, active) {
@@ -886,6 +1112,7 @@
           ? window.localStorage
           : null;
     const signatureApi = opts.signatureApi || AM.ModuleSignature || null;
+    const saveFile = typeof opts.saveFile === "function" ? opts.saveFile : defaultSaveFile;
     // Pin kunci disimpan di backend halaman. Bila backend tidak tersedia,
     // pemasangan baru gagal tertutup karena kepercayaan tidak bisa diingat.
     const trust =
@@ -944,6 +1171,16 @@
       return manager.activeIds();
     }
 
+    function detailsFor(module) {
+      const id = text(module && module.id);
+      return {
+        health: healthOf(module, manager.getRuntime(id)),
+        storage: storageInfo(id, backend),
+        logs: logsOf(id),
+        signature: signatureInfo(module, trust)
+      };
+    }
+
     function detailsMap() {
       const map = new Map();
       if (!expanded.size) return map;
@@ -952,12 +1189,7 @@
           return item.id === id;
         });
         if (!module) return;
-        map.set(id, {
-          health: healthOf(module, manager.getRuntime(id)),
-          storage: storageInfo(id, backend),
-          logs: logsOf(id),
-          signature: signatureInfo(module, trust)
-        });
+        map.set(id, detailsFor(module));
       });
       return map;
     }
@@ -1129,6 +1361,32 @@
       } finally {
         busy.delete(id);
         await refresh();
+      }
+    }
+
+    // Ekspor tidak mengubah data apa pun. Bila penulisan berkas tidak tersedia
+    // atau ditolak, pengguna mendapat pesan dan tidak ada state yang tersisa.
+    async function exportDiagnosis(id) {
+      if (busy.has(id)) return;
+      busy.add(id);
+      try {
+        const module = await loadModule(id);
+        const details = detailsFor(module);
+        const active = activeIds();
+        details.active = typeof active.has === "function" ? active.has(id) : false;
+        const now = Date.now();
+        const text = diagnosisText(module, details, now);
+        const name = diagnosisFilename(module, now);
+        if (!saveFile(name, text)) {
+          throw new Error("Ekspor diagnosis tidak didukung di lingkungan ini.");
+        }
+        notify("Diagnosis modul diekspor.", { icon: "check" });
+      } catch (error) {
+        notify((error && error.message) || "Gagal mengekspor diagnosis.", {
+          type: "error"
+        });
+      } finally {
+        busy.delete(id);
       }
     }
 
@@ -1666,6 +1924,7 @@
       else if (action === "clear-log") clearLog(id);
       else if (action === "clear-storage") await clearStorage(id);
       else if (action === "forget-trust") await forgetTrust(id);
+      else if (action === "export-diagnosis") await exportDiagnosis(id);
       else if (action === "permissions") await editPermissions(id);
       else if (action === "remove") await removeModule(id);
     }
@@ -1755,6 +2014,7 @@
       clearLog: clearLog,
       clearStorage: clearStorage,
       forgetTrust: forgetTrust,
+      exportDiagnosis: exportDiagnosis,
       editPermissions: editPermissions,
       remove: removeModule,
       handleInstall: handleInstall,
@@ -1794,6 +2054,9 @@
     historyHTML: historyHTML,
     signatureInfo: signatureInfo,
     signatureText: signatureText,
+    diagnosisText: diagnosisText,
+    diagnosisFilename: diagnosisFilename,
+    MAX_DIAGNOSIS_CHARS: MAX_DIAGNOSIS_CHARS,
     externalImportOf: externalImportOf,
     verifySourceChecksum: verifySourceChecksum,
     detailHTML: detailHTML,

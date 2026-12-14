@@ -240,6 +240,15 @@ test("halaman modul memasang, mengaktifkan, mengubah izin, dan mencopot modul", 
   await expect(detail).toContainText("0 kunci");
   await expect(detail).toContainText("Riwayat");
   await expect(detail).toContainText("dist/index.js");
+  const downloadPromise = page.waitForEvent("download");
+  await card.getByRole("button", { name: "Ekspor diagnosis" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(
+    /^vinyl-diagnosis-acme\.e2e-page-\d{8}-\d{6}\.txt$/
+  );
+  const exported = fs.readFileSync(await download.path(), "utf8");
+  expect(exported).toContain("acme.e2e-page");
+  expect(exported).toContain("Riwayat");
   await card.getByRole("button", { name: "Tutup" }).click();
   await expect(detail).toHaveCount(0);
 

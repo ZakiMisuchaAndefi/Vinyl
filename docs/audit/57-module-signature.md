@@ -189,4 +189,5 @@ Hasil (14 Desember 2026):
 2. Katalog kurasi resmi bila suatu saat dibutuhkan (indeks, checksum, kunci).
 3. Pemeriksaan pencabutan kunci atau rotasi dengan masa berlaku, bila model TOFU
    dirasa kurang.
-4. Ekspor riwayat diagnosis ke berkas teks lokal.
+4. Ekspor riwayat diagnosis ke berkas teks lokal. **Selesai** di
+   `58-module-diagnosis-export.md`.

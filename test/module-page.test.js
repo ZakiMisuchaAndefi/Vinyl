@@ -628,6 +628,101 @@ test("melupakan kunci publisher menghapus pin tanpa menyentuh modul", async func
   assert.ok(registry.data.get(module.id));
 });
 
+test("diagnosisText merangkum modul, riwayat, dan log tanpa membocorkan source", function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  module.record.history = [
+    { state: "installed", at: 3000, note: "izin <b>ok</b>" },
+    { state: "failed", at: 4000, note: "timeout" }
+  ];
+  const text = AM.ModulePage.diagnosisText(
+    module,
+    {
+      health: { tone: "error", label: "Bermasalah", detail: "timeout sandbox" },
+      storage: { keys: 2, usage: 1024, quota: 5 * 1024 * 1024 },
+      logs: {
+        available: true,
+        total: 2,
+        entries: [
+          { level: "info", at: 5000, message: "mulai" },
+          { level: "error", at: 6000, message: "gagal\n  at foo()" }
+        ]
+      },
+      signature: {
+        present: true,
+        algorithmLabel: "ECDSA P-256",
+        keyId: "test-key",
+        trusted: true,
+        pinned: true
+      }
+    },
+    1700000000000
+  );
+
+  assert.match(text, /Vinyl — Diagnosis Modul/);
+  assert.match(text, /Modul\s+:\s+acme\.page/);
+  assert.match(text, /Publisher\s+:\s+Acme Records \(acme\)/);
+  assert.match(text, /Entry\s+:\s+dist\/index\.js/);
+  assert.match(text, /Ukuran\s+:\s+1\.5 KiB/);
+  assert.match(text, /Bermasalah/);
+  assert.match(text, /2 kunci · 1\.0 KiB/);
+  assert.match(text, /Tanda tangan: ECDSA P-256 · kunci test-key · kunci dipercaya/);
+  assert.match(text, /Riwayat \(2 transisi/);
+  assert.match(text, /Gagal — timeout/);
+  // Catatan dan log masuk sebagai teks biasa, bukan HTML.
+  assert.match(text, /izin <b>ok<\/b>/);
+  assert.match(text, /at foo\(\)/);
+  assert.match(text, /tidak diunggah/);
+  assert.equal(text.indexOf("export default"), -1);
+});
+
+test("diagnosisFilename menyanitasi id modul dan memakai waktu lokal", function () {
+  const AM = boot();
+  const stamp = new Date(2026, 11, 14, 9, 5, 7).getTime();
+  assert.equal(
+    AM.ModulePage.diagnosisFilename({ id: "Acme/Modul X" }, stamp),
+    "vinyl-diagnosis-acme-modul-x-20261214-090507.txt"
+  );
+});
+
+test("exportDiagnosis menulis berkas teks dan menolak lingkungan tanpa unduhan", async function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  const registry = fakeRegistry([module]);
+  const saved = [];
+  const messages = [];
+  function toast(message, settings) {
+    messages.push({ message: message, settings: settings });
+  }
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: memoryBackend(),
+    toast: toast,
+    saveFile: function (name, content) {
+      saved.push({ name: name, content: content });
+      return true;
+    }
+  });
+  await page.exportDiagnosis(module.id);
+  assert.equal(saved.length, 1);
+  assert.match(saved[0].name, /^vinyl-diagnosis-acme\.page-\d{8}-\d{6}\.txt$/);
+  assert.match(saved[0].content, /acme\.page/);
+  assert.match(messages[messages.length - 1].message, /diekspor/);
+
+  const failing = AM.ModulePage.create({
+    registry: registry,
+    backend: memoryBackend(),
+    toast: toast,
+    saveFile: function () {
+      return false;
+    }
+  });
+  await failing.exportDiagnosis(module.id);
+  const last = messages[messages.length - 1];
+  assert.match(last.message, /tidak didukung/);
+  assert.equal(last.settings.type, "error");
+});
+
 test("pembaca arsip yang gagal menampilkan pesan tanpa menyimpan modul", async function () {
   const AM = boot();
   const registry = fakeRegistry();
@@ -907,6 +1002,7 @@ test("detail modul menampilkan ukuran source dan riwayat transisi yang di-escape
   ];
   const html = AM.ModulePage.detailHTML(module, {});
   assert.match(html, /data-module-package/);
+  assert.match(html, /data-module-action="export-diagnosis"/);
   assert.match(html, /dist\/index\.js/);
   assert.match(html, /1\.5 KiB/);
   assert.match(html, /Riwayat/);

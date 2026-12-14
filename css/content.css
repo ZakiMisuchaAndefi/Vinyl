@@ -4511,6 +4511,12 @@
   line-height: 1.5;
 }
 
+.module-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .module-log {
   display: grid;
   gap: 4px;
