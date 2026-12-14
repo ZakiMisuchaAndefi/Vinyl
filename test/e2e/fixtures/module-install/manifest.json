@@ -9,9 +9,13 @@
     "name": "Acme Records",
     "trust": "community"
   },
-  "type": ["integration"],
+  "type": [
+    "integration"
+  ],
   "entry": "dist/index.js",
-  "capabilities": ["ui.panel"],
+  "capabilities": [
+    "ui.panel"
+  ],
   "permissions": [
     {
       "name": "library.read",
@@ -19,10 +23,21 @@
       "reason": "Menampilkan rekomendasi dari perpustakaan."
     }
   ],
-  "platforms": ["web", "desktop"],
+  "platforms": [
+    "web",
+    "desktop"
+  ],
   "license": "MIT",
+  "repository": "",
   "checksum": {
     "algorithm": "sha256",
     "value": "12e0bae287f589c780113be012a3f77addeb07c1e76303c590dd4a50c737be27"
+  },
+  "signature": {
+    "algorithm": "ecdsa-p256-sha256",
+    "keyId": "e2e-fixture-2026",
+    "publicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE2ymqvWYNmrBBwcZXe6MoVq2VpT0q0Ke3vC2wZSSmKYeJqCql4TtHtCJ2spkFByNACXoXgabZnfoqJpckTu8a6A==",
+    "value": "48pbCqf+s7PJlJUA8/OvaIXJ8l3QPuK511oQ4ex/WGzV84jDROG4sIe3HLnEqlH4oM+lP3RqPjaT0szrKxBz+Q==",
+    "signedAt": "2026-12-14T00:00:00.000Z"
   }
 }

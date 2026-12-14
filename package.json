@@ -31,6 +31,7 @@
     "smoke:playback": "node scripts/smoke-playback.js",
     "smoke:desktop": "node scripts/smoke-desktop.js",
     "check:size": "node scripts/check-size.js",
+    "sign:module": "node scripts/sign-module.js",
     "dist": "electron-builder --win nsis",
     "dist:portable": "electron-builder --win portable",
     "dist:mac": "electron-builder --mac",

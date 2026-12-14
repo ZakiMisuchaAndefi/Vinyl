@@ -285,6 +285,48 @@
     );
   }
 
+  function formatFingerprint(value) {
+    const raw = text(value).toUpperCase();
+    if (!raw) return "";
+    return raw.replace(/(.{8})/g, "$1 ").trim();
+  }
+
+  // Kunci penanda tangan ditampilkan sebelum izin diminta. Kunci yang belum
+  // pernah dipercaya memerlukan centang eksplisit; tombol pasang tidak
+  // menyelesaikan dialog sebelum centang itu ada.
+  function signatureHtml(signature, esc) {
+    if (!isPlainObject(signature) || !signature.keyId) return "";
+    const algorithm = text(signature.algorithmLabel) || text(signature.algorithm);
+    const keyId = text(signature.keyId);
+    const fingerprint = text(signature.fingerprint);
+    const trusted = signature.trusted === true;
+    return (
+      '<div class="module-prompt__signature' +
+      (trusted ? "" : " module-prompt__signature--untrusted") +
+      '">' +
+      '<p class="module-prompt__signature-title">Tanda tangan paket</p>' +
+      '<p class="module-prompt__signature-meta">' +
+      esc(algorithm || "Tidak dikenal") +
+      (keyId ? " · kunci " + esc(keyId) : "") +
+      "</p>" +
+      (fingerprint
+        ? '<p class="module-prompt__signature-fingerprint">Sidik jari: <code>' +
+          esc(formatFingerprint(fingerprint)) +
+          "</code></p>"
+        : "") +
+      (trusted
+        ? '<p class="module-prompt__signature-note">Kunci ini cocok dengan kunci yang sudah kamu percayai.</p>'
+        : '<label class="module-prompt__trust">' +
+          '<input type="checkbox" data-signature-trust>' +
+          "<span>Saya memercayai kunci penanda tangan ini untuk paket ini.</span>" +
+          "</label>" +
+          '<p class="module-prompt__signature-error" data-signature-error hidden>' +
+          "Centang persetujuan kunci sebelum memasang." +
+          "</p>") +
+      "</div>"
+    );
+  }
+
   function open(options) {
     const opts = isPlainObject(options) ? options : {};
     const UI = opts.UI || AM.UI;
@@ -308,6 +350,7 @@
       (described.module.publisher ? " oleh " + esc(described.module.publisher) : "") +
       " meminta izin berikut. Lepas centang izin yang tidak kamu berikan; " +
       "modul tetap bisa dipasang dengan izin terbatas.</p>" +
+      signatureHtml(opts.signature, esc) +
       packageHtml(opts.package, esc) +
       permissionRowsHtml(described, esc) +
       '<p class="module-prompt__note">Izin bisa diubah kapan saja di halaman ' +
@@ -318,26 +361,39 @@
     return new Promise(function (resolve) {
       let settled = false;
       function finish(confirmed) {
-        if (settled) return;
-        settled = true;
+        if (settled) return true;
         if (!confirmed) {
+          settled = true;
           resolve({
             confirmed: false,
             grants: opts.grants || null,
-            permissions: described.pending
+            permissions: described.pending,
+            trustKey: false
           });
-          return;
+          return true;
+        }
+        if (isPlainObject(opts.signature) && opts.signature.trusted !== true) {
+          const trustBox = modal.el.querySelector("[data-signature-trust]");
+          if (!trustBox || !trustBox.checked) {
+            const error = modal.el.querySelector("[data-signature-error]");
+            if (error) error.hidden = false;
+            if (trustBox && typeof trustBox.focus === "function") trustBox.focus();
+            return false;
+          }
         }
         const selected = Array.prototype.slice
           .call(modal.el.querySelectorAll("input[data-permission-name]:checked"))
           .map(function (input) {
             return input.getAttribute("data-permission-name");
           });
+        settled = true;
         resolve({
           confirmed: true,
           grants: grantsFor(opts.manifest, selected),
-          permissions: selected
+          permissions: selected,
+          trustKey: isPlainObject(opts.signature) && opts.signature.trusted !== true
         });
+        return true;
       }
 
       const modal = UI.openModal({
@@ -365,8 +421,9 @@
           UI.makeButton(opts.confirmLabel || "Setujui & pasang", {
             primary: true,
             onClick: function () {
-              finish(true);
-              modal.close();
+              // Dialog hanya ditutup bila persetujuan kunci sudah lengkap.
+              // `finish()` mengembalikan false saat centang trust masih kosong.
+              if (finish(true) === true) modal.close();
             }
           })
         );
@@ -381,6 +438,7 @@
     HIGH_RISK: HIGH_RISK,
     describe: describe,
     grantsFor: grantsFor,
+    signatureHtml: signatureHtml,
     open: open
   };
 })(window.AM = window.AM || {});

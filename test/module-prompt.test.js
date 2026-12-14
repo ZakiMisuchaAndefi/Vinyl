@@ -237,6 +237,58 @@ test("open menyetujui permission tercentang", async function () {
   assert.equal(modal.closed, 1);
 });
 
+test("open menolak tombol pasang bila kunci penanda tangan belum dicentang", async function () {
+  const AM = boot();
+  const modal = fakeModal([]);
+  const trustBox = {
+    checked: false,
+    focused: false,
+    focus: function () {
+      trustBox.focused = true;
+    }
+  };
+  const error = { hidden: true };
+  modal.el.querySelector = function (selector) {
+    if (selector === "[data-signature-trust]") return trustBox;
+    if (selector === "[data-signature-error]") return error;
+    return null;
+  };
+  const UI = {
+    openModal: function (options) {
+      modal.onClose = options.onClose;
+      return modal;
+    },
+    makeButton: function (label, options) {
+      return { label: label, options: options };
+    }
+  };
+  const result = AM.ModulePrompt.open({
+    manifest: manifest(),
+    grants: AM.ModulePermissions.emptyGrants(manifest()),
+    UI: UI,
+    signature: {
+      algorithmLabel: "ECDSA P-256",
+      keyId: "test-key",
+      fingerprint: "a".repeat(64),
+      trusted: false
+    }
+  });
+
+  const confirmButton = modal.footer.children[1];
+  confirmButton.options.onClick();
+  await Promise.resolve();
+  assert.equal(error.hidden, false);
+  assert.equal(trustBox.focused, true);
+  assert.equal(modal.closed, 0);
+
+  trustBox.checked = true;
+  confirmButton.options.onClick();
+  const outcome = await result;
+  assert.equal(outcome.confirmed, true);
+  assert.equal(outcome.trustKey, true);
+  assert.equal(modal.closed, 1);
+});
+
 test("open membatalkan tanpa mengubah grant", async function () {
   const AM = boot();
   const modal = fakeModal([]);

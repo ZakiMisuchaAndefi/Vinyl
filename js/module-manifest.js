@@ -53,17 +53,26 @@
 
   const SCOPED_PERMISSIONS = Object.freeze(["network"]);
   const CHECKSUM_ALGORITHMS = Object.freeze({ sha256: 64, sha512: 128 });
+  const SIGNATURE_ALGORITHMS = Object.freeze([
+    "ecdsa-p256-sha256",
+    "rsa-pss-sha256",
+    "ed25519"
+  ]);
   const MAX_ID_LENGTH = 64;
   const MAX_NAME_LENGTH = 80;
   const MAX_REASON_LENGTH = 200;
   const MAX_ENTRY_LENGTH = 200;
   const MAX_SCOPES = 20;
+  const MAX_PUBLIC_KEY_LENGTH = 4096;
+  const MAX_SIGNATURE_LENGTH = 2048;
 
   const ID_RE = /^[a-z0-9](?:[a-z0-9._-]{1,62}[a-z0-9])$/;
   const VERSION_RE =
     /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/;
   const CAPABILITY_RE = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*)+$/;
   const HOST_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{2,5})?$/;
+  const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+  const KEY_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
   function isPlainObject(value) {
     return !!value && typeof value === "object" && !Array.isArray(value);
@@ -364,6 +373,65 @@
     return { algorithm: algorithm, value: digest };
   }
 
+  // Tanda tangan opsional di skema agar modul lama tetap bisa dibaca. Kebijakan
+  // "wajib" ditegakkan saat pemasangan baru, bukan saat registry memuat record.
+  function validateSignature(value, add) {
+    if (value == null) return null;
+    if (!isPlainObject(value)) {
+      add("signature", "signature harus berupa objek.");
+      return null;
+    }
+    let invalid = false;
+    function fail(field, message) {
+      invalid = true;
+      add(field, message);
+    }
+    const algorithm = text(value.algorithm).toLowerCase();
+    if (SIGNATURE_ALGORITHMS.indexOf(algorithm) < 0) {
+      fail(
+        "signature.algorithm",
+        "signature.algorithm harus ecdsa-p256-sha256, rsa-pss-sha256, atau ed25519."
+      );
+    }
+    const keyId = text(value.keyId);
+    if (!KEY_ID_RE.test(keyId)) {
+      fail("signature.keyId", "signature.keyId wajib 1-64 karakter huruf, angka, titik, garis, atau garis bawah.");
+    }
+    const publicKey = text(value.publicKey);
+    if (
+      !publicKey ||
+      publicKey.length > MAX_PUBLIC_KEY_LENGTH ||
+      publicKey.length % 4 !== 0 ||
+      !BASE64_RE.test(publicKey)
+    ) {
+      fail("signature.publicKey", "signature.publicKey harus base64 SPKI yang valid.");
+    }
+    const signatureValue = text(value.value);
+    if (
+      !signatureValue ||
+      signatureValue.length > MAX_SIGNATURE_LENGTH ||
+      signatureValue.length % 4 !== 0 ||
+      !BASE64_RE.test(signatureValue)
+    ) {
+      fail("signature.value", "signature.value harus base64 yang valid.");
+    }
+    let signedAt = "";
+    if (value.signedAt != null) {
+      signedAt = text(value.signedAt);
+      if (signedAt && isNaN(Date.parse(signedAt))) {
+        fail("signature.signedAt", "signature.signedAt harus tanggal ISO yang valid.");
+      }
+    }
+    if (invalid) return null;
+    return {
+      algorithm: algorithm,
+      keyId: keyId,
+      publicKey: publicKey,
+      value: signatureValue,
+      signedAt: signedAt
+    };
+  }
+
   function validateManifest(raw) {
     const errors = [];
     const add = (field, message) => {
@@ -427,6 +495,7 @@
     }
 
     const checksum = validateChecksum(raw.checksum, add);
+    const signature = validateSignature(raw.signature, add);
 
     if (errors.length) {
       return { valid: false, errors: errors, manifest: null };
@@ -449,7 +518,8 @@
         platforms: platforms,
         license: license,
         repository: repository,
-        checksum: checksum
+        checksum: checksum,
+        signature: signature
       }
     };
   }
@@ -465,6 +535,7 @@
     TYPES: TYPES,
     PLATFORMS: PLATFORMS,
     TRUST_LEVELS: TRUST_LEVELS,
+    SIGNATURE_ALGORITHMS: SIGNATURE_ALGORITHMS,
     PERMISSIONS: PERMISSIONS,
     parseSemver: parseSemver,
     compareSemver: compareSemver,

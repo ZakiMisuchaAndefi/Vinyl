@@ -17,6 +17,7 @@ function sha512(value) {
 }
 const SOURCES = [
   "js/module-manifest.js",
+  "js/module-signature.js",
   "js/module-package.js",
   "js/module-permissions.js",
   "js/module-lifecycle.js",
@@ -25,6 +26,7 @@ const SOURCES = [
   "js/module-runtime.js",
   "js/module-installer.js",
   "js/module-runtime-manager.js",
+  "js/module-trust.js",
   "js/module-prompt.js",
   "js/module-page.js"
 ].map(function (file) {
@@ -87,6 +89,27 @@ function moduleOf(AM, overrides) {
 
 function plain(value) {
   return JSON.parse(JSON.stringify(value));
+}
+
+function signManifest(AM, manifest, source) {
+  const normalized = AM.ModuleManifest.validateManifest(manifest).manifest;
+  const pair = nodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const publicKey = pair.publicKey
+    .export({ type: "spki", format: "der" })
+    .toString("base64");
+  const payload = AM.ModuleSignature.payloadBytes(normalized, source);
+  const signature = nodeCrypto.sign("sha256", Buffer.from(payload), {
+    key: pair.privateKey,
+    dsaEncoding: "ieee-p1363"
+  });
+  return Object.assign({}, normalized, {
+    signature: {
+      algorithm: "ecdsa-p256-sha256",
+      keyId: "test-key",
+      publicKey: publicKey,
+      value: signature.toString("base64")
+    }
+  });
 }
 
 function fileEntry(name, relative, content) {
@@ -223,21 +246,24 @@ test("pemasangan folder menyimpan record installed setelah izin disetujui", asyn
   let promptCalls = 0;
   const page = AM.ModulePage.create({
     registry: registry,
-    backend: null,
+    backend: memoryBackend(),
     toast: function () {},
     prompt: {
       open: function (input) {
         promptCalls += 1;
         return Promise.resolve({
           confirmed: true,
-          grants: AM.ModulePermissions.emptyGrants(input.manifest)
+          grants: AM.ModulePermissions.emptyGrants(input.manifest),
+          trustKey: true
         });
       }
     }
   });
   assert.ok(page);
 
-  const manifestText = JSON.stringify(baseManifest({ id: "acme.folder" }));
+  const manifestText = JSON.stringify(
+    signManifest(AM, baseManifest({ id: "acme.folder" }), "export default 1;")
+  );
   await page.handleInstall([
     fileEntry("manifest.json", "acme/manifest.json", manifestText),
     fileEntry("index.js", "acme/dist/index.js", "export default 1;")
@@ -255,23 +281,28 @@ test("izin yang tidak dipilih menyimpan modul sebagai permission-pending", async
   const registry = fakeRegistry();
   const page = AM.ModulePage.create({
     registry: registry,
-    backend: null,
+    backend: memoryBackend(),
     toast: function () {},
     prompt: {
       open: function (input) {
         return Promise.resolve({
           confirmed: true,
-          grants: AM.ModulePermissions.emptyGrants(input.manifest)
+          grants: AM.ModulePermissions.emptyGrants(input.manifest),
+          trustKey: true
         });
       }
     }
   });
 
-  const manifest = baseManifest({
-    id: "acme.pending",
-    permissions: [{ name: "library.read", scopes: [], reason: "Menampilkan rekomendasi." }],
-    checksum: { algorithm: "sha256", value: sha256("export default 2;") }
-  });
+  const manifest = signManifest(
+    AM,
+    baseManifest({
+      id: "acme.pending",
+      permissions: [{ name: "library.read", scopes: [], reason: "Menampilkan rekomendasi." }],
+      checksum: { algorithm: "sha256", value: sha256("export default 2;") }
+    }),
+    "export default 2;"
+  );
   await page.handleInstall([
     fileEntry("manifest.json", "pending/manifest.json", JSON.stringify(manifest)),
     fileEntry("index.js", "pending/dist/index.js", "export default 2;")
@@ -321,15 +352,19 @@ test("pemasangan ZIP memakai pembaca arsip dan menampilkan isi paket", async fun
   let promptInput = null;
   let received = null;
   const manifestText = JSON.stringify(
-    baseManifest({
-      id: "acme.zip-page",
-      name: "Modul ZIP",
-      checksum: { algorithm: "sha256", value: sha256("export default 'zip';") }
-    })
+    signManifest(
+      AM,
+      baseManifest({
+        id: "acme.zip-page",
+        name: "Modul ZIP",
+        checksum: { algorithm: "sha256", value: sha256("export default 'zip';") }
+      }),
+      "export default 'zip';"
+    )
   );
   const page = AM.ModulePage.create({
     registry: registry,
-    backend: null,
+    backend: memoryBackend(),
     toast: function () {},
     archive: {
       readZip: function (buffer, options) {
@@ -350,7 +385,8 @@ test("pemasangan ZIP memakai pembaca arsip dan menampilkan isi paket", async fun
         promptInput = input;
         return Promise.resolve({
           confirmed: true,
-          grants: AM.ModulePermissions.emptyGrants(input.manifest)
+          grants: AM.ModulePermissions.emptyGrants(input.manifest),
+          trustKey: true
         });
       }
     }
@@ -376,15 +412,19 @@ test("pemasangan GitHub memakai pembaca arsip dan menyimpan entry point", async 
   const registry = fakeRegistry();
   let inputSeen = "";
   const manifestText = JSON.stringify(
-    baseManifest({
-      id: "acme.gh-page",
-      name: "Modul GitHub",
-      checksum: { algorithm: "sha256", value: sha256("export default 'github';") }
-    })
+    signManifest(
+      AM,
+      baseManifest({
+        id: "acme.gh-page",
+        name: "Modul GitHub",
+        checksum: { algorithm: "sha256", value: sha256("export default 'github';") }
+      }),
+      "export default 'github';"
+    )
   );
   const page = AM.ModulePage.create({
     registry: registry,
-    backend: null,
+    backend: memoryBackend(),
     toast: function () {},
     archive: {
       readGitHub: function (value) {
@@ -404,7 +444,8 @@ test("pemasangan GitHub memakai pembaca arsip dan menyimpan entry point", async 
       open: function (input) {
         return Promise.resolve({
           confirmed: true,
-          grants: AM.ModulePermissions.emptyGrants(input.manifest)
+          grants: AM.ModulePermissions.emptyGrants(input.manifest),
+          trustKey: true
         });
       }
     }
@@ -413,6 +454,178 @@ test("pemasangan GitHub memakai pembaca arsip dan menyimpan entry point", async 
   await page.handleGitHub("https://github.com/acme/modul");
   assert.equal(inputSeen, "https://github.com/acme/modul");
   assert.equal(registry.data.get("acme.gh-page").source, "export default 'github';");
+});
+
+test("paket tanpa tanda tangan ditolak sebelum izin diminta", async function () {
+  const AM = boot();
+  const registry = fakeRegistry();
+  let promptCalls = 0;
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: memoryBackend(),
+    toast: function () {},
+    prompt: {
+      open: function () {
+        promptCalls += 1;
+        return Promise.resolve({ confirmed: true, grants: {}, trustKey: true });
+      }
+    }
+  });
+
+  await page.handleInstall([
+    fileEntry(
+      "manifest.json",
+      "unsigned/manifest.json",
+      JSON.stringify(baseManifest({ id: "acme.unsigned" }))
+    ),
+    fileEntry("index.js", "unsigned/dist/index.js", "export default 1;")
+  ]);
+
+  assert.equal(promptCalls, 0);
+  assert.equal(registry.data.size, 0);
+  assert.match(page.state.message, /wajib bertanda tangan/i);
+});
+
+test("kunci penanda tangan baru disimpan setelah disetujui dan kunci berbeda ditolak", async function () {
+  const AM = boot();
+  const registry = fakeRegistry();
+  const backend = memoryBackend();
+  const trust = AM.ModuleTrust.create({ backend: backend });
+  let promptCalls = 0;
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: backend,
+    trust: trust,
+    toast: function () {},
+    prompt: {
+      open: function (input) {
+        promptCalls += 1;
+        return Promise.resolve({
+          confirmed: true,
+          grants: AM.ModulePermissions.emptyGrants(input.manifest),
+          trustKey: true
+        });
+      }
+    }
+  });
+
+  const first = signManifest(
+    AM,
+    baseManifest({ id: "acme.signed-one" }),
+    "export default 1;"
+  );
+  await page.handleInstall([
+    fileEntry("manifest.json", "satu/manifest.json", JSON.stringify(first)),
+    fileEntry("index.js", "satu/dist/index.js", "export default 1;")
+  ]);
+  assert.equal(promptCalls, 1);
+  assert.ok(registry.data.get("acme.signed-one"));
+  const pinned = trust.lookup("acme");
+  assert.ok(pinned);
+  assert.equal(pinned.keyId, "test-key");
+
+  // Publisher sama, kunci berbeda: ditolak tanpa meminta izin lagi.
+  const second = signManifest(
+    AM,
+    baseManifest({
+      id: "acme.signed-two",
+      checksum: { algorithm: "sha256", value: sha256("export default 2;") }
+    }),
+    "export default 2;"
+  );
+  await page.handleInstall([
+    fileEntry("manifest.json", "dua/manifest.json", JSON.stringify(second)),
+    fileEntry("index.js", "dua/dist/index.js", "export default 2;")
+  ]);
+  assert.equal(promptCalls, 1);
+  assert.equal(registry.data.has("acme.signed-two"), false);
+  assert.match(page.state.message, /Kunci penanda tangan berbeda/);
+});
+
+test("persetujuan kunci yang tidak dicentang membatalkan pemasangan", async function () {
+  const AM = boot();
+  const registry = fakeRegistry();
+  const backend = memoryBackend();
+  const trust = AM.ModuleTrust.create({ backend: backend });
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: backend,
+    trust: trust,
+    toast: function () {},
+    prompt: {
+      open: function (input) {
+        return Promise.resolve({
+          confirmed: true,
+          grants: AM.ModulePermissions.emptyGrants(input.manifest),
+          trustKey: false
+        });
+      }
+    }
+  });
+
+  const manifest = signManifest(
+    AM,
+    baseManifest({ id: "acme.no-trust" }),
+    "export default 1;"
+  );
+  await page.handleInstall([
+    fileEntry("manifest.json", "tanpa/manifest.json", JSON.stringify(manifest)),
+    fileEntry("index.js", "tanpa/dist/index.js", "export default 1;")
+  ]);
+
+  assert.equal(registry.data.size, 0);
+  assert.equal(trust.lookup("acme"), null);
+  assert.match(page.state.message, /belum dipercaya/i);
+});
+
+test("detail menampilkan status kunci dan tombol lupakan", function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  module.manifest.signature = {
+    algorithm: "ecdsa-p256-sha256",
+    keyId: "test-key",
+    publicKey: "PUBLIC",
+    value: "SIGNATURE"
+  };
+  const html = AM.ModulePage.detailHTML(module, {
+    signature: {
+      present: true,
+      algorithmLabel: "ECDSA P-256",
+      keyId: "test-key",
+      trusted: true,
+      pinned: true,
+      mismatch: false
+    }
+  });
+  assert.match(html, /ECDSA P-256/);
+  assert.match(html, /kunci dipercaya/);
+  assert.match(html, /data-module-action="forget-trust"/);
+});
+
+test("melupakan kunci publisher menghapus pin tanpa menyentuh modul", async function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  const registry = fakeRegistry([module]);
+  const backend = memoryBackend();
+  const trust = AM.ModuleTrust.create({ backend: backend });
+  trust.pin("acme", {
+    keyId: "test-key",
+    publicKey: "PUBLIC",
+    fingerprint: "a".repeat(64)
+  });
+  const page = AM.ModulePage.create({
+    registry: registry,
+    backend: backend,
+    trust: trust,
+    toast: function () {},
+    confirm: function () {
+      return Promise.resolve(true);
+    }
+  });
+
+  await page.forgetTrust(module.id);
+  assert.equal(trust.lookup("acme"), null);
+  assert.ok(registry.data.get(module.id));
 });
 
 test("pembaca arsip yang gagal menampilkan pesan tanpa menyimpan modul", async function () {

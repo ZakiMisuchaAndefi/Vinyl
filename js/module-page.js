@@ -165,6 +165,59 @@
     return parts.length ? parts.join(" · ") : "Entry point tidak diketahui.";
   }
 
+  const SIGNATURE_LABELS = Object.freeze({
+    "ecdsa-p256-sha256": "ECDSA P-256",
+    "rsa-pss-sha256": "RSA-PSS",
+    ed25519: "Ed25519"
+  });
+
+  function signatureLabel(algorithm) {
+    const key = text(algorithm);
+    return SIGNATURE_LABELS[key] || key || "Tanda tangan";
+  }
+
+  function signatureInfo(module, trustApi) {
+    const manifest = (module && module.manifest) || {};
+    const signature = manifest.signature;
+    if (!isPlainObject(signature)) {
+      return {
+        present: false,
+        algorithmLabel: "",
+        keyId: "",
+        publisherId: "",
+        trusted: false,
+        pinned: false,
+        mismatch: false
+      };
+    }
+    const publisher = isPlainObject(manifest.publisher) ? manifest.publisher : {};
+    const publisherId = text(publisher.id);
+    const pin =
+      trustApi && typeof trustApi.lookup === "function" ? trustApi.lookup(publisherId) : null;
+    const pinned = !!pin;
+    const trusted = pinned && pin.publicKey === signature.publicKey;
+    return {
+      present: true,
+      algorithmLabel: signatureLabel(signature.algorithm),
+      keyId: text(signature.keyId),
+      publisherId: publisherId,
+      publisherName: text(publisher.name) || publisherId,
+      trusted: trusted,
+      pinned: pinned,
+      mismatch: pinned && !trusted
+    };
+  }
+
+  function signatureText(info) {
+    if (!info || info.present !== true) return "Tanpa tanda tangan (modul lama).";
+    const parts = [info.algorithmLabel || "Tanda tangan"];
+    if (info.keyId) parts.push("kunci " + info.keyId);
+    if (info.trusted) parts.push("kunci dipercaya");
+    else if (info.mismatch) parts.push("kunci berbeda dari pin");
+    else parts.push("kunci belum dipercaya");
+    return parts.join(" · ");
+  }
+
   // Encoder UTF-8 kecil agar checksum tidak bergantung pada TextEncoder dan
   // tetap sama di peramban maupun lingkungan uji.
   function utf8Bytes(value) {
@@ -427,6 +480,7 @@
     };
     const storage = data.storage;
     const logs = data.logs || { available: false, total: 0, entries: [] };
+    const signature = data.signature || signatureInfo(module, null);
     const storageText = storage
       ? storage.keys + " kunci · " + formatBytes(storage.usage) + " / " + formatBytes(storage.quota)
       : "Penyimpanan modul tidak tersedia.";
@@ -460,6 +514,12 @@
       '<p class="module-detail__text" data-module-package>' +
       esc(packageText(module)) +
       "</p>" +
+      '<p class="module-detail__text" data-module-signature>' +
+      esc(signatureText(signature)) +
+      "</p>" +
+      (signature.pinned
+        ? actionButton("Lupakan kunci", "forget-trust", id, {})
+        : "") +
       "</div>" +
       "</div>" +
       '<div class="module-detail__block">' +
@@ -725,7 +785,9 @@
         ? '<p class="module-note">' + esc(String(state.invalid)) + " data modul rusak dilewati.</p>"
         : "") +
       '<p class="module-note">Folder, ZIP, dan GitHub memakai validasi manifest, ' +
-      "isi paket, dan izin yang sama. Entry point harus berupa satu berkas mandiri " +
+      "isi paket, dan izin yang sama. Paket modul baru wajib bertanda tangan; " +
+      "kunci penanda tangan yang belum dikenal harus kamu percayai saat pemasangan. " +
+      "Entry point harus berupa satu berkas mandiri " +
       "(bundel); impor relatif atau paket ditolak saat pemasangan. GitHub hanya " +
       "untuk repositori publik tanpa token; batas permintaan GitHub tetap berlaku. " +
       "Modul tidak bisa membaca berkas lain di perangkatmu.</p>" +
@@ -823,6 +885,15 @@
         : typeof window !== "undefined"
           ? window.localStorage
           : null;
+    const signatureApi = opts.signatureApi || AM.ModuleSignature || null;
+    // Pin kunci disimpan di backend halaman. Bila backend tidak tersedia,
+    // pemasangan baru gagal tertutup karena kepercayaan tidak bisa diingat.
+    const trust =
+      opts.trust !== undefined
+        ? opts.trust
+        : AM.ModuleTrust && typeof AM.ModuleTrust.create === "function"
+          ? AM.ModuleTrust.create({ backend: backend })
+          : null;
     const notify =
       typeof opts.toast === "function"
         ? opts.toast
@@ -884,7 +955,8 @@
         map.set(id, {
           health: healthOf(module, manager.getRuntime(id)),
           storage: storageInfo(id, backend),
-          logs: logsOf(id)
+          logs: logsOf(id),
+          signature: signatureInfo(module, trust)
         });
       });
       return map;
@@ -1005,6 +1077,59 @@
         throw new Error((result && result.reason) || "Modul tidak ditemukan.");
       }
       return result.module;
+    }
+
+    async function forgetTrust(id) {
+      if (busy.has(id)) return;
+      const module = await loadModule(id).catch(function () {
+        return null;
+      });
+      if (!module) return;
+      const publisher = isPlainObject(module.manifest && module.manifest.publisher)
+        ? module.manifest.publisher
+        : {};
+      const publisherId = text(publisher.id);
+      const publisherName = text(publisher.name) || publisherId;
+      if (!publisherId) {
+        notify("Publisher modul tidak dikenal.", { type: "error" });
+        return;
+      }
+      if (!trust || typeof trust.forget !== "function") {
+        notify("Penyimpanan kepercayaan modul tidak tersedia.", { type: "error" });
+        return;
+      }
+      let confirmed = true;
+      if (typeof opts.confirm === "function") {
+        confirmed = await opts.confirm(module);
+      } else if (AM.UI && typeof AM.UI.confirm === "function") {
+        confirmed = await AM.UI.confirm({
+          title: "Lupakan kunci penanda tangan?",
+          message:
+            "Kunci publik publisher " +
+            publisherName +
+            " akan dilupakan. Modul yang sudah terpasang tetap berjalan, tetapi " +
+            "pemasangan berikutnya dari publisher ini akan meminta kepercayaan lagi. " +
+            "Lakukan hanya jika rotasi kunci memang disengaja.",
+          confirmLabel: "Lupakan kunci",
+          danger: true
+        });
+      }
+      if (!confirmed) return;
+
+      busy.add(id);
+      try {
+        if (!trust.forget(publisherId)) {
+          throw new Error("Gagal melupakan kunci penanda tangan.");
+        }
+        notify("Kunci penanda tangan dilupakan.", { icon: "check" });
+      } catch (error) {
+        notify((error && error.message) || "Gagal melupakan kunci penanda tangan.", {
+          type: "error"
+        });
+      } finally {
+        busy.delete(id);
+        await refresh();
+      }
     }
 
     async function stopRuntime(id) {
@@ -1300,6 +1425,47 @@
         return;
       }
 
+      // Kebijakan wajib tanda tangan. Verifikasi mengikat manifest yang sudah
+      // dinormalisasi dan byte entry point; kunci yang belum dikenal harus
+      // disetujui pengguna sebelum paket disimpan.
+      if (!signatureApi || typeof signatureApi.verify !== "function") {
+        fail("Verifikasi tanda tangan modul tidak tersedia. Paket tidak dipasang.");
+        return;
+      }
+      const verified = await signatureApi.verify(manifest, sourceText);
+      if (!verified || !verified.ok) {
+        fail((verified && verified.reason) || "Tanda tangan paket tidak valid.");
+        return;
+      }
+      if (!trust || typeof trust.lookup !== "function" || typeof trust.pin !== "function") {
+        fail("Penyimpanan kepercayaan modul tidak tersedia. Paket tidak dipasang.");
+        return;
+      }
+      const publisher = isPlainObject(manifest.publisher) ? manifest.publisher : {};
+      const publisherId = text(publisher.id);
+      const pinned = trust.lookup(publisherId);
+      if (pinned && pinned.publicKey !== verified.publicKey) {
+        fail(
+          "Kunci penanda tangan berbeda dari kunci yang kamu percayai untuk " +
+            publisherId +
+            ". Paket ditolak. Lupakan kunci lama di detail modul hanya jika rotasi kunci memang disengaja."
+        );
+        return;
+      }
+      const signatureData = {
+        present: true,
+        algorithm: verified.algorithm,
+        algorithmLabel: signatureLabel(verified.algorithm),
+        keyId: verified.keyId,
+        publicKey: verified.publicKey,
+        fingerprint: verified.fingerprint,
+        publisherId: publisherId,
+        publisherName: text(publisher.name) || publisherId,
+        trusted: !!pinned && pinned.publicKey === verified.publicKey,
+        pinned: !!pinned,
+        mismatch: false
+      };
+
       const plan = AM.ModuleInstaller.planInstall({
         manifest: parsed,
         files: packageFiles,
@@ -1335,9 +1501,26 @@
           AM.ModulePermissions && AM.ModulePermissions.emptyGrants
             ? AM.ModulePermissions.emptyGrants(plan.manifest)
             : {},
-        package: packagePreview(plan, packageFiles, source.origin)
+        package: packagePreview(plan, packageFiles, source.origin),
+        signature: signatureData
       });
       if (!decision || !decision.confirmed) return;
+
+      if (!signatureData.trusted) {
+        if (decision.trustKey !== true) {
+          fail("Kunci penanda tangan belum dipercaya. Paket tidak dipasang.");
+          return;
+        }
+        const pinnedOk = trust.pin(publisherId, {
+          keyId: signatureData.keyId,
+          publicKey: signatureData.publicKey,
+          fingerprint: signatureData.fingerprint
+        });
+        if (!pinnedOk) {
+          fail("Gagal menyimpan kunci penanda tangan tepercaya. Paket tidak dipasang.");
+          return;
+        }
+      }
 
       let record = plan.record;
       if (
@@ -1482,6 +1665,7 @@
       else if (action === "detail") toggleDetail(id);
       else if (action === "clear-log") clearLog(id);
       else if (action === "clear-storage") await clearStorage(id);
+      else if (action === "forget-trust") await forgetTrust(id);
       else if (action === "permissions") await editPermissions(id);
       else if (action === "remove") await removeModule(id);
     }
@@ -1570,6 +1754,7 @@
       toggleDetail: toggleDetail,
       clearLog: clearLog,
       clearStorage: clearStorage,
+      forgetTrust: forgetTrust,
       editPermissions: editPermissions,
       remove: removeModule,
       handleInstall: handleInstall,
@@ -1607,6 +1792,8 @@
     healthOf: healthOf,
     stateLabel: stateLabel,
     historyHTML: historyHTML,
+    signatureInfo: signatureInfo,
+    signatureText: signatureText,
     externalImportOf: externalImportOf,
     verifySourceChecksum: verifySourceChecksum,
     detailHTML: detailHTML,

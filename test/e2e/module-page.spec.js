@@ -16,6 +16,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
+const vm = require("node:vm");
 const nodeCrypto = require("node:crypto");
 const { test, expect } = require("@playwright/test");
 
@@ -87,28 +88,71 @@ function buildZip(entries) {
   return Buffer.concat([localPart, centralPart, eocd]);
 }
 
+function signingTools() {
+  const root = path.join(__dirname, "..", "..");
+  const window = {};
+  const sandbox = { window: window, console: console, crypto: nodeCrypto.webcrypto };
+  vm.createContext(sandbox);
+  ["js/module-manifest.js", "js/module-signature.js"].forEach(function (file) {
+    vm.runInContext(fs.readFileSync(path.join(root, file), "utf8"), sandbox, {
+      filename: file
+    });
+  });
+  return window.AM;
+}
+
+function signManifest(AM, manifest, source) {
+  const normalized = AM.ModuleManifest.validateManifest(manifest);
+  if (!normalized.valid) {
+    throw new Error("Manifest fixture tidak valid: " + JSON.stringify(normalized.errors));
+  }
+  const pair = nodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const publicKey = pair.publicKey
+    .export({ type: "spki", format: "der" })
+    .toString("base64");
+  const payload = AM.ModuleSignature.payloadBytes(normalized.manifest, source);
+  const signature = nodeCrypto.sign("sha256", Buffer.from(payload), {
+    key: pair.privateKey,
+    dsaEncoding: "ieee-p1363"
+  });
+  return Object.assign({}, normalized.manifest, {
+    signature: {
+      algorithm: "ecdsa-p256-sha256",
+      keyId: "e2e-runtime-2026",
+      publicKey: publicKey,
+      value: signature.toString("base64"),
+      signedAt: "2026-12-14T00:00:00.000Z"
+    }
+  });
+}
+
 function zipFixture() {
   const source = 'export default "zip";';
-  const manifest = {
-    schemaVersion: 1,
-    id: ZIP_ID,
-    name: "Modul E2E ZIP",
-    version: "1.0.0",
-    apiVersion: "^1.0.0",
-    publisher: { id: "acme", name: "Acme Records", trust: "community" },
-    type: ["integration"],
-    entry: "dist/index.js",
-    capabilities: ["ui.panel"],
-    permissions: [
-      { name: "library.read", scopes: [], reason: "Menampilkan rekomendasi." }
-    ],
-    platforms: ["web", "desktop"],
-    license: "MIT",
-    checksum: {
-      algorithm: "sha256",
-      value: nodeCrypto.createHash("sha256").update(source, "utf8").digest("hex")
-    }
-  };
+  const AM = signingTools();
+  const manifest = signManifest(
+    AM,
+    {
+      schemaVersion: 1,
+      id: ZIP_ID,
+      name: "Modul E2E ZIP",
+      version: "1.0.0",
+      apiVersion: "^1.0.0",
+      publisher: { id: "acme", name: "Acme Records", trust: "community" },
+      type: ["integration"],
+      entry: "dist/index.js",
+      capabilities: ["ui.panel"],
+      permissions: [
+        { name: "library.read", scopes: [], reason: "Menampilkan rekomendasi." }
+      ],
+      platforms: ["web", "desktop"],
+      license: "MIT",
+      checksum: {
+        algorithm: "sha256",
+        value: nodeCrypto.createHash("sha256").update(source, "utf8").digest("hex")
+      }
+    },
+    source
+  );
   const buffer = buildZip([
     { name: "modul-e2e/manifest.json", data: JSON.stringify(manifest) },
     { name: "modul-e2e/dist/index.js", data: source }
@@ -172,6 +216,8 @@ test("halaman modul memasang, mengaktifkan, mengubah izin, dan mencopot modul", 
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Modul E2E Folder");
   await expect(dialog).toContainText("Baca perpustakaan");
+  await expect(dialog).toContainText("Tanda tangan paket");
+  await dialog.locator("[data-signature-trust]").check();
   await dialog.getByRole("button", { name: "Setujui & pasang" }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -265,6 +311,8 @@ test("halaman modul memasang modul dari berkas ZIP", async function ({ page }) {
   await expect(dialog).toContainText("Isi paket");
   await expect(dialog).toContainText("ZIP · module-e2e.zip");
   await expect(dialog).toContainText("2 berkas");
+  await expect(dialog).toContainText("Tanda tangan paket");
+  await dialog.locator("[data-signature-trust]").check();
   await dialog.getByRole("button", { name: "Setujui & pasang" }).click();
   await expect(dialog).toHaveCount(0);
 

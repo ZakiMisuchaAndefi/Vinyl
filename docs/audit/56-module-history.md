@@ -85,7 +85,8 @@ Hasil (14 Desember 2026):
 
 ## 6. Langkah berikutnya
 
-1. Penandatanganan paket komunitas dan kebijakan kurasi.
+1. Penandatanganan paket komunitas. **Selesai** di `57-module-signature.md`
+   (wajib tanda tangan, pin kunci per publisher, tanpa katalog kurasi).
 2. Dukungan multi-berkas sejati bila aturan satu berkas terlalu ketat.
 3. Ekspor riwayat diagnosis ke berkas teks lokal bila pengguna membutuhkannya
    untuk melaporkan bug.

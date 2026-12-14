@@ -1542,6 +1542,80 @@
   font-size: 11px;
 }
 
+.module-prompt__signature {
+  margin: 0 0 14px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.module-prompt__signature--untrusted {
+  border-color: rgba(228, 86, 86, 0.34);
+  background: rgba(228, 86, 86, 0.08);
+}
+
+.module-prompt__signature-title {
+  margin: 0 0 2px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.module-prompt__signature-meta {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.module-prompt__signature-fingerprint,
+.module-prompt__signature-note {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.module-prompt__signature-fingerprint code {
+  color: var(--text-2);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+
+.module-prompt__signature-note {
+  color: #7be0ad;
+}
+
+.module-prompt__signature-error {
+  margin: 6px 0 0;
+  color: #ff9c9c;
+  font-size: 11.5px;
+}
+
+.module-prompt__signature-error[hidden] {
+  display: none;
+}
+
+.module-prompt__trust {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.module-prompt__trust input {
+  margin: 2px 0 0;
+  accent-color: var(--pink, #f29bbb);
+}
+
 .module-prompt__files {
   display: flex;
   flex-wrap: wrap;
