@@ -499,6 +499,90 @@ test("token dibuat otomatis saat tidak diberikan", function () {
   loader.destroy();
 });
 
+async function readyLoader() {
+  const context = setup();
+  context.hostWindow.dispatch(
+    eventFor(context.target, { version: 1, type: "vinyl-sandbox-ready" })
+  );
+  context.hostWindow.dispatch(
+    eventFor(context.target, {
+      version: 1,
+      type: "vinyl-module-ready",
+      token: "token-loader"
+    })
+  );
+  await context.loader.ready;
+  return context;
+}
+
+test("ping sandbox mengirim pesan bertoken dan menerima pong", async function () {
+  const { loader, target, hostWindow } = await readyLoader();
+  const promise = loader.ping(500);
+  const sent = lastPost(target);
+  assert.equal(sent.type, "vinyl-sandbox-ping");
+  assert.equal(sent.token, "token-loader");
+  assert.equal(typeof sent.id, "string");
+
+  hostWindow.dispatch(
+    eventFor(target, {
+      version: 1,
+      type: "vinyl-sandbox-pong",
+      token: "token-loader",
+      id: sent.id
+    })
+  );
+  const result = await promise;
+  assert.equal(result.ok, true);
+  loader.destroy();
+});
+
+test("ping sandbox timeout saat pong tidak datang atau token salah", async function () {
+  const { loader, target, hostWindow, timers } = await readyLoader();
+  const promise = loader.ping(500);
+  const sent = lastPost(target);
+
+  hostWindow.dispatch(
+    eventFor(target, {
+      version: 1,
+      type: "vinyl-sandbox-pong",
+      token: "token-salah",
+      id: sent.id
+    })
+  );
+  const timer = timers.scheduled[timers.scheduled.length - 1];
+  assert.equal(timer.delay, 500);
+  timer.callback();
+  const result = await promise;
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "health-timeout");
+  loader.destroy();
+});
+
+test("ping sebelum siap ditolak dan destroy membatalkan ping berjalan", async function () {
+  const { loader, target, hostWindow } = setup();
+  const before = await loader.ping(500);
+  assert.equal(before.ok, false);
+  assert.equal(before.code, "unavailable");
+
+  hostWindow.dispatch(
+    eventFor(target, { version: 1, type: "vinyl-sandbox-ready" })
+  );
+  hostWindow.dispatch(
+    eventFor(target, {
+      version: 1,
+      type: "vinyl-module-ready",
+      token: "token-loader"
+    })
+  );
+  await loader.ready;
+
+  const pending = loader.ping(500);
+  loader.destroy();
+  const result = await pending;
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "destroyed");
+});
+
 test("runtime path asing jatuh ke path bawaan", function () {
   const AM = boot();
   const html = AM.ModuleLoader.sandboxDocument("https://evil.example/x.js");

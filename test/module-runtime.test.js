@@ -393,6 +393,32 @@ test("start kedua kali ditolak", async function () {
   runtime.stop();
 });
 
+test("health meneruskan ping loader hanya saat runtime siap", async function () {
+  const { runtime, loader } = setup();
+  const early = await runtime.health(500);
+  assert.equal(early.ok, false);
+
+  let received = 0;
+  loader.ping = function (timeoutMs) {
+    received = timeoutMs;
+    return Promise.resolve({ ok: true, code: "ok" });
+  };
+  const promise = runtime.start();
+  loader.resolveReady();
+  await promise;
+
+  const healthy = await runtime.health(750);
+  assert.equal(healthy.ok, true);
+  assert.equal(received, 750);
+
+  loader.ping = function () {
+    throw new Error("kanal putus");
+  };
+  const failed = await runtime.health(500);
+  assert.equal(failed.ok, false);
+  assert.equal(failed.code, "ping-failed");
+});
+
 test("fail menghentikan runtime aktif, menyimpan failed, dan meneruskan error loader", async function () {
   const errors = [];
   const { runtime, loader, changes } = setup({

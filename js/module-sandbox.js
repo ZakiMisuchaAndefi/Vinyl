@@ -7,7 +7,8 @@
    1. menerima boot dari halaman induk;
    2. menyediakan `vinyl.rpc()` sebagai satu-satunya jalan ke host;
    3. memuat kode modul sebagai ES module dari Blob;
-   4. melaporkan siap/gagal ke halaman induk.
+   4. menjawab ping kesehatan dari host;
+   5. melaporkan siap/gagal ke halaman induk.
 
    Tidak ada akses ke `AM`, DOM aplikasi, penyimpanan, cookie, atau jaringan.
    CSP ketat dipasang oleh loader pada dokumen srcdoc: `connect-src 'none'`,
@@ -24,6 +25,8 @@
   const ERROR_TYPE = "vinyl-module-error";
   const SANDBOX_READY_TYPE = "vinyl-sandbox-ready";
   const RUNTIME_ERROR_TYPE = "vinyl-runtime-error";
+  const PING_TYPE = "vinyl-sandbox-ping";
+  const PONG_TYPE = "vinyl-sandbox-pong";
   const REQUEST_TYPE = "request";
   const RESPONSE_TYPE = "response";
   const MAX_SOURCE_CHARS = 5 * 1024 * 1024;
@@ -272,6 +275,20 @@
     if (!isPlainObject(data)) return;
     if (data.version !== VERSION) return;
 
+    // Health check host -> sandbox. Balasan sengaja sederhana dan tidak
+    // menyentuh modul: bila event loop iframe macet, pesan ini tidak akan
+    // pernah dijawab dan host menganggap runtime tidak sehat.
+    if (data.type === PING_TYPE) {
+      const received = typeof data.token === "string" ? data.token : "";
+      if (!token || received !== token) return;
+      post({
+        version: VERSION,
+        type: PONG_TYPE,
+        token: token,
+        id: clip(data.id, 64)
+      });
+      return;
+    }
     if (data.type === BOOT_TYPE) {
       boot(data);
       return;

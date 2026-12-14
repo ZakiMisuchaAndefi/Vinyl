@@ -126,6 +126,9 @@ test("runtime menghubungkan lifecycle, loader, dan jembatan sampai ready", async
       phase: runtime.phase,
       iframes: document.querySelectorAll('iframe[sandbox="allow-scripts"]').length
     };
+    const health = await runtime.health(1000);
+    snapshot.healthOk = health.ok;
+    snapshot.healthCode = health.code;
     const stopped = runtime.stop();
     snapshot.stopState = stopped.record && stopped.record.state;
     snapshot.afterStop = runtime.phase;
@@ -139,6 +142,8 @@ test("runtime menghubungkan lifecycle, loader, dan jembatan sampai ready", async
   expect(outcome.state).toBe("ready");
   expect(outcome.phase).toBe("ready");
   expect(outcome.iframes).toBe(1);
+  expect(outcome.healthOk, JSON.stringify(outcome)).toBe(true);
+  expect(outcome.healthCode, JSON.stringify(outcome)).toBe("ok");
   expect(outcome.stopState).toBe("disabled");
   expect(outcome.afterStop).toBe("stopped");
   expect(outcome.iframesAfterStop).toBe(0);
@@ -228,6 +233,123 @@ test("watchdog menghentikan modul setelah kesalahan runtime berulang", async fun
   expect(outcome.note).toBe("watchdog");
   expect(outcome.active).toBe(false);
   expect(outcome.iframes).toBe(0);
+});
+
+test("pemeriksaan kesehatan berkala menghentikan runtime yang tidak merespons", async function ({ page }) {
+  await openApp(page);
+
+  const started = await page.evaluate(async function () {
+    const id = "acme.frozen";
+    const manifest = {
+      id: id,
+      name: "Frozen Uji",
+      version: "1.0.0",
+      apiVersion: "^1.0.0",
+      permissions: []
+    };
+    let record = window.AM.ModuleLifecycle.create(id);
+    record = window.AM.ModuleLifecycle.transition(record, "validating").record;
+    record = window.AM.ModuleLifecycle.transition(record, "installed").record;
+    const module = {
+      id: id,
+      manifest: manifest,
+      grants: { moduleId: id, permissions: {} },
+      record: record,
+      source: "export default true;"
+    };
+    const registry = {
+      get: function () {
+        return Promise.resolve({ ok: true, module: module });
+      },
+      list: function () {
+        return Promise.resolve({ ok: true, modules: [module], invalid: 0 });
+      },
+      updateRecord: function (next) {
+        module.record = next;
+        return Promise.resolve({ ok: true, module: module });
+      }
+    };
+    const runtimeFactory = function (input) {
+      let current = input.record;
+      function move(next, meta) {
+        const outcome = window.AM.ModuleLifecycle.transition(current, next, meta);
+        if (outcome.ok) current = outcome.record;
+        return outcome;
+      }
+      return {
+        start: function () {
+          move("starting");
+          move("ready");
+          return Promise.resolve({ ok: true, record: current });
+        },
+        stop: function () {
+          move("disabled");
+          return { ok: true, record: current };
+        },
+        fail: function (code, reason, note) {
+          const outcome = window.AM.ModuleLifecycle.transition(current, "failed", {
+            error: reason,
+            note: note
+          });
+          if (outcome.ok) current = outcome.record;
+          return { ok: false, code: code, record: current };
+        },
+        health: function () {
+          return Promise.resolve({
+            ok: false,
+            code: "health-timeout",
+            message: "sandbox beku"
+          });
+        },
+        get record() {
+          return current;
+        }
+      };
+    };
+    const manager = window.AM.ModuleRuntimeManager.create({
+      registry: registry,
+      runtimeFactory: runtimeFactory,
+      backend: null,
+      notify: function () {},
+      healthIntervalMs: 150,
+      healthTimeoutMs: 100,
+      healthFailureLimit: 2
+    });
+    if (!manager) return { ok: false, code: "manager-null" };
+    window.__healthModule = module;
+    window.__healthManager = manager;
+    const result = await manager.start(id);
+    return {
+      ok: result.ok,
+      state: result.record && result.record.state,
+      active: manager.isActive(id)
+    };
+  });
+  expect(started.ok, JSON.stringify(started)).toBe(true);
+  expect(started.state).toBe("ready");
+  expect(started.active).toBe(true);
+
+  await page.waitForFunction(function () {
+    return (
+      window.__healthModule &&
+      window.__healthModule.record &&
+      window.__healthModule.record.state === "failed"
+    );
+  });
+
+  const outcome = await page.evaluate(function () {
+    return {
+      state: window.__healthModule.record.state,
+      error: window.__healthModule.record.error,
+      note: window.__healthModule.record.history.slice(-1)[0].note,
+      active: window.__healthManager.isActive("acme.frozen")
+    };
+  });
+  expect(outcome.state).toBe("failed");
+  expect(outcome.error).toMatch(/2 pemeriksaan kesehatan/);
+  expect(outcome.error).toMatch(/sandbox beku/);
+  expect(outcome.note).toBe("health");
+  expect(outcome.active).toBe(false);
 });
 
 test("sandbox modul mengisolasi DOM, storage, jaringan, dan token", async function ({ page }) {

@@ -11,7 +11,8 @@
    2. buat `AM.ModuleBridge` (handler RPC) dan `AM.ModuleLoader` (iframe);
    3. tunggu `loader.ready`, lalu uji kanal dengan `ping`;
    4. transisi ke `ready` hanya bila keduanya berhasil;
-   5. hancurkan loader/jembatan saat gagal atau dihentikan.
+   5. jawab health check manager lewat ping ke sandbox;
+   6. hancurkan loader/jembatan saat gagal atau dihentikan.
 
    Runtime tidak memilih modul, tidak meminta permission, dan tidak menyimpan
    record. Pemanggil memberi record hasil installer dan menerima record baru
@@ -310,6 +311,35 @@
       return { ok: true, code: CODES.OK, message: "", record: record };
     }
 
+    // Pemeriksaan kesehatan runtime aktif. Loader yang mengatur timeout; bila
+    // sandbox membeku tanpa melempar error, ping tidak akan dijawab dan hasil
+    // `ok: false` diteruskan ke manager untuk dihitung.
+    function health(timeoutMs) {
+      if (phase !== "ready" || stopped) {
+        return Promise.resolve({
+          ok: false,
+          code: CODES.INVALID_STATE,
+          message: "Runtime belum siap diperiksa."
+        });
+      }
+      if (!loader || typeof loader.ping !== "function") {
+        return Promise.resolve({
+          ok: false,
+          code: CODES.UNAVAILABLE,
+          message: "Pemeriksaan kesehatan sandbox tidak tersedia."
+        });
+      }
+      try {
+        return Promise.resolve(loader.ping(timeoutMs));
+      } catch (error) {
+        return Promise.resolve({
+          ok: false,
+          code: CODES.PING_FAILED,
+          message: clip(error && error.message, 200) || "Pemeriksaan kesehatan gagal."
+        });
+      }
+    }
+
     function stop() {
       if (stopped) {
         return { ok: false, code: CODES.STOPPED, record: record };
@@ -361,6 +391,7 @@
       start: start,
       stop: stop,
       fail: fail,
+      health: health,
       destroy: stop,
       get record() {
         return record;

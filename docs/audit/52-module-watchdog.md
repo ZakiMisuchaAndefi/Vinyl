@@ -89,5 +89,6 @@ Hasil (12 Desember 2026):
 ## 6. Langkah berikutnya
 
 1. Health check berkala untuk mendeteksi iframe yang membeku tanpa error.
+   **Selesai** di `55-module-health.md`.
 2. Penandatanganan paket komunitas dan kebijakan kurasi.
 3. Riwayat transisi lifecycle dan ukuran source di panel detail.

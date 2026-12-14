@@ -11,6 +11,7 @@
    - batas jumlah modul aktif agar sandbox tidak menumpuk;
    - pemulihan record `ready`/`starting` yang tertinggal setelah muat ulang;
    - auto-start hanya untuk modul yang dipilih pengguna (`autoStart`);
+   - pemeriksaan kesehatan berkala untuk iframe yang membeku tanpa error;
    - record lifecycle selalu dipersistensikan setelah start/stop.
 
    Manager tidak membuat DOM sendiri dan tidak menjalankan kode di konteks
@@ -23,6 +24,12 @@
   const VERSION = 1;
   const DEFAULT_MAX_ACTIVE = 3;
   const HARD_MAX_ACTIVE = 5;
+  const DEFAULT_HEALTH_INTERVAL_MS = 30000;
+  const MAX_HEALTH_INTERVAL_MS = 5 * 60 * 1000;
+  const DEFAULT_HEALTH_TIMEOUT_MS = 5000;
+  const MAX_HEALTH_TIMEOUT_MS = 60000;
+  const DEFAULT_HEALTH_FAILURE_LIMIT = 2;
+  const MAX_HEALTH_FAILURE_LIMIT = 10;
   const STARTABLE = Object.freeze(["installed", "disabled", "failed"]);
   const RECOVERABLE = Object.freeze(["ready", "starting"]);
 
@@ -36,7 +43,8 @@
     INVALID_STATE: "invalid-state",
     START_FAILED: "start-failed",
     STORAGE_FAILED: "storage-failed",
-    WATCHDOG: "watchdog"
+    WATCHDOG: "watchdog",
+    HEALTH: "health-timeout"
   });
 
   function isPlainObject(value) {
@@ -51,6 +59,59 @@
     const number = Number(value);
     if (!isFinite(number) || number <= 0) return DEFAULT_MAX_ACTIVE;
     return Math.min(Math.max(Math.floor(number), 1), HARD_MAX_ACTIVE);
+  }
+
+  function intervalOf(value) {
+    if (typeof value !== "number" || !isFinite(value) || value < 0) {
+      return DEFAULT_HEALTH_INTERVAL_MS;
+    }
+    return Math.min(Math.floor(value), MAX_HEALTH_INTERVAL_MS);
+  }
+
+  function healthTimeoutOf(value) {
+    if (typeof value !== "number" || !isFinite(value) || value <= 0) {
+      return DEFAULT_HEALTH_TIMEOUT_MS;
+    }
+    return Math.min(Math.floor(value), MAX_HEALTH_TIMEOUT_MS);
+  }
+
+  function failureLimitOf(value) {
+    const number = Number(value);
+    if (!isFinite(number) || number <= 0) return DEFAULT_HEALTH_FAILURE_LIMIT;
+    return Math.min(Math.max(Math.floor(number), 1), MAX_HEALTH_FAILURE_LIMIT);
+  }
+
+  // Timer hanya dipakai bila disuntikkan (test) atau berjalan di dokumen
+  // peramban. Ini mencegah timer latar belakang hidup di lingkungan tanpa DOM.
+  function timersOf(options) {
+    const injected = isPlainObject(options.timers) ? options.timers : null;
+    if (
+      injected &&
+      typeof injected.setTimeout === "function" &&
+      typeof injected.clearTimeout === "function"
+    ) {
+      return injected;
+    }
+    if (
+      typeof document === "undefined" ||
+      !document ||
+      typeof document.createElement !== "function"
+    ) {
+      return null;
+    }
+    if (typeof setTimeout !== "function" || typeof clearTimeout !== "function") {
+      return null;
+    }
+    // Jangan panggil timer sebagai method objek lain: di browser `this` yang
+    // salah memicu "Illegal invocation".
+    return {
+      setTimeout: function (callback, delay) {
+        return setTimeout(callback, delay);
+      },
+      clearTimeout: function (id) {
+        return clearTimeout(id);
+      }
+    };
   }
 
   function failure(code, reason) {
@@ -76,6 +137,24 @@
     if (!registry || !lifecycle || !runtimeFactory) return null;
 
     const maxActive = limitOf(opts.maxActive);
+    const healthIntervalMs = intervalOf(opts.healthIntervalMs);
+    const healthTimeoutMs = healthTimeoutOf(opts.healthTimeoutMs);
+    const healthFailureLimit = failureLimitOf(opts.healthFailureLimit);
+    const timers = timersOf(opts);
+    const isHidden =
+      typeof opts.isHidden === "function"
+        ? opts.isHidden
+        : function () {
+            try {
+              return (
+                typeof document !== "undefined" &&
+                document &&
+                document.visibilityState === "hidden"
+              );
+            } catch (error) {
+              return false;
+            }
+          };
     const notify =
       typeof opts.notify === "function" ? opts.notify : function () {};
     const watchdogFactory =
@@ -103,6 +182,8 @@
     const runtimes = new Map();
     const pending = new Set();
     const listeners = new Set();
+    const healthFailures = new Map();
+    let healthTimer = null;
 
     function activeIds() {
       const ids = new Set();
@@ -143,35 +224,29 @@
       };
     }
 
-    // Dipanggil watchdog setelah ambang kesalahan tercapai. Runtime dihentikan
-    // dan record disimpan sebagai `failed` supaya pengguna melihat penyebabnya,
-    // bukan sekadar `disabled`.
-    async function watchdogTrip(info) {
-      const id = text(info && info.moduleId);
-      if (!id) return null;
+    // Runtime dihentikan karena alasan apa pun (watchdog atau pemeriksaan
+    // kesehatan) selalu berakhir `failed` dengan penyebab yang bisa dibaca
+    // pengguna. Record disimpan eksplisit sebelum notifikasi.
+    async function stopFailed(id, code, reason, note) {
       const runtime = runtimes.get(id);
       if (!runtime) {
         if (watchdog) watchdog.forget(id);
+        healthFailures.delete(id);
+        if (runtimes.size === 0) stopHealthTimer();
         return null;
       }
       runtimes.delete(id);
-      const count = Number(info && info.count) || 0;
-      const detail = text(info && info.error && info.error.message);
-      const reason =
-        "Dihentikan otomatis setelah " +
-        count +
-        " kesalahan runtime" +
-        (detail ? ": " + detail : ".");
+      healthFailures.delete(id);
       let record = null;
       try {
         if (typeof runtime.fail === "function") {
-          const outcome = runtime.fail(CODES.WATCHDOG, reason, "watchdog");
+          const outcome = runtime.fail(code, reason, note);
           record = outcome && outcome.record ? outcome.record : runtime.record;
         } else {
           const current = runtime.record;
           const failed = lifecycle.transition(current, lifecycle.STATES.FAILED, {
             error: reason,
-            note: "watchdog"
+            note: note
           });
           if (failed.ok) record = failed.record;
         }
@@ -186,11 +261,28 @@
         }
       }
       if (watchdog) watchdog.forget(id);
+      if (runtimes.size === 0) stopHealthTimer();
       emit();
+      return { ok: true, code: CODES.OK, moduleId: id, record: record };
+    }
+
+    // Dipanggil watchdog setelah ambang kesalahan runtime tercapai.
+    async function watchdogTrip(info) {
+      const id = text(info && info.moduleId);
+      if (!id) return null;
+      const count = Number(info && info.count) || 0;
+      const detail = text(info && info.error && info.error.message);
+      const reason =
+        "Dihentikan otomatis setelah " +
+        count +
+        " kesalahan runtime" +
+        (detail ? ": " + detail : ".");
+      const outcome = await stopFailed(id, CODES.WATCHDOG, reason, "watchdog");
+      if (!outcome) return null;
       notify("Modul " + id + " dihentikan otomatis setelah gagal berulang.", {
         type: "error"
       });
-      return { ok: true, code: CODES.OK, moduleId: id, record: record };
+      return outcome;
     }
 
     function reportError(id, error) {
@@ -202,6 +294,93 @@
         return { ok: false, code: CODES.NOT_FOUND, count: 0, tripped: false };
       }
       return watchdog.report(moduleId, error);
+    }
+
+    function stopHealthTimer() {
+      if (healthTimer != null && timers) {
+        try {
+          timers.clearTimeout(healthTimer);
+        } catch (error) {
+          /* Abaikan. */
+        }
+      }
+      healthTimer = null;
+    }
+
+    function scheduleHealth() {
+      if (healthTimer != null || !timers || !healthIntervalMs || !runtimes.size) {
+        return;
+      }
+      healthTimer = timers.setTimeout(function () {
+        healthTimer = null;
+        checkHealth().catch(function () {
+          /* Pemeriksaan berikutnya tetap dijadwalkan. */
+        }).then(function () {
+          if (runtimes.size) scheduleHealth();
+        });
+      }, healthIntervalMs);
+    }
+
+    // Satu putaran pemeriksaan. Kegagalan dihitung berurutan; setelah ambang
+    // tercapai runtime dihentikan dengan status `failed`, bukan di-restart.
+    // Saat tab tersembunyi pemeriksaan dilewati agar timer iframe yang
+    // di-throttle peramban tidak dianggap beku.
+    async function checkHealth() {
+      if (isHidden()) {
+        return {
+          ok: true,
+          code: CODES.OK,
+          skipped: "hidden",
+          checked: 0,
+          failed: []
+        };
+      }
+      const entries = Array.from(runtimes.entries());
+      const failed = [];
+      for (let index = 0; index < entries.length; index += 1) {
+        const id = entries[index][0];
+        const runtime = entries[index][1];
+        if (!runtimes.has(id)) continue;
+        let outcome = { ok: true, code: CODES.OK, message: "" };
+        if (runtime && typeof runtime.health === "function") {
+          try {
+            outcome = await runtime.health(healthTimeoutMs);
+          } catch (error) {
+            outcome = {
+              ok: false,
+              code: CODES.HEALTH,
+              message: text(error && error.message) || "Pemeriksaan kesehatan gagal."
+            };
+          }
+        }
+        if (outcome && outcome.ok) {
+          healthFailures.delete(id);
+          continue;
+        }
+        const count = (healthFailures.get(id) || 0) + 1;
+        healthFailures.set(id, count);
+        const message =
+          text(outcome && (outcome.message || outcome.reason)) ||
+          "Modul tidak merespons pemeriksaan kesehatan.";
+        failed.push({ id: id, count: count, message: message });
+        if (count >= healthFailureLimit) {
+          const reason =
+            "Dihentikan otomatis setelah " +
+            count +
+            " pemeriksaan kesehatan gagal: " +
+            message;
+          await stopFailed(id, CODES.HEALTH, reason, "health");
+          notify("Modul " + id + " dihentikan otomatis karena tidak merespons.", {
+            type: "error"
+          });
+        }
+      }
+      return {
+        ok: failed.length === 0,
+        code: failed.length ? CODES.HEALTH : CODES.OK,
+        checked: entries.length,
+        failed: failed
+      };
     }
 
     async function persist(record) {
@@ -345,6 +524,7 @@
         }
 
         runtimes.set(id, runtime);
+        scheduleHealth();
         emit();
         return {
           ok: true,
@@ -364,6 +544,7 @@
       const moduleId = text(id);
       if (!moduleId) return failure(CODES.INVALID_OPTIONS, "ID modul wajib diisi.");
       if (watchdog) watchdog.reset(moduleId);
+      healthFailures.delete(moduleId);
 
       const runtime = runtimes.get(moduleId);
       if (runtime) {
@@ -374,6 +555,7 @@
           outcome = null;
         }
         runtimes.delete(moduleId);
+        if (runtimes.size === 0) stopHealthTimer();
         const record = (outcome && outcome.record) || runtime.record || null;
         const saved = record ? await persist(record) : null;
         emit();
@@ -387,6 +569,7 @@
       }
 
       // Tidak ada runtime di sesi ini: rapikan record yang tertinggal.
+      if (runtimes.size === 0) stopHealthTimer();
       const loaded = await loadModule(moduleId);
       if (!loaded || !loaded.ok) {
         return failure(
@@ -523,6 +706,8 @@
 
     async function destroy() {
       await stopAll();
+      stopHealthTimer();
+      healthFailures.clear();
       if (watchdog && typeof watchdog.clear === "function") watchdog.clear();
       listeners.clear();
       pending.clear();
@@ -545,6 +730,7 @@
       autoStart: autoStart,
       setAutoStart: setAutoStart,
       reportError: reportError,
+      checkHealth: checkHealth,
       destroy: destroy,
       runtimes: runtimes,
       watchdog: watchdog
@@ -566,6 +752,10 @@
     VERSION: VERSION,
     DEFAULT_MAX_ACTIVE: DEFAULT_MAX_ACTIVE,
     HARD_MAX_ACTIVE: HARD_MAX_ACTIVE,
+    DEFAULT_HEALTH_INTERVAL_MS: DEFAULT_HEALTH_INTERVAL_MS,
+    MAX_HEALTH_INTERVAL_MS: MAX_HEALTH_INTERVAL_MS,
+    DEFAULT_HEALTH_TIMEOUT_MS: DEFAULT_HEALTH_TIMEOUT_MS,
+    DEFAULT_HEALTH_FAILURE_LIMIT: DEFAULT_HEALTH_FAILURE_LIMIT,
     CODES: CODES,
     create: create,
     shared: sharedManager,

@@ -144,6 +144,12 @@ function runtimeFactory(AM, behavior) {
         if (typeof input.onChange === "function") input.onChange(record);
         return { ok: true, record: record };
       },
+      health: function () {
+        if (typeof opts.health === "function") {
+          return Promise.resolve(opts.health());
+        }
+        return Promise.resolve({ ok: true, code: "ok" });
+      },
       get record() {
         return record;
       }
@@ -163,6 +169,24 @@ function managerOf(AM, registry, behavior, options) {
       options || {}
     )
   );
+}
+
+function fakeTimers() {
+  const scheduled = [];
+  return {
+    scheduled: scheduled,
+    setTimeout: function (callback, delay) {
+      scheduled.push({ callback: callback, delay: delay });
+      return scheduled.length;
+    },
+    clearTimeout: function () {}
+  };
+}
+
+function flush() {
+  return new Promise(function (resolve) {
+    setImmediate(resolve);
+  });
 }
 
 test("start menjalankan modul, menandai aktif, dan memberi tahu subscriber", async function () {
@@ -350,6 +374,82 @@ test("watchdog menghentikan runtime dan menyimpan failed setelah kesalahan berul
   assert.equal(saved.history[saved.history.length - 1].note, "watchdog");
   assert.equal(toasts.length, 1);
   assert.equal(toasts[0].options.type, "error");
+});
+
+test("checkHealth menghentikan runtime setelah kegagalan berurutan", async function () {
+  const AM = boot();
+  const module = moduleOf(AM, "acme.sehat");
+  const registry = fakeRegistry([module]);
+  const timers = fakeTimers();
+  const toasts = [];
+  const manager = managerOf(AM, registry, {
+    health: function () {
+      return { ok: false, code: "health-timeout", message: "sandbox beku" };
+    }
+  }, {
+    timers: timers,
+    healthIntervalMs: 1000,
+    healthTimeoutMs: 100,
+    healthFailureLimit: 2,
+    notify: function (message, options) {
+      toasts.push({ message: message, options: options });
+    }
+  });
+
+  const started = await manager.start("acme.sehat");
+  assert.equal(started.ok, true);
+  assert.equal(timers.scheduled.length, 1);
+  assert.equal(timers.scheduled[0].delay, 1000);
+
+  timers.scheduled.shift().callback();
+  await flush();
+  assert.equal(manager.isActive("acme.sehat"), true);
+  assert.equal(registry.data.get("acme.sehat").record.state, "ready");
+
+  timers.scheduled.shift().callback();
+  await flush();
+  assert.equal(manager.isActive("acme.sehat"), false);
+  const saved = registry.data.get("acme.sehat").record;
+  assert.equal(saved.state, "failed");
+  assert.match(saved.error, /2 pemeriksaan kesehatan/);
+  assert.match(saved.error, /sandbox beku/);
+  assert.equal(saved.history[saved.history.length - 1].note, "health");
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].options.type, "error");
+});
+
+test("checkHealth dilewati saat tab tersembunyi dan bisa dinonaktifkan", async function () {
+  const AM = boot();
+  const registry = fakeRegistry([moduleOf(AM, "acme.tersembunyi")]);
+  const timers = fakeTimers();
+  const manager = managerOf(AM, registry, {
+    health: function () {
+      return { ok: false, message: "tidak diharapkan" };
+    }
+  }, {
+    timers: timers,
+    healthIntervalMs: 1000,
+    isHidden: function () {
+      return true;
+    }
+  });
+
+  await manager.start("acme.tersembunyi");
+  const result = await manager.checkHealth();
+  assert.equal(result.skipped, "hidden");
+  assert.equal(result.checked, 0);
+  assert.equal(manager.isActive("acme.tersembunyi"), true);
+  assert.equal(registry.data.get("acme.tersembunyi").record.state, "ready");
+  await manager.destroy();
+
+  const idleTimers = fakeTimers();
+  const idle = managerOf(AM, fakeRegistry([moduleOf(AM, "acme.mati")]), null, {
+    timers: idleTimers,
+    healthIntervalMs: 0
+  });
+  await idle.start("acme.mati");
+  assert.equal(idleTimers.scheduled.length, 0);
+  await idle.destroy();
 });
 
 test("manager tanpa dependency wajib mengembalikan null", function () {
