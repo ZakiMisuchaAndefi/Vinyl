@@ -28,10 +28,13 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME}"
           version="${tag#v}"
+          notes_file="docs/releases/${tag}.md"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag sudah ada; memakai release tersebut."
+          elif [ -f "$notes_file" ]; then
+            gh release create "$tag" --draft --verify-tag --title "Vinyl $version" --notes-file "$notes_file"
           else
-            gh release create "$tag" --draft --verify-tag --title "$version" --notes "Vinyl $version"
+            gh release create "$tag" --draft --verify-tag --title "Vinyl $version" --notes "Vinyl $version"
           fi
 
   windows:

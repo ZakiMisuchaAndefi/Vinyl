@@ -65,10 +65,11 @@ npm run dist:mac   # macOS DMG + ZIP universal (harus di macOS)
 
 **Rilis versi baru**:
 
-1. Naikkan `version` di `package.json`.
-2. Pastikan secret signing terisi: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`, `MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`. Workflow akan gagal bila salah satu tidak ada.
-3. `git tag vX.Y.Z && git push origin vX.Y.Z`
-4. Workflow `.github/workflows/release.yml` bikin draf → build Windows + macOS bertanda tangan → verifikasi → unggah → terbitkan.
+1. Naikkan `version` di `package.json`; samakan fallback versi web di `js/app.js` (`settingsAboutHTML`).
+2. Opsional: tulis catatan rilis di `docs/releases/vX.Y.Z.md`. Workflow memakai berkas itu sebagai isi release bila ada.
+3. Pastikan secret signing terisi: `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`, `MAC_CERTIFICATE_P12`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`. Workflow akan gagal bila salah satu tidak ada.
+4. `git tag vX.Y.Z && git push origin vX.Y.Z`
+5. Workflow `.github/workflows/release.yml` bikin draf → build Windows + macOS bertanda tangan → verifikasi → unggah → terbitkan.
 
 **Sumber audio di web:** web memakai pemutar resmi YouTube. Ekstraksi audio lewat proxy/Invidious hanya aktif bila operator menyalakan `VINYL_ALLOW_UNVERIFIED_STREAMING=true`; desktop/lokal tetap memakai proxy sendiri agar EQ bekerja.
 
