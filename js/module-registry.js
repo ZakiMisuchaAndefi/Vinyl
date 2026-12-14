@@ -49,6 +49,32 @@
     return fallback;
   }
 
+  // Ukuran source dilaporkan dalam byte UTF-8, bukan jumlah karakter, agar
+  // angka di panel detail sama dengan ukuran yang benar-benar disimpan.
+  function utf8Length(value) {
+    const raw = String(value == null ? "" : value);
+    let total = 0;
+    for (let index = 0; index < raw.length; index += 1) {
+      const code = raw.charCodeAt(index);
+      if (code < 0x80) {
+        total += 1;
+      } else if (code < 0x800) {
+        total += 2;
+      } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < raw.length) {
+        const next = raw.charCodeAt(index + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          total += 4;
+          index += 1;
+        } else {
+          total += 3;
+        }
+      } else {
+        total += 3;
+      }
+    }
+    return total;
+  }
+
   function failure(code, reason) {
     return { ok: false, code: code, reason: text(reason), module: null, modules: [], invalid: 0 };
   }
@@ -119,7 +145,10 @@
         record: entry.record,
         autoStart: entry.autoStart === true,
         installedAt: entry.installedAt,
-        updatedAt: entry.updatedAt
+        updatedAt: entry.updatedAt,
+        // Ukuran source dalam byte UTF-8. Dihitung saat dibaca agar entri lama
+        // ikut punya nilai tanpa perlu mengubah skema atau migrasi data.
+        sourceSize: typeof entry.source === "string" ? utf8Length(entry.source) : 0
       };
       if (includeSource) view.source = entry.source;
       return view;

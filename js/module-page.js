@@ -78,6 +78,93 @@
     }
   }
 
+  // Label state lifecycle dipakai di riwayat. Teksnya sengaja bahasa Indonesia
+  // dan tidak bergantung pada i18n agar riwayat diagnosis tetap terbaca.
+  const STATE_LABELS = Object.freeze({
+    discovered: "Ditemukan",
+    validating: "Validasi",
+    "permission-pending": "Menunggu izin",
+    installed: "Terpasang",
+    starting: "Memulai",
+    ready: "Siap",
+    failed: "Gagal",
+    disabled: "Nonaktif",
+    updating: "Memperbarui",
+    uninstalled: "Dicopot",
+    rejected: "Ditolak"
+  });
+
+  function stateLabel(state) {
+    const key = text(state);
+    return STATE_LABELS[key] || key || "Tidak dikenal";
+  }
+
+  function stateTone(state) {
+    const key = text(state);
+    if (key === "failed" || key === "rejected" || key === "uninstalled") return "error";
+    if (key === "starting" || key === "validating" || key === "permission-pending") {
+      return "pending";
+    }
+    if (key === "ready" || key === "updating") return "ready";
+    return "idle";
+  }
+
+  function historyOf(record) {
+    const history = record && Array.isArray(record.history) ? record.history : [];
+    return history.filter(function (entry) {
+      return isPlainObject(entry) && text(entry.state);
+    });
+  }
+
+  function historyHTML(record) {
+    const entries = historyOf(record);
+    if (!entries.length) {
+      return '<p class="module-detail__empty">Belum ada riwayat transisi.</p>';
+    }
+    // Tampilkan yang terbaru lebih dulu; sisanya cukup dihitung agar panel
+    // tetap ringkas meski record menyimpan hingga 50 transisi.
+    const visible = entries.slice(-8).reverse();
+    const more = entries.length - visible.length;
+    return (
+      '<ol class="module-history" aria-label="Riwayat transisi modul">' +
+      visible
+        .map(function (entry) {
+          const state = text(entry.state);
+          const note = text(entry.note);
+          return (
+            '<li class="module-history__item">' +
+            '<span class="module-history__time">' +
+            esc(formatTime(entry.at)) +
+            "</span>" +
+            '<span class="module-history__state module-history__state--' +
+            esc(stateTone(state)) +
+            '">' +
+            esc(stateLabel(state)) +
+            "</span>" +
+            '<span class="module-history__note">' +
+            esc(note) +
+            "</span>" +
+            "</li>"
+          );
+        })
+        .join("") +
+      "</ol>" +
+      (more > 0
+        ? '<p class="module-detail__empty">' + esc(String(more)) + " transisi lebih lama tidak ditampilkan.</p>"
+        : "")
+    );
+  }
+
+  function packageText(module) {
+    const manifest = (module && module.manifest) || {};
+    const entry = text(manifest.entry);
+    const size = Number(module && module.sourceSize);
+    const parts = [];
+    if (entry) parts.push(entry);
+    if (isFinite(size) && size > 0) parts.push(formatBytes(size));
+    return parts.length ? parts.join(" · ") : "Entry point tidak diketahui.";
+  }
+
   // Encoder UTF-8 kecil agar checksum tidak bergantung pada TextEncoder dan
   // tetap sama di peramban maupun lingkungan uji.
   function utf8Bytes(value) {
@@ -368,6 +455,21 @@
         disabled: !storage || !storage.keys
       }) +
       "</div>" +
+      '<div class="module-detail__block">' +
+      "<h3>Paket</h3>" +
+      '<p class="module-detail__text" data-module-package>' +
+      esc(packageText(module)) +
+      "</p>" +
+      "</div>" +
+      "</div>" +
+      '<div class="module-detail__block">' +
+      '<div class="module-detail__head">' +
+      "<h3>Riwayat</h3>" +
+      '<span class="module-detail__count">' +
+      esc(String(historyOf(module && module.record).length)) +
+      " transisi</span>" +
+      "</div>" +
+      historyHTML(module && module.record) +
       "</div>" +
       '<div class="module-detail__block">' +
       '<div class="module-detail__head">' +
@@ -1503,6 +1605,8 @@
     MAX_INSTALL_BYTES: MAX_INSTALL_BYTES,
     statusOf: statusOf,
     healthOf: healthOf,
+    stateLabel: stateLabel,
+    historyHTML: historyHTML,
     externalImportOf: externalImportOf,
     verifySourceChecksum: verifySourceChecksum,
     detailHTML: detailHTML,

@@ -60,7 +60,7 @@ dan tanpa perubahan skema registry.
 - Tombol **Bersihkan data** tidak menghentikan modul aktif; modul bisa menulis
   data baru setelah pembersihan (disebutkan di dialog konfirmasi).
 - Panel belum menampilkan riwayat transisi lifecycle atau ukuran source; itu
-  bisa ditambahkan tanpa perubahan skema bila diperlukan.
+  ditambahkan di `56-module-history.md`.
 
 ## 5. Verifikasi
 
@@ -91,4 +91,5 @@ Hasil (12 Desember 2026):
 1. Watchdog untuk modul yang berulang gagal setelah aktif.
    **Selesai** di `52-module-watchdog.md`.
 2. Riwayat transisi lifecycle dan ukuran source di panel detail.
+   **Selesai** di `56-module-history.md`.
 3. Penandatanganan paket komunitas dan kebijakan kurasi.

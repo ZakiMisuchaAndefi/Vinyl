@@ -192,6 +192,8 @@ test("halaman modul memasang, mengaktifkan, mengubah izin, dan mencopot modul", 
   await expect(detail).toContainText("Sehat");
   await expect(detail).toContainText("Modul siap.");
   await expect(detail).toContainText("0 kunci");
+  await expect(detail).toContainText("Riwayat");
+  await expect(detail).toContainText("dist/index.js");
   await card.getByRole("button", { name: "Tutup" }).click();
   await expect(detail).toHaveCount(0);
 

@@ -145,6 +145,24 @@ test("save menyimpan manifest, record, grant, dan source", async function () {
   });
 });
 
+test("sourceSize dilaporkan dalam byte UTF-8 tanpa membocorkan source di list", async function () {
+  const { AM, registry } = setup();
+  const source = "export default 'héllo';";
+  const saved = await registry.save(input(AM, { source: source }));
+  assert.equal(saved.ok, true);
+  assert.equal(saved.module.sourceSize, Buffer.byteLength(source, "utf8"));
+
+  const listed = await registry.list();
+  assert.equal(listed.ok, true);
+  assert.equal(listed.modules[0].sourceSize, Buffer.byteLength(source, "utf8"));
+  assert.equal(listed.modules[0].source, undefined);
+
+  const full = await registry.get("acme.registry");
+  assert.equal(full.ok, true);
+  assert.equal(full.module.sourceSize, Buffer.byteLength(source, "utf8"));
+  assert.equal(full.module.source, source);
+});
+
 test("autoStart tersimpan, terbaca, dan tidak hilang saat update", async function () {
   const { AM, registry, store } = setup();
   const saved = await registry.save(input(AM));

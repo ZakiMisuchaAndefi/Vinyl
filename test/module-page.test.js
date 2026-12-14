@@ -80,7 +80,8 @@ function moduleOf(AM, overrides) {
     grants: AM.ModulePermissions.emptyGrants(manifest),
     record: record,
     autoStart: false,
-    installedAt: 1000
+    installedAt: 1000,
+    sourceSize: 1536
   };
 }
 
@@ -681,6 +682,30 @@ test("detail modul menampilkan kesehatan, penyimpanan, dan log yang di-escape", 
   assert.match(html, /data-module-action="clear-log"/);
   assert.equal(html.includes('<img src=x'), false);
   assert.match(html, /&lt;img src=x/);
+});
+
+test("detail modul menampilkan ukuran source dan riwayat transisi yang di-escape", function () {
+  const AM = boot();
+  const module = moduleOf(AM);
+  module.record.history = [
+    { state: "discovered", at: 1000, note: "" },
+    { state: "validating", at: 2000, note: "periksa manifest" },
+    { state: "installed", at: 3000, note: '<img src=x onerror="alert(1)">' }
+  ];
+  const html = AM.ModulePage.detailHTML(module, {});
+  assert.match(html, /data-module-package/);
+  assert.match(html, /dist\/index\.js/);
+  assert.match(html, /1\.5 KiB/);
+  assert.match(html, /Riwayat/);
+  assert.match(html, /3 transisi/);
+  assert.match(html, /Terpasang/);
+  assert.match(html, /Validasi/);
+  assert.match(html, /periksa manifest/);
+  assert.equal(html.includes('<img src=x'), false);
+  assert.match(html, /&lt;img src=x/);
+  // Transisi terbaru tampil lebih dulu.
+  assert.ok(html.indexOf("Terpasang") < html.indexOf("Validasi"));
+  assert.equal(AM.ModulePage.stateLabel("permission-pending"), "Menunggu izin");
 });
 
 test("daftar memperluas detail dan menandai tombol tutup", function () {
