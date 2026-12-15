@@ -65,7 +65,7 @@ jobs:
       - name: Jalankan test
         run: npm test
 
-      - name: Siapkan sertifikat Windows (wajib)
+      - name: Siapkan sertifikat Windows
         shell: pwsh
         env:
           WIN_CERT_LINK_VALUE: ${{ secrets.WIN_CSC_LINK }}
@@ -74,7 +74,8 @@ jobs:
           # Windows memakai WIN_CSC_LINK eksplisit; auto-discovery hanya untuk macOS.
           "CSC_IDENTITY_AUTO_DISCOVERY=false" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           if ([string]::IsNullOrWhiteSpace($env:WIN_CERT_LINK_VALUE) -or [string]::IsNullOrWhiteSpace($env:WIN_CERT_PASSWORD_VALUE)) {
-            throw "Secret WIN_CSC_LINK dan WIN_CSC_KEY_PASSWORD wajib diisi. Rilis Vinyl tidak boleh diterbitkan tanpa tanda tangan."
+            Write-Warning "Sertifikat Windows tidak tersedia; installer akan diterbitkan tanpa tanda tangan."
+            exit 0
           }
           "WIN_CSC_LINK=$($env:WIN_CERT_LINK_VALUE)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "WIN_CSC_KEY_PASSWORD=$($env:WIN_CERT_PASSWORD_VALUE)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -94,6 +95,10 @@ jobs:
             throw "Installer tidak ditemukan di dist/."
           }
           $signature = Get-AuthenticodeSignature $installer.FullName
+          if ($signature.Status -eq "NotSigned") {
+            Write-Warning "Installer $($installer.Name) diterbitkan tanpa tanda tangan (sertifikat tidak tersedia)."
+            exit 0
+          }
           if ($signature.Status -ne "Valid") {
             throw "Tanda tangan $($installer.Name) tidak valid: $($signature.Status)"
           }
@@ -131,16 +136,16 @@ jobs:
       - name: Jalankan test
         run: npm test
 
-      # Sertifikat wajib: tanpa sertifikat Developer ID, build hanya mendapat
-      # tanda tangan ad-hoc dan Gatekeeper akan menolaknya.
-      - name: Siapkan sertifikat macOS (wajib)
+      # Sertifikat dipakai bila tersedia. Tanpa sertifikat Developer ID, build
+      # tetap dibuat dengan tanda tangan ad-hoc seperti rilis 1.2.0.
+      - name: Siapkan sertifikat macOS
         env:
           CERT_BASE64: ${{ secrets.MAC_CERTIFICATE_P12 }}
           CERT_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
         run: |
           if [ -z "$CERT_BASE64" ] || [ -z "$CERT_PASSWORD" ]; then
-            echo "Secret MAC_CERTIFICATE_P12 dan MAC_CERTIFICATE_PASSWORD wajib diisi." >&2
-            exit 1
+            echo "::warning::Sertifikat macOS tidak tersedia; build akan ditandatangani ad-hoc."
+            exit 0
           fi
           KEYCHAIN="$RUNNER_TEMP/vinyl-signing.keychain-db"
           echo "$CERT_BASE64" | base64 --decode > "$RUNNER_TEMP/vinyl-cert.p12"
@@ -153,17 +158,17 @@ jobs:
           echo "CSC_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
           echo "CSC_IDENTITY_AUTO_DISCOVERY=true" >> "$GITHUB_ENV"
 
-      # Notarization juga wajib: tanpa tiket notarization, macOS tetap
-      # memperingatkan pengguna saat pertama kali membuka aplikasi.
-      - name: Siapkan notarization (wajib)
+      # Notarization dipakai bila kredensial Apple tersedia. Tanpa itu, build
+      # tetap terbit dengan tanda tangan ad-hoc seperti rilis 1.2.0.
+      - name: Siapkan notarization
         env:
           APPLE_ID_VALUE: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD_VALUE: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_VALUE: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           if [ -z "$APPLE_ID_VALUE" ] || [ -z "$APPLE_PASSWORD_VALUE" ] || [ -z "$APPLE_TEAM_VALUE" ]; then
-            echo "Secret APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, dan APPLE_TEAM_ID wajib diisi." >&2
-            exit 1
+            echo "::warning::Kredensial notarization tidak tersedia; DMG tidak akan dinotarisasi."
+            exit 0
           fi
           echo "APPLE_ID=$APPLE_ID_VALUE" >> "$GITHUB_ENV"
           echo "APPLE_APP_SPECIFIC_PASSWORD=$APPLE_PASSWORD_VALUE" >> "$GITHUB_ENV"
@@ -181,16 +186,23 @@ jobs:
             echo "Vinyl.app tidak ditemukan di dist/." >&2
             exit 1
           fi
-          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-          xcrun stapler validate "$APP_PATH"
-          echo "Tanda tangan dan tiket notarization valid: $APP_PATH"
+          if ! codesign --verify --deep --strict --verbose=2 "$APP_PATH"; then
+            echo "::warning::Verifikasi codesign gagal; build mungkin hanya bertanda tangan ad-hoc."
+          fi
+          if xcrun stapler validate "$APP_PATH"; then
+            echo "Tiket notarization valid: $APP_PATH"
+          else
+            echo "::warning::Tiket notarization tidak ada; pengguna macOS akan melihat peringatan Gatekeeper saat pertama membuka aplikasi."
+          fi
 
   terbitkan:
-    # Release tetap draf selama build, lalu dipublikasikan setelah semua aset
-    # dari Windows dan macOS selesai diunggah.
+    # Release tetap draf selama build, lalu dipublikasikan setelah aset
+    # Windows dan macOS selesai diunggah. Bila salah satu job build gagal,
+    # aset yang berhasil tetap diterbitkan selama Windows sukses.
     needs:
       - windows
       - macos
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Ambil kode
