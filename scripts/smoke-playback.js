@@ -116,7 +116,57 @@ async function run() {
         : null;
     });
 
-    const ok = !!(state && state.isPlaying && state.currentTime > 0.2 && audio && !audio.paused);
+    const played = !!(state && state.isPlaying && state.currentTime > 0.2 && audio && !audio.paused);
+
+    // Fase 2: buka ulang halaman seperti membuka ulang aplikasi. Lagu harus
+    // dipulihkan dalam keadaan jeda, informasi formatnya tetap terisi (bukan
+    // "Mendeteksi." selamanya), dan tombol putar harus melanjutkan audio.
+    let restore = null;
+    if (played) {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitForApp(page);
+      const restoredAt = Date.now();
+      while (Date.now() - restoredAt < 20000) {
+        restore = await page.evaluate(() => {
+          const snapshot = window.AM.Player.getState();
+          return {
+            currentId: snapshot.currentId,
+            loaded: window.AM.Player.state.loadedTrackId,
+            isPlaying: snapshot.isPlaying,
+            pendingFormat: !!(snapshot.format && snapshot.format.pending),
+            codec: (snapshot.format && snapshot.format.codec) || ""
+          };
+        });
+        if (restore.currentId && restore.loaded === restore.currentId && !restore.pendingFormat) break;
+        await page.waitForTimeout(500);
+      }
+      await page.locator("#btnPlay").click();
+      const resumedAt = Date.now();
+      let resumed = null;
+      while (Date.now() - resumedAt < 15000) {
+        resumed = await page.evaluate(() => {
+          const snapshot = window.AM.Player.getState();
+          return {
+            isPlaying: snapshot.isPlaying,
+            currentTime: snapshot.currentTime,
+            playError: snapshot.playError
+          };
+        });
+        if (resumed.isPlaying && resumed.currentTime > 0.2) break;
+        await page.waitForTimeout(500);
+      }
+      restore = Object.assign({}, restore, { resumed });
+    }
+
+    const ok = !!(
+      played &&
+      restore &&
+      !restore.pendingFormat &&
+      restore.codec &&
+      restore.resumed &&
+      restore.resumed.isPlaying &&
+      restore.resumed.currentTime > 0.2
+    );
     console.log(
       JSON.stringify(
         {
@@ -129,6 +179,7 @@ async function run() {
           duration: state && state.duration,
           playError: state && state.playError,
           audio,
+          restore,
           errors
         },
         null,

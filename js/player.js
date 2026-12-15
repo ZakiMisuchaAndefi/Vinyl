@@ -26,6 +26,9 @@
     loadToken: 0,
     loadingTrackId: null,
     loadedTrackId: null,
+    // Kapan pemuatan trek yang sedang berjalan dimulai. Dipakai tombol putar
+    // untuk membebaskan diri bila resolusi sumber menggantung.
+    loadStartedAt: 0,
     pendingPlay: false,
     markedId: null,
     // Aktivitas mendengarkan: track yang benar-benar mulai berbunyi dan
@@ -77,6 +80,10 @@
   let stallTimerId = 0;
   let stallLastPosition = 0;
   let stallTicks = 0;
+
+  // Pemuatan sumber normalnya selesai dalam hitungan detik. Bila melewati
+  // batas ini, tombol putar memuat ulang trek alih-alih diam menunggu.
+  const LOAD_WATCHDOG_MS = 15000;
 
   const SNAPSHOT_KEY = "musik.playback.v1";
   let snapshotTimer = 0;
@@ -1816,6 +1823,7 @@
     state.loadToken += 1;
     const token = state.loadToken;
     state.loadingTrackId = trackId;
+    state.loadStartedAt = Date.now();
     state.loadedTrackId = null;
     state.streamSource = "";
     state.losslessUrl = "";
@@ -1963,6 +1971,10 @@
       state.loadedTrackId = trackId;
       state.loadingTrackId = null;
       updateMediaSession(track);
+      // Minta metadata format sekarang, bukan menunggu event "playing":
+      // lagu yang dipulihkan dalam keadaan jeda tidak boleh menampilkan chip
+      // "Mendeteksi." yang menggantung selamanya.
+      refreshFormat(trackId, token).catch(() => {});
       const playRequest = state.pendingPlay ? audio.play() : null;
       if (playRequest) {
         try {
@@ -2056,7 +2068,13 @@
     }
     if (state.loadedTrackId !== state.currentId) {
       state.pendingPlay = true;
-      if (state.loadingTrackId !== state.currentId) await loadCurrent(true);
+      // Jangan pernah diam saja: bila pemuatan sebelumnya menggantung, tombol
+      // putar memulai pemuatan baru (token lama otomatis dibatalkan).
+      const stuck =
+        state.loadingTrackId === state.currentId &&
+        state.loadStartedAt > 0 &&
+        Date.now() - state.loadStartedAt > LOAD_WATCHDOG_MS;
+      if (state.loadingTrackId !== state.currentId || stuck) await loadCurrent(true);
       return;
     }
     try {

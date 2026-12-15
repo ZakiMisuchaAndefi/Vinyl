@@ -6,7 +6,7 @@
    disimpan di cache.
    ========================================================================== */
 
-const VERSION = "vinyl-v42";
+const VERSION = "vinyl-v43";
 const SHELL_CACHE = VERSION + "-shell";
 const RUNTIME_CACHE = VERSION + "-runtime";
 
@@ -22,6 +22,7 @@ const SHELL = [
   "./css/overlays.css",
   "./css/responsive.css",
   "./css/onboarding.css",
+  "./js/sw-bootstrap.js",
   "./js/db.js",
   "./js/utils.js",
   "./js/playback-policy.js",
@@ -127,13 +128,20 @@ function isApi(url) {
   );
 }
 
-function isShellAsset(url) {
+// Kode aplikasi (JS/CSS) harus selalu versi terbaru. Bila berkas lama dari
+// cache dipakai setelah pembaruan, halaman bisa berjalan dengan campuran kode
+// versi lama dan baru — persis penyebab tombol putar tidak bereaksi.
+function isCodeAsset(url) {
   return (
     url.pathname.startsWith("/css/") ||
     url.pathname.startsWith("/js/") ||
-    url.pathname.startsWith("/assets/") ||
     url.pathname === "/manifest.webmanifest"
   );
+}
+
+// Aset statis lain (gambar, font, audio bawaan) boleh dari cache lebih dulu.
+function isShellAsset(url) {
+  return url.pathname.startsWith("/assets/");
 }
 
 async function networkFirst(request) {
@@ -144,6 +152,21 @@ async function networkFirst(request) {
     return response;
   } catch (error) {
     const cached = (await cache.match(request)) || (await cache.match("./index.html"));
+    if (cached) return cached;
+    throw error;
+  }
+}
+
+// Versi network-first untuk kode: selama server lokal tersedia, berkas
+// terbaru selalu menang; cache hanya jaring pengaman saat offline.
+async function networkFirstCode(request) {
+  const cache = await caches.open(SHELL_CACHE);
+  try {
+    const response = await fetch(request);
+    if (response && response.ok) cache.put(request, response.clone());
+    return response;
+  } catch (error) {
+    const cached = await cache.match(request);
     if (cached) return cached;
     throw error;
   }
@@ -232,6 +255,11 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirst(request));
+    return;
+  }
+
+  if (isCodeAsset(url)) {
+    event.respondWith(networkFirstCode(request));
     return;
   }
 
