@@ -57,6 +57,8 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 - Rilis desktop mewajibkan code signing: workflow gagal bila sertifikat Windows atau sertifikat/notarisasi macOS tidak lengkap, dan installer Windows diverifikasi dengan Authenticode.
 
 ### Diperbaiki
+- Sampul album lagu lokal kini diambil dari artwork yang tertanam di berkas audio itu sendiri (MP3 ID3v2 APIC/PIC, FLAC PICTURE dan METADATA_BLOCK_PICTURE, M4A covr, OGG/Opus Vorbis, WAV chunk id3), bukan gambar generatif. Urutan field blok gambar FLAC/Vorbis diperbaiki dan dukungan COVERART/COVERARTMIME ditambahkan.
+- Lagu lama yang sudah terimpor otomatis dipindai ulang di latar belakang untuk mengambil sampul tertanam tanpa mengubah berkas audio; lagu dari cadangan yang belum punya berkas juga mengambil sampul saat file aslinya diimpor ulang.
 - Saat sumber audio gagal di tengah lagu, percobaan format/engine/kandidat berikutnya melanjutkan dari posisi terakhir (mundur 1 detik) alih-alih memutar ulang dari awal.
 - Pemasangan modul dari folder tidak lagi kehilangan daftar berkas: `FileList` disalin sebelum input dikosongkan, sehingga dialog izin dan penyimpanan modul berjalan.
 

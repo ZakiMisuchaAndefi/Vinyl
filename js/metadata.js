@@ -193,9 +193,13 @@
     }
   }
 
+  // Blok gambar FLAC/Vorbis (METADATA_BLOCK_PICTURE): tipe gambar lebih dulu,
+  // baru panjang + MIME. Struktur ini juga dipakai di komentar Vorbis (base64).
   function parsePictureBlock(bytes, offset, end) {
     let pos = offset;
     if (pos + 8 > end) return null;
+    const pictureType = readU32BE(bytes, pos);
+    pos += 4;
     const mimeLength = readU32BE(bytes, pos);
     pos += 4;
     if (mimeLength > 200 || pos + mimeLength > end) return null;
@@ -203,9 +207,6 @@
     pos += mimeLength;
 
     if (pos + 4 > end) return null;
-    const pictureType = readU32BE(bytes, pos);
-    pos += 4;
-
     const descriptionLength = readU32BE(bytes, pos);
     pos += 4;
     if (descriptionLength > end || pos + descriptionLength > end) return null;
@@ -562,6 +563,13 @@
       }
     }
 
+    // Sebagian encoder lama menaruh sampul di COVERART (base64) dengan MIME
+    // terpisah di COVERARTMIME.
+    if (!cover && result.COVERART) {
+      const decoded = decodeBase64(result.COVERART);
+      if (decoded) cover = makeCover(decoded, result.COVERARTMIME || "");
+    }
+
     return { tags: result, cover };
   }
 
@@ -827,7 +835,7 @@
     let pos = 0;
     let guard = 0;
 
-    while (pos + 27 <= bytes.length && guard < 40) {
+    while (pos + 27 <= bytes.length && guard < 512) {
       guard += 1;
       if (ascii(bytes, pos, pos + 4) !== "OggS") break;
       const segmentCount = bytes[pos + 26];

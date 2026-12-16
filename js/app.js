@@ -6156,6 +6156,7 @@
       });
       if (P.state.currentId === track.id) {
         syncPlayerBar(P.getState());
+        if (state.nowPlayingOpen) syncNowPlaying(P.getState());
       }
     });
 

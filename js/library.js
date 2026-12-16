@@ -128,6 +128,7 @@
     favorites: null,
     recent: null
   };
+  let coverBackfill = null;
 
   function on(type, handler) {
     if (!listeners.has(type)) listeners.set(type, new Set());
@@ -273,6 +274,13 @@
 
     if (state.tracks.some((track) => !(track.duration > 0))) {
       ensureDurations();
+    }
+    // Lengkapi sampul tertanam untuk lagu lama yang diimpor sebelum pembaca
+    // sampul mendukung formatnya. Berjalan di latar belakang tanpa menahan UI.
+    if (state.tracks.some(trackNeedsCoverScan)) {
+      window.setTimeout(() => {
+        backfillCovers().catch(() => {});
+      }, 0);
     }
 
     return state;
@@ -602,8 +610,38 @@
     return coverURL(coverId) || U.generatedArt(seed || label || "musik", { label: label || "" });
   }
 
+  // Sampul selalu dibaca dari metadata yang tertanam di berkas lagu. Blob
+  // audio asli tidak pernah ditulis ulang; hanya blob sampul yang disalin.
+  function coverFromMetadata(metadata, albumArtist, album, createdAt) {
+    if (!metadata || !metadata.cover || !metadata.cover.blob || !(metadata.cover.blob.size > 0)) {
+      return { coverId: null, coverRecord: null };
+    }
+    const blob = metadata.cover.blob;
+    const mime = metadata.cover.mime || blob.type || "image/jpeg";
+    const coverId =
+      "cvr_" +
+      U.hash(
+        [U.normalize(albumArtist || ""), U.normalize(album || ""), blob.size, mime].join("|")
+      ).toString(36);
+    let coverRecord = null;
+    if (!state.covers.has(coverId)) {
+      coverRecord = {
+        id: coverId,
+        blob,
+        mime,
+        size: blob.size,
+        createdAt: createdAt || Date.now()
+      };
+    }
+    return { coverId, coverRecord };
+  }
+
   function trackArt(track) {
     if (!track) return U.generatedArt("musik", { label: "Musik" });
+    if (track.coverId) {
+      const cover = coverURL(track.coverId);
+      if (cover) return cover;
+    }
     if (typeof track.art === "string" && /^https?:\/\//i.test(track.art)) return track.art;
     return artFor(track.album || track.title, track.coverId, track.album || track.title);
   }
@@ -736,11 +774,29 @@
           // metadata, playlist, dan statistik tidak terduplikasi.
           if (existing && existing.missingFile) {
             const now = Date.now();
+            const restoredMeta = metadata;
+            let coverId = existing.coverId || null;
+            let coverRecord = null;
+            let coverScanned = !!existing.coverScanned;
+            if (coverId && state.covers.has(coverId)) coverScanned = true;
+            if ((!coverId || !state.covers.has(coverId)) && restoredMeta) {
+              const cover = coverFromMetadata(
+                restoredMeta,
+                existing.albumArtist || existing.artist,
+                existing.album,
+                now
+              );
+              coverId = cover.coverId;
+              coverRecord = cover.coverRecord;
+              coverScanned = true;
+            }
             const restoredTrack = Object.assign({}, existing, {
               missingFile: false,
               fileName: file.name || existing.fileName || existing.title,
               fileType: file.type || existing.fileType || "",
               size: file.size || existing.size || 0,
+              coverId,
+              coverScanned,
               updatedAt: now
             });
             await store.putMany("tracks", [restoredTrack], {
@@ -753,8 +809,10 @@
                   size: file.size || 0,
                   lastModified: file.lastModified || now
                 }
-              ]
+              ],
+              covers: coverRecord ? [coverRecord] : []
             });
+            if (coverRecord) state.covers.set(coverRecord.id, coverRecord);
             state.trackById.set(existingId, restoredTrack);
             const trackIndex = state.tracks.findIndex((track) => track.id === existingId);
             if (trackIndex >= 0) state.tracks[trackIndex] = restoredTrack;
@@ -785,26 +843,9 @@
 
         const now = Date.now();
         const trackId = U.uid("trk");
-        let coverId = null;
-        let coverRecord = null;
-
-        if (metadata.cover && metadata.cover.blob && metadata.cover.blob.size > 0) {
-          const blob = metadata.cover.blob;
-          coverId =
-            "cvr_" +
-            U.hash(
-              [U.normalize(albumArtist), U.normalize(album), blob.size, metadata.cover.mime || blob.type].join("|")
-            ).toString(36);
-          if (!state.covers.has(coverId)) {
-            coverRecord = {
-              id: coverId,
-              blob,
-              mime: metadata.cover.mime || blob.type || "image/jpeg",
-              size: blob.size,
-              createdAt: now
-            };
-          }
-        }
+        const cover = coverFromMetadata(metadata, albumArtist, album, now);
+        const coverId = cover.coverId;
+        const coverRecord = cover.coverRecord;
 
         const track = hydrateTrack({
           id: trackId,
@@ -821,6 +862,7 @@
           fileType: file.type || "",
           size: file.size || 0,
           coverId,
+          coverScanned: true,
           lyrics: metadata.lyrics || "",
           liked: false,
           playCount: 0,
@@ -982,6 +1024,96 @@
   /* ------------------------------------------------------------------------
      Favorit, putar, riwayat
      ------------------------------------------------------------------------ */
+
+  // Lagu yang diimpor sebelum pembaca sampul mendukung formatnya (mis. FLAC)
+  // tidak punya coverId. Baca ulang metadata dari blob audio yang tersimpan
+  // untuk mengambil sampul tertanam, tanpa mengubah isi berkas audio.
+  function trackNeedsCoverScan(track) {
+    if (!track || track.online || track.missingFile) return false;
+    if (track.coverId) return !state.covers.has(track.coverId);
+    return track.coverScanned !== true;
+  }
+
+  async function backfillCovers() {
+    if (coverBackfill) return coverBackfill;
+    coverBackfill = (async () => {
+      const pending = state.tracks.filter(trackNeedsCoverScan);
+      if (!pending.length) return 0;
+
+      const touched = [];
+      let withCover = 0;
+      for (let index = 0; index < pending.length; index += 1) {
+        const queued = pending[index];
+        const track = state.trackById.get(queued.id);
+        if (!track || track.missingFile) continue;
+
+        let record = null;
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          record = await store.get("files", track.id);
+        } catch (error) {
+          continue;
+        }
+        const blob = record && record.blob ? record.blob : null;
+        if (!blob || typeof blob.arrayBuffer !== "function") continue;
+
+        let metadata = null;
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          metadata = AM.Metadata.parseBuffer(
+            await blob.arrayBuffer(),
+            record.name || track.fileName || track.title || "lagu"
+          );
+        } catch (error) {
+          console.warn("[library] gagal membaca metadata sampul:", track.id, error);
+          continue;
+        }
+
+        const current = state.trackById.get(track.id);
+        if (!current || current.missingFile) continue;
+
+        const cover = coverFromMetadata(
+          metadata,
+          current.albumArtist || current.artist,
+          current.album,
+          Date.now()
+        );
+        const next = hydrateTrack(
+          Object.assign({}, current, {
+            coverId: cover.coverId,
+            coverScanned: true
+          })
+        );
+        if (cover.coverRecord) state.covers.set(cover.coverRecord.id, cover.coverRecord);
+        state.trackById.set(next.id, next);
+        const trackIndex = state.tracks.findIndex((item) => item.id === next.id);
+        if (trackIndex >= 0) state.tracks[trackIndex] = next;
+        touched.push({ track: next, cover: cover.coverRecord });
+        if (cover.coverId) withCover += 1;
+      }
+
+      if (touched.length) {
+        try {
+          await store.putMany(
+            "tracks",
+            touched.map((entry) => entry.track),
+            { covers: touched.map((entry) => entry.cover).filter(Boolean) }
+          );
+        } catch (error) {
+          reportStorageFailure("sampul lagu", error);
+        }
+        invalidate();
+        touched.forEach((entry) => emit("trackupdate", { track: entry.track }));
+        emit("change", { reason: "update" });
+      }
+      return withCover;
+    })();
+    try {
+      return await coverBackfill;
+    } finally {
+      coverBackfill = null;
+    }
+  }
 
   async function toggleFavorite(trackId) {
     const track = state.trackById.get(trackId);
@@ -1537,6 +1669,7 @@
     importFiles,
     importDemo,
     ensureDurations,
+    backfillCovers,
     updateTrackDuration,
     toggleFavorite,
     markPlayed,
