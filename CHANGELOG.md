@@ -5,6 +5,7 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 ## [Unreleased]
 
 ### Ditambahkan
+- Status Discord Rich Presence di aplikasi desktop: lagu, artis, album, sampul (bila tersedia), dan progres putar tampil di profil Discord seperti Spotify, termasuk status jeda. Berjalan lewat IPC lokal tanpa dependency baru dan tanpa mengirim data ke internet; diatur di **Pengaturan → Discord** (butuh Application ID dari Discord Developer Portal).
 - Statistik aktivitas mendengarkan lokal per hari (diputar, selesai, dilewati, tingkat selesai) di halaman **Sering Diputar**, ikut tersimpan dalam cadangan JSON dan dihapus bersama data aplikasi.
 - Kontrak inti lintas provider (`js/contracts.js`): daftar provider dan prefiks id, normalisasi Track/SourceRef/Playlist/PlayEvent, validasi antarmuka provider, model error pemutaran, dan delegasi aturan play count ke `PlaybackPolicy`.
 - Skema dan validator manifest modul (`js/module-manifest.js`): whitelist field, permission dan cakupan domain, checksum, semver, serta pemeriksaan kompatibilitas Module API.

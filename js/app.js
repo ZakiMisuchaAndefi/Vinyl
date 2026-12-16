@@ -420,6 +420,14 @@
     renderRoute({ focusSearch: true });
     registerServiceWorker();
     initDesktopUpdates();
+    if (AM.Presence && typeof AM.Presence.init === "function") {
+      AM.Presence.init();
+      if (typeof AM.Presence.onStatus === "function") {
+        AM.Presence.onStatus(function () {
+          syncSettingsControls();
+        });
+      }
+    }
     if (AM.ModuleAutoStart && typeof AM.ModuleAutoStart.start === "function") {
       // Tidak ditunggu: boot aplikasi tidak boleh tertahan sandbox modul.
       AM.ModuleAutoStart.start().catch(function (error) {
@@ -2961,6 +2969,38 @@
         syncPlayerBar();
         syncNowPlaying();
         return;
+      case "set-discord-presence": {
+        const enable = actionEl.dataset.value === "true";
+        await L.setSetting("discordPresence", enable);
+        if (AM.Presence && typeof AM.Presence.refresh === "function") AM.Presence.refresh();
+        syncSettingsControls();
+        toast(enable ? "Status Discord diaktifkan." : "Status Discord dimatikan.");
+        return;
+      }
+      case "edit-discord-client-id": {
+        const current = String(L.getSetting("discordClientId", "") || "").trim();
+        const value = await UI.prompt({
+          title: "Application ID Discord",
+          label: "Application ID",
+          placeholder: "123456789012345678",
+          hint: "Buat aplikasi di discord.com/developers/applications lalu salin Application ID (hanya angka). Kosongkan untuk menghapus.",
+          value: current,
+          required: false,
+          maxLength: 32,
+          confirmLabel: "Simpan"
+        });
+        if (value === null) return;
+        const trimmed = String(value).trim();
+        if (trimmed && !/^\d{15,25}$/.test(trimmed)) {
+          toast("Application ID harus berupa 15-25 digit angka.", { type: "error" });
+          return;
+        }
+        await L.setSetting("discordClientId", trimmed);
+        if (AM.Presence && typeof AM.Presence.refresh === "function") AM.Presence.refresh();
+        syncSettingsControls();
+        toast(trimmed ? "Application ID Discord disimpan." : "Application ID Discord dihapus.");
+        return;
+      }
       case "set-crossfade": {
         const seconds = [2, 4, 8].includes(Number(actionEl.dataset.value))
           ? Number(actionEl.dataset.value)
@@ -4866,6 +4906,16 @@
       }
     },
     {
+      id: "discord",
+      icon: "globe",
+      title: "Discord",
+      desc: "Tampilkan lagu yang sedang diputar di status Discord.",
+      desktopOnly: true,
+      summary: function () {
+        return L.getSetting("discordPresence", false) ? "Aktif" : "Mati";
+      }
+    },
+    {
       id: "audiolab",
       icon: "sliders",
       title: "Audio Lab",
@@ -4900,9 +4950,15 @@
     }
   ];
 
+  function availableSettingsSections() {
+    return SETTINGS_SECTIONS.filter(function (item) {
+      return !item.desktopOnly || isDesktopApp();
+    });
+  }
+
   function settingsSectionMeta(section) {
     return (
-      SETTINGS_SECTIONS.find(function (item) {
+      availableSettingsSections().find(function (item) {
         return item.id === section;
       }) || null
     );
@@ -4927,6 +4983,18 @@
     { id: "comp", label: "Kompresor dinamis", section: "audiolab", keywords: "kompresor compressor meratakan volume keras pelan dinamika" },
     { id: "speed", label: "Kecepatan putar", section: "audiolab", keywords: "kecepatan speed tempo lambat cepat 1x 2x putaran" },
     { id: "pitch", label: "Pertahankan nada", section: "audiolab", keywords: "pitch nada chipmunk preservesPitch tempo nada asli" },
+    {
+      id: "discord",
+      label: "Status Discord",
+      section: "discord",
+      keywords: "discord rich presence status lagu spotify aplikasi desktop"
+    },
+    {
+      id: "discord-client",
+      label: "Application ID Discord",
+      section: "discord",
+      keywords: "discord application id client rich presence"
+    },
     { id: "name", label: "Nama panggilan", section: "data", keywords: "nama panggilan sapaan panggil profil onboarding" },
     { id: "import", label: "Impor musik", section: "data", keywords: "impor musik file upload mp3 m4a flac wav ogg" },
     { id: "demo", label: "Perpustakaan demo", section: "data", keywords: "demo contoh lagu percobaan" },
@@ -5313,6 +5381,45 @@
     );
   }
 
+  function settingsDiscordRows() {
+    const on = !!L.getSetting("discordPresence", false);
+    const stored = String(L.getSetting("discordClientId", "") || "").trim();
+    const hasId = /^\d{15,25}$/.test(stored);
+    return (
+      '<div class="settings-row" data-setting="discord"><div class="settings-row__text"><div class="settings-row__title">Status Discord</div><div class="settings-row__sub">Tampilkan lagu yang sedang diputar di status Discord (Rich Presence) selama aplikasi desktop terbuka. Judul, artis, sampul, dan progres muncul di profilmu.</div></div>' +
+      '<div class="settings-row__action"><div class="segmented">' +
+      '<button class="segmented__btn' +
+      (!on ? " is-active" : "") +
+      '" type="button" data-action="set-discord-presence" data-value="false">Mati</button>' +
+      '<button class="segmented__btn' +
+      (on ? " is-active" : "") +
+      '" type="button" data-action="set-discord-presence" data-value="true">Aktif</button>' +
+      "</div></div></div>" +
+      '<div class="settings-row" data-setting="discord-client"><div class="settings-row__text"><div class="settings-row__title">Application ID Discord</div><div class="settings-row__sub">Buat aplikasi di Discord Developer Portal (discord.com/developers/applications), salin Application ID, lalu tempel di sini. Vinyl tidak butuh token dan tidak mengirim data akun.</div>' +
+      '<div class="settings-row__sub" id="settingsDiscordStatus">' +
+      U.esc(discordStatusLine()) +
+      "</div></div>" +
+      '<div class="settings-row__action"><button class="btn btn--secondary btn--small" type="button" data-action="edit-discord-client-id">' +
+      icon("edit") +
+      (hasId ? "Ubah" : "Atur") +
+      "</button></div></div>"
+    );
+  }
+
+  function discordStatusLine() {
+    const desc =
+      AM.Presence && typeof AM.Presence.describeStatus === "function"
+        ? AM.Presence.describeStatus()
+        : T("Nonaktif");
+    const stored = String(L.getSetting("discordClientId", "") || "").trim();
+    const filled = /^\d{15,25}$/.test(stored);
+    if (!filled) {
+      const missing = T("Application ID belum diisi");
+      return desc === missing ? desc : desc + " • " + missing;
+    }
+    return desc + " • " + T("Application ID tersimpan");
+  }
+
   function settingsRowsFor(section) {
     switch (section) {
       case "tampilan":
@@ -5321,6 +5428,8 @@
         return settingsShuffleRow() + settingsRepeatRow() + settingsSleepRow();
       case "audio":
         return settingsStreamRow() + settingsStatsRow() + settingsDownloadRow();
+      case "discord":
+        return settingsDiscordRows();
       case "audiolab":
         return settingsAudioLabRows();
       case "data":
@@ -5354,7 +5463,8 @@
       settingsSuggestHTML() +
       '<div class="settings-search-results" id="settingsSearchResults" hidden></div>' +
       '<div class="settings-grid" id="settingsGrid">' +
-      SETTINGS_SECTIONS.map(function (meta) {
+      availableSettingsSections()
+        .map(function (meta) {
         return (
           '<button class="settings-card" type="button" data-action="settings-open" data-section="' +
           meta.id +
@@ -5456,7 +5566,8 @@
     }
     const items = SETTINGS_INDEX.filter(function (item) {
       const meta = settingsSectionMeta(item.section);
-      return (item.label + " " + item.keywords + " " + (meta ? meta.title : "")).toLowerCase().includes(query);
+      if (!meta) return false;
+      return (item.label + " " + item.keywords + " " + meta.title).toLowerCase().includes(query);
     });
     results.hidden = false;
     if (grid) grid.hidden = true;
@@ -5599,6 +5710,12 @@
     $$('[data-action="set-pitch"]', root).forEach((button) => {
       button.classList.toggle("is-active", (button.dataset.value === "true") === pitch);
     });
+    const discordOn = !!L.getSetting("discordPresence", false);
+    $$('[data-action="set-discord-presence"]', root).forEach(function (button) {
+      button.classList.toggle("is-active", (button.dataset.value === "true") === discordOn);
+    });
+    const discordStatus = document.getElementById("settingsDiscordStatus");
+    if (discordStatus) discordStatus.textContent = discordStatusLine();
     const statusEl = document.getElementById("audioLabStatus");
     if (statusEl && AM.AudioLab) statusEl.textContent = AM.AudioLab.statusText();
   }

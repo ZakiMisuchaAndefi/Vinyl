@@ -17,6 +17,7 @@ const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain } = require("e
 const { autoUpdater } = require("electron-updater");
 const { startServer } = require("./server");
 const diagnostics = require("./diagnostics");
+const { createDiscordPresence } = require("./discord-presence");
 
 const PORT = 41730;
 const APP_URL = "http://127.0.0.1:" + PORT + "/";
@@ -30,6 +31,7 @@ app.setAppUserModelId(APP_ID);
 
 let mainWindow = null;
 let localServer = null;
+let presence = null;
 let quitting = false;
 let updateReady = false;
 
@@ -237,6 +239,33 @@ function sendUpdateEvent(payload) {
   mainWindow.webContents.send("vinyl:update-event", payload);
 }
 
+function sendPresenceEvent(payload) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send("vinyl:presence-event", payload);
+}
+
+// Status Discord Rich Presence. Halaman hanya mengirim data lagu; proses utama
+// yang berbicara ke Discord lewat IPC lokal. Tidak ada data yang keluar ke
+// internet dan tidak ada token yang disimpan.
+function setupPresence(diag) {
+  presence = createDiscordPresence({
+    log: function (level, message, detail) {
+      if (diag) diag.log(level, "discord-presence: " + message, detail);
+    }
+  });
+  presence.onStatus(function (status) {
+    sendPresenceEvent(status);
+  });
+
+  ipcMain.handle("vinyl:presence-update", function (event, payload) {
+    return presence ? presence.update(payload) : { state: "disabled" };
+  });
+
+  ipcMain.handle("vinyl:presence-status", function () {
+    return presence ? presence.status() : { state: "disabled" };
+  });
+}
+
 function updateErrorMessage(error) {
   const text = String((error && error.message) || error || "");
   if (/404|latest\.ya?ml|not found|cannot find|no published|no releases?|latest version/i.test(text)) {
@@ -356,6 +385,8 @@ app.whenReady().then(function () {
     callback(permission === "fullscreen" || permission === "clipboard-sanitized-write");
   });
 
+  setupPresence(diag);
+
   startServer({ port: PORT, root: path.join(__dirname, "..") })
     .then(function (result) {
       localServer = result.server;
@@ -399,6 +430,14 @@ app.on("window-all-closed", function () {
 
 app.on("before-quit", function () {
   quitting = true;
+  if (presence) {
+    try {
+      presence.destroy();
+    } catch (error) {
+      /* koneksi Discord sudah tertutup */
+    }
+    presence = null;
+  }
   if (localServer) {
     try {
       localServer.close();

@@ -46,5 +46,24 @@ contextBridge.exposeInMainWorld("vinylDesktop", {
     return function () {
       ipcRenderer.removeListener("vinyl:update-event", listener);
     };
+  },
+
+  // Status Discord Rich Presence. Data lagu dikirim ke proses utama yang
+  // berbicara ke Discord lewat IPC lokal.
+  updatePresence: function (payload) {
+    return ipcRenderer.invoke("vinyl:presence-update", payload);
+  },
+  presenceStatus: function () {
+    return ipcRenderer.invoke("vinyl:presence-status");
+  },
+  onPresenceEvent: function (callback) {
+    if (typeof callback !== "function") return function () {};
+    const listener = function (event, payload) {
+      callback(payload);
+    };
+    ipcRenderer.on("vinyl:presence-event", listener);
+    return function () {
+      ipcRenderer.removeListener("vinyl:presence-event", listener);
+    };
   }
 });
