@@ -133,7 +133,17 @@ test("presence mengikuti pengaturan mati dan client id tidak valid", async funct
   await Promise.resolve();
   payload = ctx.sent[ctx.sent.length - 1];
   assert.equal(payload.enabled, true);
-  assert.equal(payload.clientId, "");
+  assert.equal(payload.clientId, ctx.Presence.defaultClientId);
+});
+
+test("presence aktif otomatis bila pengaturan belum pernah diubah", async function () {
+  const ctx = boot({ settings: { discordPresence: true, discordClientId: "" } });
+  ctx.state.settings = { discordClientId: "" };
+  ctx.Presence.init();
+  await Promise.resolve();
+  const payload = ctx.sent[ctx.sent.length - 1];
+  assert.equal(payload.enabled, true);
+  assert.equal(payload.clientId, "1582732290868379781");
 });
 
 test("presence melaporkan status dan menerjemahkan deskripsi", function () {

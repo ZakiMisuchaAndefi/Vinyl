@@ -549,26 +549,15 @@
     /* Discord Rich Presence */
     "Discord": "Discord",
     "Status Discord": "Discord status",
-    "Application ID Discord": "Discord Application ID",
-    "Application ID": "Application ID",
-    "Application ID belum diisi": "Application ID not set",
-    "Application ID tersimpan": "Application ID saved",
     "Terhubung ke Discord": "Connected to Discord",
     "Menghubungkan ke Discord…": "Connecting to Discord…",
     "Discord tidak berjalan": "Discord is not running",
     "Tampilkan lagu yang sedang diputar di status Discord.":
       "Show the song currently playing in your Discord status.",
-    "Tampilkan lagu yang sedang diputar di status Discord (Rich Presence) selama aplikasi desktop terbuka. Judul, artis, sampul, dan progres muncul di profilmu.":
-      "Show the song currently playing in your Discord status (Rich Presence) while the desktop app is open. Title, artist, cover, and progress appear on your profile.",
-    "Buat aplikasi di Discord Developer Portal (discord.com/developers/applications), salin Application ID, lalu tempel di sini. Vinyl tidak butuh token dan tidak mengirim data akun.":
-      "Create an app in the Discord Developer Portal (discord.com/developers/applications), copy the Application ID, then paste it here. Vinyl needs no token and sends no account data.",
-    "Buat aplikasi di discord.com/developers/applications lalu salin Application ID (hanya angka). Kosongkan untuk menghapus.":
-      "Create an app at discord.com/developers/applications, then copy the Application ID (digits only). Leave empty to remove it.",
+    "Tampilkan lagu yang sedang diputar di status Discord (Rich Presence) selama aplikasi desktop terbuka. Judul, artis, sampul, dan progres muncul di profilmu. Application ID Vinyl sudah tertanam, jadi cukup aktifkan.":
+      "Show the song currently playing in your Discord status (Rich Presence) while the desktop app is open. Title, artist, cover, and progress appear on your profile. Vinyl's Application ID is built in, so just turn it on.",
     "Status Discord diaktifkan.": "Discord status enabled.",
     "Status Discord dimatikan.": "Discord status disabled.",
-    "Application ID Discord disimpan.": "Discord Application ID saved.",
-    "Application ID Discord dihapus.": "Discord Application ID removed.",
-    "Application ID harus berupa 15-25 digit angka.": "Application ID must be 15-25 digits.",
 
     /* Detail pengaturan (lanjutan audio lab) */
 

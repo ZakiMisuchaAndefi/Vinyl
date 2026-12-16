@@ -13,6 +13,9 @@
 
   const AM = (window.AM = window.AM || {});
   const CLIENT_ID_RE = /^\d{15,25}$/;
+  // Application ID aplikasi Vinyl di Discord Developer Portal. Sudah
+  // tertanam supaya pengguna tidak perlu membuat/mengisi ID sendiri.
+  const DEFAULT_CLIENT_ID = "1582732290868379781";
   const TIME_SYNC_MS = 1000;
 
   let started = false;
@@ -32,7 +35,7 @@
   }
 
   function enabled() {
-    return !!(AM.Library && typeof AM.Library.getSetting === "function" && AM.Library.getSetting("discordPresence", false));
+    return !!(AM.Library && typeof AM.Library.getSetting === "function" && AM.Library.getSetting("discordPresence", true));
   }
 
   function clientId() {
@@ -40,7 +43,7 @@
       AM.Library && typeof AM.Library.getSetting === "function"
         ? String(AM.Library.getSetting("discordClientId", "") || "").trim()
         : "";
-    return CLIENT_ID_RE.test(raw) ? raw : "";
+    return CLIENT_ID_RE.test(raw) ? raw : DEFAULT_CLIENT_ID;
   }
 
   function active() {
@@ -220,6 +223,7 @@
     onStatus: onStatus,
     describeStatus: describeStatus,
     buildPayload: buildPayload,
+    defaultClientId: DEFAULT_CLIENT_ID,
     enabled: enabled,
     clientId: clientId,
     isValidClientId: function (value) {

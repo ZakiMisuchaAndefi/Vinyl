@@ -2977,30 +2977,6 @@
         toast(enable ? "Status Discord diaktifkan." : "Status Discord dimatikan.");
         return;
       }
-      case "edit-discord-client-id": {
-        const current = String(L.getSetting("discordClientId", "") || "").trim();
-        const value = await UI.prompt({
-          title: "Application ID Discord",
-          label: "Application ID",
-          placeholder: "123456789012345678",
-          hint: "Buat aplikasi di discord.com/developers/applications lalu salin Application ID (hanya angka). Kosongkan untuk menghapus.",
-          value: current,
-          required: false,
-          maxLength: 32,
-          confirmLabel: "Simpan"
-        });
-        if (value === null) return;
-        const trimmed = String(value).trim();
-        if (trimmed && !/^\d{15,25}$/.test(trimmed)) {
-          toast("Application ID harus berupa 15-25 digit angka.", { type: "error" });
-          return;
-        }
-        await L.setSetting("discordClientId", trimmed);
-        if (AM.Presence && typeof AM.Presence.refresh === "function") AM.Presence.refresh();
-        syncSettingsControls();
-        toast(trimmed ? "Application ID Discord disimpan." : "Application ID Discord dihapus.");
-        return;
-      }
       case "set-crossfade": {
         const seconds = [2, 4, 8].includes(Number(actionEl.dataset.value))
           ? Number(actionEl.dataset.value)
@@ -4912,7 +4888,7 @@
       desc: "Tampilkan lagu yang sedang diputar di status Discord.",
       desktopOnly: true,
       summary: function () {
-        return L.getSetting("discordPresence", false) ? "Aktif" : "Mati";
+        return L.getSetting("discordPresence", true) ? "Aktif" : "Mati";
       }
     },
     {
@@ -4988,12 +4964,6 @@
       label: "Status Discord",
       section: "discord",
       keywords: "discord rich presence status lagu spotify aplikasi desktop"
-    },
-    {
-      id: "discord-client",
-      label: "Application ID Discord",
-      section: "discord",
-      keywords: "discord application id client rich presence"
     },
     { id: "name", label: "Nama panggilan", section: "data", keywords: "nama panggilan sapaan panggil profil onboarding" },
     { id: "import", label: "Impor musik", section: "data", keywords: "impor musik file upload mp3 m4a flac wav ogg" },
@@ -5382,11 +5352,12 @@
   }
 
   function settingsDiscordRows() {
-    const on = !!L.getSetting("discordPresence", false);
-    const stored = String(L.getSetting("discordClientId", "") || "").trim();
-    const hasId = /^\d{15,25}$/.test(stored);
+    const on = !!L.getSetting("discordPresence", true);
     return (
-      '<div class="settings-row" data-setting="discord"><div class="settings-row__text"><div class="settings-row__title">Status Discord</div><div class="settings-row__sub">Tampilkan lagu yang sedang diputar di status Discord (Rich Presence) selama aplikasi desktop terbuka. Judul, artis, sampul, dan progres muncul di profilmu.</div></div>' +
+      '<div class="settings-row" data-setting="discord"><div class="settings-row__text"><div class="settings-row__title">Status Discord</div><div class="settings-row__sub">Tampilkan lagu yang sedang diputar di status Discord (Rich Presence) selama aplikasi desktop terbuka. Judul, artis, sampul, dan progres muncul di profilmu. Application ID Vinyl sudah tertanam, jadi cukup aktifkan.</div>' +
+      '<div class="settings-row__sub" id="settingsDiscordStatus">' +
+      U.esc(discordStatusLine()) +
+      "</div></div>" +
       '<div class="settings-row__action"><div class="segmented">' +
       '<button class="segmented__btn' +
       (!on ? " is-active" : "") +
@@ -5394,30 +5365,14 @@
       '<button class="segmented__btn' +
       (on ? " is-active" : "") +
       '" type="button" data-action="set-discord-presence" data-value="true">Aktif</button>' +
-      "</div></div></div>" +
-      '<div class="settings-row" data-setting="discord-client"><div class="settings-row__text"><div class="settings-row__title">Application ID Discord</div><div class="settings-row__sub">Buat aplikasi di Discord Developer Portal (discord.com/developers/applications), salin Application ID, lalu tempel di sini. Vinyl tidak butuh token dan tidak mengirim data akun.</div>' +
-      '<div class="settings-row__sub" id="settingsDiscordStatus">' +
-      U.esc(discordStatusLine()) +
-      "</div></div>" +
-      '<div class="settings-row__action"><button class="btn btn--secondary btn--small" type="button" data-action="edit-discord-client-id">' +
-      icon("edit") +
-      (hasId ? "Ubah" : "Atur") +
-      "</button></div></div>"
+      "</div></div></div>"
     );
   }
 
   function discordStatusLine() {
-    const desc =
-      AM.Presence && typeof AM.Presence.describeStatus === "function"
-        ? AM.Presence.describeStatus()
-        : T("Nonaktif");
-    const stored = String(L.getSetting("discordClientId", "") || "").trim();
-    const filled = /^\d{15,25}$/.test(stored);
-    if (!filled) {
-      const missing = T("Application ID belum diisi");
-      return desc === missing ? desc : desc + " • " + missing;
-    }
-    return desc + " • " + T("Application ID tersimpan");
+    return AM.Presence && typeof AM.Presence.describeStatus === "function"
+      ? AM.Presence.describeStatus()
+      : T("Nonaktif");
   }
 
   function settingsRowsFor(section) {
@@ -5710,7 +5665,7 @@
     $$('[data-action="set-pitch"]', root).forEach((button) => {
       button.classList.toggle("is-active", (button.dataset.value === "true") === pitch);
     });
-    const discordOn = !!L.getSetting("discordPresence", false);
+    const discordOn = !!L.getSetting("discordPresence", true);
     $$('[data-action="set-discord-presence"]', root).forEach(function (button) {
       button.classList.toggle("is-active", (button.dataset.value === "true") === discordOn);
     });

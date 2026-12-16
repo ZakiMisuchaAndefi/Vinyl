@@ -188,6 +188,7 @@ function createDiscordPresence(options) {
   const log = typeof opts.log === "function" ? opts.log : function () {};
   const now = typeof opts.now === "function" ? opts.now : Date.now;
   const pid = Number.isInteger(opts.pid) ? opts.pid : process.pid;
+  const defaultClientId = parseClientId(opts.defaultClientId);
   const minSendIntervalMs = Number.isFinite(opts.minSendIntervalMs)
     ? Math.max(0, opts.minSendIntervalMs)
     : MIN_SEND_INTERVAL_MS;
@@ -519,7 +520,7 @@ function createDiscordPresence(options) {
     if (destroyed) return { state: status.state };
     const payload = raw && typeof raw === "object" ? raw : {};
     const nextEnabled = !!payload.enabled;
-    const nextClientId = parseClientId(payload.clientId);
+    const nextClientId = parseClientId(payload.clientId) || defaultClientId;
     const track = payload.track && typeof payload.track === "object" ? payload.track : null;
     const title = track ? sanitizeText(track.title, 128) : "";
     const nextDesired = title

@@ -24,6 +24,9 @@ const APP_URL = "http://127.0.0.1:" + PORT + "/";
 const APP_ORIGIN = "http://127.0.0.1:" + PORT;
 // Sama dengan appId di package.json: menyatukan ikon taskbar dan pintasan.
 const APP_ID = "id.vinyl.desktop";
+// Application ID aplikasi Vinyl di Discord Developer Portal. Dipakai sebagai
+// cadangan bila halaman tidak mengirim ID (mis. renderer lama dari cache).
+const DISCORD_CLIENT_ID = "1582732290868379781";
 // Beberapa perilaku memang harus berbeda di macOS (menu, tutup jendela).
 const isMac = process.platform === "darwin";
 
@@ -249,6 +252,7 @@ function sendPresenceEvent(payload) {
 // internet dan tidak ada token yang disimpan.
 function setupPresence(diag) {
   presence = createDiscordPresence({
+    defaultClientId: DISCORD_CLIENT_ID,
     log: function (level, message, detail) {
       if (diag) diag.log(level, "discord-presence: " + message, detail);
     }
