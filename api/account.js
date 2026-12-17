@@ -23,9 +23,11 @@
 const { guard } = require("./_ratelimit");
 
 const SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const DEVICE_CODE_URL = "https://oauth2.googleapis.com/device/code";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const API_BASE = "https://www.googleapis.com/youtube/v3/";
+const STATE_COOKIE = "vinyl_oauth_state";
 const REQUEST_TIMEOUT = 12000;
 const MAX_PLAYLIST_ITEMS = 200;
 
@@ -39,12 +41,87 @@ function oauthConfig() {
   };
 }
 
+function webOAuthConfig() {
+  const clientId = String(process.env.YOUTUBE_WEB_CLIENT_ID || "").trim();
+  const clientSecret = String(process.env.YOUTUBE_WEB_CLIENT_SECRET || "").trim();
+  return {
+    clientId,
+    clientSecret,
+    configured: Boolean(clientId && clientSecret)
+  };
+}
+
+function statusPayload() {
+  const device = oauthConfig();
+  const web = webOAuthConfig();
+  return {
+    configured: Boolean(web.configured || device.configured),
+    webConfigured: web.configured,
+    deviceConfigured: device.configured,
+    scope: SCOPE
+  };
+}
+
 function requireOAuthConfig() {
   const cfg = oauthConfig();
   if (!cfg.configured) {
     throw httpError("Integrasi akun YouTube belum dikonfigurasi di server.", 503);
   }
   return cfg;
+}
+
+function requireWebOAuthConfig() {
+  const cfg = webOAuthConfig();
+  if (!cfg.configured) {
+    throw httpError("Login popup akun YouTube belum dikonfigurasi di server.", 503);
+  }
+  return cfg;
+}
+
+function parseCookies(header) {
+  const map = {};
+  String(header || "")
+    .split(";")
+    .forEach(function (part) {
+      const idx = part.indexOf("=");
+      if (idx <= 0) return;
+      const key = part.slice(0, idx).trim();
+      const val = part.slice(idx + 1).trim();
+      if (key) map[key] = decodeURIComponent(val);
+    });
+  return map;
+}
+
+function requestOrigin(req) {
+  const headers = (req && req.headers) || {};
+  const host = String(headers["x-forwarded-host"] || headers.host || "").split(",")[0].trim();
+  const rawProto = String(headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  const isLocal = /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(host);
+  const proto = rawProto === "http" || rawProto === "https" ? rawProto : isLocal ? "http" : "https";
+  if (!host) return "https://vinyl.my.id";
+  return proto + "://" + host;
+}
+
+function sendPopupHtml(res, messagePayload, fallbackText) {
+  const safeJson = JSON.stringify(messagePayload)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
+  const safeText = String(fallbackText || "Selesai. Kamu bisa menutup jendela ini.")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  const html =
+    "<!doctype html><meta charset=\"utf-8\"><title>Vinyl — Akun YouTube</title>" +
+    "<body style=\"background:#0b0b0d;color:#f5f5f7;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px\">" +
+    "<p>" + safeText + "</p>" +
+    "<script>(function(){var d=" + safeJson + ";try{if(window.opener&&!window.opener.closed){window.opener.postMessage(d,window.location.origin);}}catch(e){}try{window.close();}catch(e){}})();</script>" +
+    "</body>";
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  if (typeof res.send === "function") return res.status(200).send(html);
+  res.statusCode = 200;
+  res.end(html);
 }
 
 function httpError(message, status) {
@@ -229,8 +306,16 @@ async function pollDevice(deviceCode) {
   throw httpError(googleError(data, "Gagal memeriksa persetujuan akun YouTube."), 502);
 }
 
-async function refreshToken(refresh) {
-  const cfg = requireOAuthConfig();
+async function refreshToken(refresh, authMode) {
+  const mode = String(authMode || "").toLowerCase();
+  const cfg =
+    mode === "web"
+      ? requireWebOAuthConfig()
+      : mode === "device"
+        ? requireOAuthConfig()
+        : webOAuthConfig().configured
+          ? webOAuthConfig()
+          : requireOAuthConfig();
   const token = String(refresh || "").trim();
   if (!token || token.length > 2048) throw httpError("Token pembaruan tidak valid.", 400);
   const result = await requestJson(TOKEN_URL, {
@@ -415,14 +500,150 @@ async function getPlaylist(body) {
   };
 }
 
+function handleWebLogin(req, res, query) {
+  const cfg = requireWebOAuthConfig();
+  const state = String((query && query.state) || "").trim();
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(state)) {
+    return sendPopupHtml(
+      res,
+      { type: "vinyl:youtube-auth", status: "error", error: "State OAuth tidak valid." },
+      "Permintaan login tidak valid. Tutup jendela ini lalu coba lagi."
+    );
+  }
+  const origin = requestOrigin(req);
+  const redirectUri = origin + "/api/account";
+  const secure = origin.startsWith("https://") ? "; Secure" : "";
+  res.setHeader(
+    "Set-Cookie",
+    STATE_COOKIE + "=" + encodeURIComponent(state) + "; Path=/api/account; HttpOnly; SameSite=Lax; Max-Age=600" + secure
+  );
+  const authUrl =
+    AUTH_URL +
+    "?" +
+    formBody({
+      client_id: cfg.clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: SCOPE,
+      access_type: "offline",
+      prompt: "select_account consent",
+      state
+    });
+  res.setHeader("Location", authUrl);
+  res.statusCode = 302;
+  res.end();
+}
+
+async function handleWebCallback(req, res, query) {
+  const origin = requestOrigin(req);
+  const secure = origin.startsWith("https://") ? "; Secure" : "";
+  const clearCookie = STATE_COOKIE + "=; Path=/api/account; HttpOnly; SameSite=Lax; Max-Age=0" + secure;
+  res.setHeader("Set-Cookie", clearCookie);
+
+  const state = String((query && query.state) || "").trim();
+  const cookies = parseCookies(req && req.headers && req.headers.cookie);
+  if (!state || !cookies[STATE_COOKIE] || cookies[STATE_COOKIE] !== state) {
+    return sendPopupHtml(
+      res,
+      { type: "vinyl:youtube-auth", status: "error", state, error: "Sesi verifikasi tidak cocok. Coba ulangi login." },
+      "Sesi verifikasi tidak cocok. Tutup jendela ini lalu coba lagi."
+    );
+  }
+
+  if (query && query.error) {
+    const denied = String(query.error) === "access_denied";
+    return sendPopupHtml(
+      res,
+      {
+        type: "vinyl:youtube-auth",
+        status: denied ? "denied" : "error",
+        state,
+        error: denied ? "Akses akun YouTube dibatalkan." : "Login Google gagal."
+      },
+      denied ? "Login dibatalkan. Jendela ini dapat ditutup." : "Login Google gagal."
+    );
+  }
+
+  const code = String((query && query.code) || "").trim();
+  if (!code) {
+    return sendPopupHtml(
+      res,
+      { type: "vinyl:youtube-auth", status: "error", state, error: "Kode otorisasi tidak ditemukan." },
+      "Kode otorisasi tidak ditemukan."
+    );
+  }
+
+  try {
+    const cfg = requireWebOAuthConfig();
+    const redirectUri = origin + "/api/account";
+    const result = await requestJson(TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: formBody({
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret,
+        code,
+        redirect_uri: redirectUri,
+        grant_type: "authorization_code"
+      })
+    });
+    const data = result.data || {};
+    if (!result.ok || !data.access_token) {
+      throw httpError(googleError(data, "Gagal menukar kode login Google."), 502);
+    }
+    const profile = await accountProfileFor(String(data.access_token));
+    return sendPopupHtml(
+      res,
+      {
+        type: "vinyl:youtube-auth",
+        status: "connected",
+        state,
+        authMode: "web",
+        accessToken: String(data.access_token),
+        refreshToken: String(data.refresh_token || ""),
+        expiresIn: Math.max(60, Number(data.expires_in) || 3600),
+        scope: String(data.scope || SCOPE),
+        accountName: profile.name,
+        accountAvatar: profile.avatar
+      },
+      "Akun YouTube terhubung! Menutup jendela…"
+    );
+  } catch (error) {
+    return sendPopupHtml(
+      res,
+      {
+        type: "vinyl:youtube-auth",
+        status: "error",
+        state,
+        error: (error && error.message) || "Gagal menghubungkan akun YouTube."
+      },
+      "Gagal menghubungkan akun YouTube. Tutup jendela ini lalu coba lagi."
+    );
+  }
+}
+
 async function handler(req, res) {
   if (!guard(req, res, "account", 60)) return;
   res.setHeader("Cache-Control", "no-store");
 
   const method = String((req && req.method) || "GET").toUpperCase();
   if (method === "GET") {
-    const cfg = oauthConfig();
-    return res.json({ configured: cfg.configured, scope: SCOPE });
+    const query = (req && req.query) || {};
+    if (query.mode === "login") {
+      try {
+        return handleWebLogin(req, res, query);
+      } catch (error) {
+        return sendPopupHtml(
+          res,
+          { type: "vinyl:youtube-auth", status: "error", error: (error && error.message) || "Login belum tersedia." },
+          (error && error.message) || "Login belum tersedia."
+        );
+      }
+    }
+    if (query.code || query.error) {
+      return handleWebCallback(req, res, query);
+    }
+    return res.json(statusPayload());
   }
   if (method !== "POST") {
     return res.status(405).json({ error: "Gunakan POST untuk endpoint akun." });
@@ -441,13 +662,10 @@ async function handler(req, res) {
   const action = String(body.action || "");
 
   try {
-    if (action === "status") {
-      const cfg = oauthConfig();
-      return res.json({ configured: cfg.configured, scope: SCOPE });
-    }
+    if (action === "status") return res.json(statusPayload());
     if (action === "start") return res.json(await startDevice());
     if (action === "poll") return res.json(await pollDevice(body.deviceCode));
-    if (action === "refresh") return res.json(await refreshToken(body.refreshToken));
+    if (action === "refresh") return res.json(await refreshToken(body.refreshToken, body.authMode));
     if (action === "playlists") return res.json(await listPlaylists(body));
     if (action === "playlist") return res.json(await getPlaylist(body));
     return res.status(400).json({ error: "Aksi akun tidak dikenal." });
@@ -463,7 +681,7 @@ async function handler(req, res) {
 handler.parseIsoDuration = parseIsoDuration;
 handler._scope = SCOPE;
 handler._isConfigured = function () {
-  return oauthConfig().configured;
+  return statusPayload().configured;
 };
 
 module.exports = handler;

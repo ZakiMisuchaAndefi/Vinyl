@@ -269,6 +269,9 @@
     els.sidebarClose = $("#sidebarClose");
     els.sidebarSearch = $("#sidebarSearch");
     els.sidebarPlaylists = $("#sidebarPlaylists");
+    els.sidebarYouTubeSection = $("#sidebarYouTubeSection");
+    els.sidebarYouTubePlaylists = $("#sidebarYouTubePlaylists");
+    els.sidebarSyncYouTube = $("#sidebarSyncYouTube");
     els.sidebarImportPlaylist = $("#sidebarImportPlaylist");
     els.sidebarNewPlaylist = $("#sidebarNewPlaylist");
     els.sidebarImport = $("#sidebarImport");
@@ -2563,9 +2566,20 @@
     if (els.topbarProfile) {
       els.topbarProfile.addEventListener("click", () => openProfileMenu(els.topbarProfile));
       if (AM.Account && typeof AM.Account.on === "function") {
-        AM.Account.on("change", renderTopbarProfile);
+        AM.Account.on("change", () => {
+          renderTopbarProfile();
+          renderSidebarYouTubePlaylists();
+        });
+        AM.Account.on("playlists", renderSidebarYouTubePlaylists);
       }
       renderTopbarProfile();
+      renderSidebarYouTubePlaylists();
+      if (AM.Account && AM.Account.getStatus().connected) {
+        AM.Account.syncPlaylists().catch(() => null);
+      }
+    }
+    if (els.sidebarSyncYouTube) {
+      els.sidebarSyncYouTube.addEventListener("click", () => syncYouTubePlaylistsInteractive());
     }
     if (els.sidebarImportPlaylist) {
       els.sidebarImportPlaylist.addEventListener("click", () => openImportPlaylistDialog());
@@ -3076,6 +3090,9 @@
         return;
       case "account-import-playlist":
         importYouTubeAccountPlaylist(actionEl.dataset.id, actionEl);
+        return;
+      case "open-yt-playlist":
+        openYouTubeSidebarPlaylist(actionEl.dataset.id, actionEl);
         return;
       case "settings-demo":
         closeSettingsForAction(() => loadDemo());
@@ -5689,6 +5706,72 @@
     btn.innerHTML = icon("user");
   }
 
+  function renderSidebarYouTubePlaylists() {
+    if (!els.sidebarYouTubeSection || !els.sidebarYouTubePlaylists) return;
+    const status = AM.Account ? AM.Account.getStatus() : { connected: false };
+    if (!status.connected) {
+      els.sidebarYouTubeSection.hidden = true;
+      els.sidebarYouTubePlaylists.innerHTML = "";
+      return;
+    }
+    els.sidebarYouTubeSection.hidden = false;
+    const list = AM.Account && typeof AM.Account.getCachedPlaylists === "function"
+      ? AM.Account.getCachedPlaylists()
+      : [];
+    if (!list.length) {
+      els.sidebarYouTubePlaylists.innerHTML =
+        '<li class="nav-empty">Memuat playlist YouTube…</li>';
+      return;
+    }
+    els.sidebarYouTubePlaylists.innerHTML = list
+      .map(function (item) {
+        const count = Number(item.trackCount || 0);
+        return (
+          '<li><button class="nav-item" type="button" data-action="open-yt-playlist" data-id="' +
+          U.esc(item.id) +
+          '" title="' +
+          U.esc(item.title || "Playlist YouTube") +
+          '">' +
+          icon("playlist") +
+          "<span>" +
+          U.esc(item.title || "Playlist YouTube") +
+          "</span>" +
+          (count > 0 ? '<span class="nav-item__badge">' + count + "</span>" : "") +
+          "</button></li>"
+        );
+      })
+      .join("");
+  }
+
+  async function syncYouTubePlaylistsInteractive() {
+    if (!AM.Account || !AM.Account.getStatus().connected) return;
+    try {
+      const list = await AM.Account.syncPlaylists();
+      toast(list.length + " playlist YouTube disinkronkan.", { type: "success" });
+    } catch (error) {
+      toast((error && error.message) || "Gagal menyinkronkan playlist YouTube.", { type: "error" });
+    }
+  }
+
+  async function openYouTubeSidebarPlaylist(ytPlaylistId, triggerEl) {
+    if (!AM.Account || !ytPlaylistId) return;
+    if (triggerEl) triggerEl.disabled = true;
+    try {
+      const result = await AM.Account.openAccountPlaylist(ytPlaylistId);
+      closeSidebar();
+      if (result && result.playlist && result.playlist.id) {
+        navigate("/playlist/" + encodeURIComponent(result.playlist.id));
+        if (!result.fromCache && result.imported) {
+          toast(result.imported + " lagu dimuat dari YouTube.", { type: "success" });
+        }
+      }
+    } catch (error) {
+      toast((error && error.message) || "Gagal membuka playlist YouTube.", { type: "error" });
+    } finally {
+      if (triggerEl) triggerEl.disabled = false;
+    }
+  }
+
   async function openProfileMenu(anchor) {
     if (!anchor) return;
     if (AM.Account && !AM.Account.getStatus().checked) {
@@ -5699,14 +5782,19 @@
     if (status.connected) {
       items.push(
         {
-          label: status.accountName ? status.accountName + " · Playlist YouTube" : "Playlist akun YouTube",
-          icon: "playlist",
-          onSelect: () => navigate("/settings/akun")
+          label: "Sinkronkan playlist YouTube",
+          icon: "repeat",
+          onSelect: () => syncYouTubePlaylistsInteractive()
         },
         {
           label: "Impor playlist dari link…",
           icon: "download",
           onSelect: () => openImportPlaylistDialog()
+        },
+        {
+          label: "Pengaturan akun",
+          icon: "settings",
+          onSelect: () => navigate("/settings/akun")
         },
         "divider",
         {
@@ -5719,7 +5807,7 @@
     } else {
       if (status.configured) {
         items.push({
-          label: "Hubungkan akun YouTube…",
+          label: "Hubungkan akun YouTube",
           icon: "user",
           onSelect: () => openAccountConnectDialog()
         });
@@ -6025,6 +6113,24 @@
       return;
     }
 
+    // Alur utama 1-klik: langsung buka popup pilih akun Google tanpa ketik kode.
+    if (avail.webConfigured && typeof AM.Account.connectPopup === "function") {
+      try {
+        const result = await AM.Account.connectPopup();
+        toast(
+          "Akun YouTube terhubung" + (result && result.accountName ? " (" + result.accountName + ")" : "") + ".",
+          { type: "success" }
+        );
+        AM.Account.syncPlaylists().catch(() => null);
+        renderRoute({ preserveScroll: true });
+      } catch (error) {
+        if (error && error.message && !/dibatalkan|ditutup/i.test(error.message)) {
+          toast(error.message, { type: "error" });
+        }
+      }
+      return;
+    }
+
     const body = document.createElement("div");
     body.className = "account-device";
     body.innerHTML = '<div class="playlist-import__status">Menyiapkan kode verifikasi Google…</div>';
@@ -6103,6 +6209,7 @@
               "Akun YouTube terhubung" + (result.accountName ? " (" + result.accountName + ")" : "") + ".",
               { type: "success" }
             );
+            AM.Account.syncPlaylists().catch(() => null);
             renderRoute({ preserveScroll: true });
             return;
           }

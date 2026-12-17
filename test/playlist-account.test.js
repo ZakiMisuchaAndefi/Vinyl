@@ -188,6 +188,42 @@ test("account.parseIsoDuration mengonversi durasi ISO 8601 ke detik", () => {
   assert.equal(account.parseIsoDuration("invalid"), 0);
 });
 
+test("account mendukung alur Web OAuth 1-klik (redirect + cookie CSRF state)", async () => {
+  ratelimit._reset();
+  const prevWebId = process.env.YOUTUBE_WEB_CLIENT_ID;
+  const prevWebSecret = process.env.YOUTUBE_WEB_CLIENT_SECRET;
+  process.env.YOUTUBE_WEB_CLIENT_ID = "web-client-id";
+  process.env.YOUTUBE_WEB_CLIENT_SECRET = "web-client-secret";
+
+  try {
+    const resStatus = mockRes();
+    await account({ method: "GET", headers: {}, query: {} }, resStatus);
+    assert.equal(resStatus.statusCode, 200);
+    assert.equal(resStatus.body.configured, true);
+    assert.equal(resStatus.body.webConfigured, true);
+
+    const resLogin = mockRes();
+    resLogin.end = function () {};
+    await account(
+      {
+        method: "GET",
+        headers: { host: "vinyl.my.id", "x-forwarded-proto": "https" },
+        query: { mode: "login", state: "abcdef1234567890abcdef" }
+      },
+      resLogin
+    );
+    assert.equal(resLogin.statusCode, 302);
+    assert.match(String(resLogin.headers.location || ""), /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
+    assert.match(String(resLogin.headers.location || ""), /redirect_uri=https%3A%2F%2Fvinyl\.my\.id%2Fapi%2Faccount/);
+    assert.match(String(resLogin.headers["set-cookie"] || ""), /vinyl_oauth_state=abcdef1234567890abcdef/);
+  } finally {
+    if (prevWebId == null) delete process.env.YOUTUBE_WEB_CLIENT_ID;
+    else process.env.YOUTUBE_WEB_CLIENT_ID = prevWebId;
+    if (prevWebSecret == null) delete process.env.YOUTUBE_WEB_CLIENT_SECRET;
+    else process.env.YOUTUBE_WEB_CLIENT_SECRET = prevWebSecret;
+  }
+});
+
 test("electron/server meneruskan /api/account ke server remote bila env OAuth lokal kosong", async () => {
   const http = require("node:http");
   const path = require("node:path");

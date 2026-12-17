@@ -10,11 +10,22 @@
   "use strict";
 
   const STORAGE_KEY = "vinyl.youtubeAccount.v1";
+  const PLAYLISTS_KEY = "vinyl.youtubePlaylists.v1";
+  const PLAYLIST_MAP_KEY = "vinyl.youtubePlaylistMap.v1";
   const listeners = new Map();
 
   let session = loadSession();
+  let cachedPlaylists = loadCachedPlaylists();
+  let playlistMap = loadPlaylistMap();
   let availabilityPromise = null;
-  let availability = { checked: false, configured: false, scope: "" };
+  let syncPromise = null;
+  let availability = {
+    checked: false,
+    configured: false,
+    webConfigured: false,
+    deviceConfigured: false,
+    scope: ""
+  };
 
   function emit(event, detail) {
     const set = listeners.get(event);
@@ -46,6 +57,15 @@
     return /^https:\/\//i.test(text) && text.length <= 2048 ? text : "";
   }
 
+  function randomState() {
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      const bytes = new Uint8Array(18);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    return String(Date.now()) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+
   function loadSession() {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -61,11 +81,61 @@
         expiresAt: Number(parsed.expiresAt) || 0,
         accountName: String(parsed.accountName || ""),
         accountAvatar: safeAvatarUrl(parsed.accountAvatar),
+        authMode: parsed.authMode === "web" ? "web" : "device",
         scope: String(parsed.scope || ""),
         connectedAt: Number(parsed.connectedAt) || Date.now()
       };
     } catch (error) {
       return null;
+    }
+  }
+
+  function loadCachedPlaylists() {
+    try {
+      const raw = window.localStorage.getItem(PLAYLISTS_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function saveCachedPlaylists(list) {
+    cachedPlaylists = Array.isArray(list) ? list : [];
+    try {
+      if (cachedPlaylists.length) {
+        window.localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(cachedPlaylists));
+      } else {
+        window.localStorage.removeItem(PLAYLISTS_KEY);
+      }
+    } catch (error) {
+      /* abaikan bila kuota penuh */
+    }
+    emit("playlists", cachedPlaylists.slice());
+  }
+
+  function loadPlaylistMap() {
+    try {
+      const raw = window.localStorage.getItem(PLAYLIST_MAP_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch (error) {
+      return {};
+    }
+  }
+
+  function savePlaylistMap(next) {
+    playlistMap = next && typeof next === "object" ? next : {};
+    try {
+      if (Object.keys(playlistMap).length) {
+        window.localStorage.setItem(PLAYLIST_MAP_KEY, JSON.stringify(playlistMap));
+      } else {
+        window.localStorage.removeItem(PLAYLIST_MAP_KEY);
+      }
+    } catch (error) {
+      /* abaikan */
     }
   }
 
@@ -80,19 +150,30 @@
     } catch (error) {
       console.warn("[account] gagal menyimpan sesi akun:", error);
     }
+    if (!session) {
+      saveCachedPlaylists([]);
+      savePlaylistMap({});
+    }
     emit("change", getStatus());
   }
 
   function getStatus() {
     return {
       configured: availability.configured,
+      webConfigured: availability.webConfigured,
+      deviceConfigured: availability.deviceConfigured,
       checked: availability.checked,
       connected: Boolean(session && (session.accessToken || session.refreshToken)),
       accountName: session ? session.accountName || "Akun YouTube" : "",
       accountAvatar: session ? safeAvatarUrl(session.accountAvatar) : "",
+      authMode: session ? session.authMode : "",
       connectedAt: session ? session.connectedAt : 0,
       scope: (session && session.scope) || availability.scope || ""
     };
+  }
+
+  function getCachedPlaylists() {
+    return cachedPlaylists.slice();
   }
 
   async function apiJson(url, options) {
@@ -128,16 +209,26 @@
     if (!force && availabilityPromise) return availabilityPromise;
     availabilityPromise = apiJson("/api/account", { method: "GET" })
       .then(function (data) {
+        const webConfigured = Boolean(data && data.webConfigured);
+        const deviceConfigured = Boolean(data && data.deviceConfigured);
         availability = {
           checked: true,
-          configured: Boolean(data && data.configured),
+          configured: Boolean((data && data.configured) || webConfigured || deviceConfigured),
+          webConfigured,
+          deviceConfigured,
           scope: String((data && data.scope) || "")
         };
         emit("change", getStatus());
         return availability;
       })
       .catch(function () {
-        availability = { checked: true, configured: false, scope: "" };
+        availability = {
+          checked: true,
+          configured: false,
+          webConfigured: false,
+          deviceConfigured: false,
+          scope: ""
+        };
         emit("change", getStatus());
         return availability;
       })
@@ -146,6 +237,90 @@
       });
     return availabilityPromise;
   }
+
+  /* ------------------------------------------------------------------------
+     Login 1-klik Popup Google (Web OAuth)
+     ------------------------------------------------------------------------ */
+
+  function connectPopup() {
+    return new Promise(function (resolve, reject) {
+      const state = randomState();
+      const url = "/api/account?mode=login&state=" + encodeURIComponent(state);
+      const width = 500;
+      const height = 660;
+      const left = Math.max(0, Math.round((window.screen.width - width) / 2));
+      const top = Math.max(0, Math.round((window.screen.height - height) / 2));
+      const popup = window.open(
+        url,
+        "vinylYouTubeAuth",
+        "width=" + width + ",height=" + height + ",left=" + left + ",top=" + top + ",popup=yes"
+      );
+      if (!popup) {
+        reject(new Error("Popup login diblokir browser. Izinkan popup untuk Vinyl lalu coba lagi."));
+        return;
+      }
+
+      let finished = false;
+      let closedWatcher = 0;
+
+      function cleanup() {
+        window.removeEventListener("message", onMessage);
+        window.clearInterval(closedWatcher);
+      }
+
+      function onMessage(event) {
+        if (event.origin !== window.location.origin) return;
+        const data = event.data;
+        if (!data || data.type !== "vinyl:youtube-auth") return;
+        if (data.state && data.state !== state) return;
+        finished = true;
+        cleanup();
+        try {
+          popup.close();
+        } catch (error) {
+          /* abaikan */
+        }
+        if (data.status === "connected" && data.accessToken) {
+          const expiresIn = Math.max(60, Number(data.expiresIn) || 3600);
+          persistSession({
+            accessToken: String(data.accessToken),
+            refreshToken: String(data.refreshToken || ""),
+            expiresAt: Date.now() + expiresIn * 1000,
+            accountName: String(data.accountName || ""),
+            accountAvatar: safeAvatarUrl(data.accountAvatar),
+            authMode: "web",
+            scope: String(data.scope || ""),
+            connectedAt: Date.now()
+          });
+          resolve({
+            status: "connected",
+            accountName: session.accountName,
+            accountAvatar: session.accountAvatar
+          });
+          return;
+        }
+        if (data.status === "denied") {
+          reject(new Error("Login akun YouTube dibatalkan."));
+          return;
+        }
+        reject(new Error(data.error || "Gagal menghubungkan akun YouTube."));
+      }
+
+      window.addEventListener("message", onMessage);
+      closedWatcher = window.setInterval(function () {
+        if (finished) return;
+        if (popup.closed) {
+          finished = true;
+          cleanup();
+          reject(new Error("Jendela login ditutup sebelum selesai."));
+        }
+      }, 400);
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     Login Device Flow (cadangan / desktop)
+     ------------------------------------------------------------------------ */
 
   async function startConnect() {
     return apiJson("/api/account", { body: { action: "start" } });
@@ -163,6 +338,7 @@
         expiresAt: Date.now() + expiresIn * 1000,
         accountName: String(result.accountName || ""),
         accountAvatar: safeAvatarUrl(result.accountAvatar),
+        authMode: "device",
         scope: String(result.scope || ""),
         connectedAt: Date.now()
       });
@@ -185,7 +361,11 @@
     }
     try {
       const result = await apiJson("/api/account", {
-        body: { action: "refresh", refreshToken: session.refreshToken }
+        body: {
+          action: "refresh",
+          refreshToken: session.refreshToken,
+          authMode: session.authMode || "device"
+        }
       });
       const expiresIn = Math.max(60, Number(result.expiresIn) || 3600);
       persistSession({
@@ -194,6 +374,7 @@
         expiresAt: Date.now() + expiresIn * 1000,
         accountName: session.accountName,
         accountAvatar: session.accountAvatar || "",
+        authMode: session.authMode || "device",
         scope: String(result.scope || session.scope || ""),
         connectedAt: session.connectedAt || Date.now()
       });
@@ -262,8 +443,56 @@
     return result;
   }
 
+  async function syncPlaylists() {
+    if (!session) return [];
+    if (syncPromise) return syncPromise;
+    syncPromise = listPlaylists()
+      .then(function (data) {
+        const list = Array.isArray(data && data.playlists) ? data.playlists : [];
+        saveCachedPlaylists(list);
+        return list;
+      })
+      .finally(function () {
+        syncPromise = null;
+      });
+    return syncPromise;
+  }
+
   async function fetchAccountPlaylist(playlistId) {
     return authedAction("playlist", { id: String(playlistId || "") });
+  }
+
+  // Buka playlist milik akun YouTube secara langsung (seamless seperti Metrolist):
+  // bila belum tersimpan lokal atau diminta refresh, tarik lagunya dan simpan/perbarui
+  // satu playlist lokal yang terhubung agar tidak membuat duplikat.
+  async function openAccountPlaylist(ytPlaylistId, options) {
+    const opts = options || {};
+    const L = AM.Library;
+    if (!L) throw new Error("Perpustakaan belum siap.");
+    const id = String(ytPlaylistId || "").trim();
+    if (!id) throw new Error("ID playlist YouTube tidak valid.");
+
+    const existingLocalId = playlistMap[id];
+    const existingLocal = existingLocalId ? L.getPlaylist(existingLocalId) : null;
+    if (existingLocal && !opts.refresh && L.playlistTracks(existingLocal).length > 0) {
+      return { playlist: existingLocal, fromCache: true };
+    }
+
+    const payload = await fetchAccountPlaylist(id);
+    const saved = await saveImportedPlaylist(payload, {
+      playlistId: existingLocal ? existingLocal.id : "",
+      replaceTracks: Boolean(existingLocal)
+    });
+    if (saved.playlist && saved.playlist.id) {
+      const nextMap = Object.assign({}, playlistMap);
+      nextMap[id] = saved.playlist.id;
+      savePlaylistMap(nextMap);
+    }
+    return {
+      playlist: saved.playlist,
+      imported: saved.imported,
+      fromCache: false
+    };
   }
 
   function disconnect() {
@@ -326,6 +555,19 @@
     }
 
     if (opts.playlistId && L.getPlaylist(opts.playlistId)) {
+      if (opts.replaceTracks && typeof L.updatePlaylist === "function") {
+        await L.updatePlaylist(opts.playlistId, {
+          name: String(opts.name || (payload && payload.title) || L.getPlaylist(opts.playlistId).name).trim().slice(0, 120),
+          trackIds
+        });
+        return {
+          playlist: L.getPlaylist(opts.playlistId),
+          added: trackIds.length,
+          total: rawTracks.length,
+          imported: trackIds.length,
+          failed: Math.max(0, rawTracks.length - trackIds.length)
+        };
+      }
       const added = await L.addToPlaylist(opts.playlistId, trackIds);
       return {
         playlist: L.getPlaylist(opts.playlistId),
@@ -363,11 +605,15 @@
     on,
     off,
     getStatus,
+    getCachedPlaylists,
     checkAvailability,
+    connectPopup,
     startConnect,
     pollConnect,
     listPlaylists,
+    syncPlaylists,
     fetchAccountPlaylist,
+    openAccountPlaylist,
     disconnect,
     fetchExternalPlaylist,
     saveImportedPlaylist,

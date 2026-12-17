@@ -209,10 +209,15 @@ function remoteAccountUrl() {
 }
 
 function hasLocalYouTubeOAuth() {
-  return Boolean(
+  const hasDevice = Boolean(
     String(process.env.YOUTUBE_OAUTH_CLIENT_ID || "").trim() &&
       String(process.env.YOUTUBE_OAUTH_CLIENT_SECRET || "").trim()
   );
+  const hasWeb = Boolean(
+    String(process.env.YOUTUBE_WEB_CLIENT_ID || "").trim() &&
+      String(process.env.YOUTUBE_WEB_CLIENT_SECRET || "").trim()
+  );
+  return hasDevice || hasWeb;
 }
 
 // Di aplikasi desktop terkemas, env OAuth tidak ikut masuk ke installer.
