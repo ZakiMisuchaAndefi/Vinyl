@@ -854,6 +854,11 @@
     return tracks.get(String(id)) || null;
   }
 
+  function forget(id) {
+    if (!id) return false;
+    return tracks.delete(String(id));
+  }
+
   function isOnlineId(id) {
     // Satu sumber kebenaran untuk prefiks provider ada di contracts.js.
     // Fallback regex menjaga modul tetap bisa diuji/berjalan sendiri.
@@ -895,6 +900,7 @@
     snapshot,
     getSnapshot: snapshot,
     getTrack,
+    forget,
     isOnlineId,
     getStreamURL,
     idsForQueue,

@@ -38,9 +38,10 @@ function timedSignal(ms) {
   return { signal: controller.signal, done: () => clearTimeout(timer) };
 }
 
-async function post(endpoint, body, clientKey) {
+async function post(endpoint, body, clientKey, options) {
+  const opts = options || {};
   const client = CLIENTS[clientKey || "web"] || CLIENTS.web;
-  const timer = timedSignal(TIMEOUT);
+  const timer = timedSignal(Math.max(1000, Number(opts.timeout) || TIMEOUT));
   try {
     const headers = {
       "Content-Type": "application/json",
@@ -54,6 +55,7 @@ async function post(endpoint, body, clientKey) {
     if (client.origin) headers.Origin = client.origin;
     const visitor = visitors.get(client.clientName);
     if (visitor) headers["X-Goog-Visitor-Id"] = visitor;
+    if (opts.accessToken) headers.Authorization = "Bearer " + opts.accessToken;
 
     const response = await fetch(
       BASE + endpoint + "?key=" + client.apiKey + "&alt=json&prettyPrint=false",
@@ -319,14 +321,16 @@ function toMusicItem(renderer) {
   const byline = musicColumnText(renderer, 1);
   const runs = byline && Array.isArray(byline.runs) ? byline.runs : [];
   let artist = "";
-  let duration = 0;
+  let duration = fixedDuration(renderer);
   if (runs.length) {
     artist = String((runs[0] && runs[0].text) || "").trim();
-    for (let i = runs.length - 1; i >= 0; i -= 1) {
-      const text = String((runs[i] && runs[i].text) || "").trim();
-      if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(text)) {
-        duration = parseDuration(text);
-        break;
+    if (!duration) {
+      for (let i = runs.length - 1; i >= 0; i -= 1) {
+        const text = String((runs[i] && runs[i].text) || "").trim();
+        if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(text)) {
+          duration = parseDuration(text);
+          break;
+        }
       }
     }
   }
@@ -342,6 +346,62 @@ function toMusicItem(renderer) {
     title,
     uploaderName: artist,
     duration
+  };
+}
+
+function fixedDuration(renderer) {
+  const columns = Array.isArray(renderer && renderer.fixedColumns)
+    ? renderer.fixedColumns
+    : [];
+  for (const column of columns) {
+    const fixed =
+      column && column.musicResponsiveListItemFixedColumnRenderer;
+    const text = textOf(fixed && fixed.text).trim();
+    if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(text)) return parseDuration(text);
+  }
+  return 0;
+}
+
+function bestThumbUrl(thumbnailContainer) {
+  const thumb =
+    thumbnailContainer &&
+    thumbnailContainer.musicThumbnailRenderer &&
+    thumbnailContainer.musicThumbnailRenderer.thumbnail;
+  const thumbs = thumb && Array.isArray(thumb.thumbnails) ? thumb.thumbnails : [];
+  if (!thumbs.length) return "";
+  const sorted = thumbs.slice().sort(function (a, b) {
+    return (Number(b && b.width) || 0) - (Number(a && a.width) || 0);
+  });
+  return String((sorted[0] && sorted[0].url) || "");
+}
+
+// Baris pada daftar putar YouTube Music: kolom 1 memuat nama artis lengkap
+// (bisa terdiri dari beberapa run), durasi ada di kolom tetap.
+function toBrowseItem(renderer) {
+  if (!renderer) return null;
+  const id = findMusicVideoId(renderer);
+  if (!/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+  const title = textOf(musicColumnText(renderer, 0)).trim();
+  if (!title) return null;
+  let artist = textOf(musicColumnText(renderer, 1)).trim();
+  let duration = fixedDuration(renderer);
+  const clock = artist.match(/(?:\s*[•·]\s*)?(\d{1,2}:\d{2}(?::\d{2})?)\s*$/);
+  if (clock) {
+    if (!duration) duration = parseDuration(clock[1]);
+    artist = artist.slice(0, clock.index).trim();
+  }
+  if (!artist) {
+    artist =
+      textOf(renderer.longBylineText).trim() ||
+      textOf(renderer.shortBylineText).trim();
+  }
+  return {
+    id,
+    url: "https://www.youtube.com/watch?v=" + id,
+    title,
+    uploaderName: artist,
+    duration,
+    art: bestThumbUrl(renderer.thumbnail)
   };
 }
 
@@ -390,6 +450,133 @@ async function searchMusicResult(query, limit, continuation) {
 async function searchMusicOnce(query, limit) {
   const result = await searchMusicResult(query, limit);
   return result.items;
+}
+
+/* --------------------------------------------------------------------------
+   Playlist YouTube Music (browse VL<id> + halaman berikutnya)
+   -------------------------------------------------------------------------- */
+
+function findMusicHeader(node, depth) {
+  if (!node || typeof node !== "object" || depth > 40) return null;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = findMusicHeader(item, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (node.musicResponsiveHeaderRenderer && typeof node.musicResponsiveHeaderRenderer === "object") {
+    return node.musicResponsiveHeaderRenderer;
+  }
+  if (node.musicDetailHeaderRenderer && typeof node.musicDetailHeaderRenderer === "object") {
+    return node.musicDetailHeaderRenderer;
+  }
+  if (
+    node.musicEditablePlaylistDetailHeaderRenderer &&
+    node.musicEditablePlaylistDetailHeaderRenderer.header &&
+    typeof node.musicEditablePlaylistDetailHeaderRenderer.header === "object"
+  ) {
+    const inner = node.musicEditablePlaylistDetailHeaderRenderer.header;
+    if (inner.musicResponsiveHeaderRenderer) return inner.musicResponsiveHeaderRenderer;
+    if (inner.musicDetailHeaderRenderer) return inner.musicDetailHeaderRenderer;
+  }
+  for (const key of Object.keys(node)) {
+    if (
+      key === "musicResponsiveHeaderRenderer" ||
+      key === "musicDetailHeaderRenderer" ||
+      key === "musicEditablePlaylistDetailHeaderRenderer"
+    ) {
+      continue;
+    }
+    const found = findMusicHeader(node[key], depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+function parsePlaylistHeader(data) {
+  const header = findMusicHeader(data, 0);
+  if (!header) return null;
+  const title = textOf(header.title).trim();
+  const thumb =
+    header.thumbnail &&
+    header.thumbnail.musicThumbnailRenderer &&
+    header.thumbnail.musicThumbnailRenderer.thumbnail;
+  const thumbs = thumb && Array.isArray(thumb.thumbnails) ? thumb.thumbnails : [];
+  let cover = "";
+  if (thumbs.length) {
+    const sorted = thumbs.slice().sort(function (a, b) {
+      return (Number(b && b.width) || 0) - (Number(a && a.width) || 0);
+    });
+    cover = String((sorted[0] && sorted[0].url) || "");
+  }
+  const subtitleRuns =
+    header.subtitle && Array.isArray(header.subtitle.runs)
+      ? header.subtitle.runs.map(function (run) {
+          return String((run && run.text) || "").trim();
+        })
+      : [];
+  let owner = "";
+  for (const text of subtitleRuns) {
+    if (!text || text === "Playlist" || text === "•" || text === "·" || /^\d{4}$/.test(text)) continue;
+    owner = text;
+    break;
+  }
+  const description = textOf(header.description).trim();
+  return {
+    id: String(header.playlistId || ""),
+    title,
+    description,
+    owner,
+    cover
+  };
+}
+
+async function browsePlaylist(playlistId, options) {
+  const opts = options || {};
+  const id = String(playlistId || "").trim();
+  if (!/^[A-Za-z0-9_-]{10,}$/.test(id)) {
+    throw new Error("ID playlist YouTube tidak valid");
+  }
+  const limit = Math.min(Math.max(Number(opts.limit) || 200, 1), 1000);
+  const maxPages = Math.min(Math.max(Number(opts.maxPages) || 10, 1), 20);
+  const timeout = Number(opts.timeout) || TIMEOUT;
+  let data = await post("browse", { browseId: "VL" + id }, "music", { timeout });
+  const header = parsePlaylistHeader(data) || { title: "", description: "", owner: "", cover: "" };
+  let continuation = findContinuation(data, 0);
+  const seen = new Set();
+  const items = [];
+  let pages = 1;
+  let done = false;
+  while (!done) {
+    const renderers = collectMusicRenderers(data, [], 0);
+    for (const renderer of renderers) {
+      const item = toBrowseItem(renderer);
+      if (!item || seen.has(item.id)) continue;
+      seen.add(item.id);
+      items.push(item);
+      if (items.length >= limit) {
+        done = true;
+        break;
+      }
+    }
+    if (!done && continuation && pages < maxPages) {
+      pages += 1;
+      // eslint-disable-next-line no-await-in-loop
+      data = await post("browse", { continuation }, "music", { timeout });
+      continuation = findContinuation(data, 0);
+    } else {
+      done = true;
+    }
+  }
+  return {
+    id,
+    title: header.title || "",
+    description: header.description || "",
+    owner: header.owner || "",
+    cover: header.cover || "",
+    items
+  };
 }
 
 // Jaringan ke YouTube sesekali gagal sesaat (fetch failed). Coba lagi sebelum
@@ -500,4 +687,15 @@ async function search(query, options) {
   return { items, alternates, continuation, page, degraded };
 }
 
-module.exports = { search, searchMore, searchMusic: searchMusicOnce, searchVideo: searchVideoOnce };
+module.exports = {
+  search,
+  searchMore,
+  searchMusic: searchMusicOnce,
+  searchVideo: searchVideoOnce,
+  browsePlaylist,
+  parsePlaylistHeader,
+  parseDuration,
+  toBrowseItem,
+  toMusicItem,
+  findContinuation
+};

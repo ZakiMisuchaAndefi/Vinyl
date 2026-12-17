@@ -146,9 +146,14 @@
           <div class="nav-section nav-section--playlists">
             <div class="nav-section__head">
               <span>Playlist</span>
-              <button class="icon-btn icon-btn--tiny" id="sidebarNewPlaylist" type="button" title="Buat playlist" aria-label="Buat playlist">
-                <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
-              </button>
+              <span class="nav-section__actions">
+                <button class="icon-btn icon-btn--tiny" id="sidebarImportPlaylist" type="button" title="Impor playlist (YouTube, Spotify, Apple Music)" aria-label="Impor playlist dari link">
+                  <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                </button>
+                <button class="icon-btn icon-btn--tiny" id="sidebarNewPlaylist" type="button" title="Buat playlist" aria-label="Buat playlist">
+                  <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
+                </button>
+              </span>
             </div>
             <ul class="nav-list nav-list--playlists" id="sidebarPlaylists"></ul>
           </div>
@@ -205,6 +210,9 @@
             <button class="btn btn--primary btn--small topbar__import" id="topbarImport" type="button" title="Impor musik" aria-label="Impor musik">
               <svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg>
               <span>Impor</span>
+            </button>
+            <button class="icon-btn topbar__profile" id="topbarProfile" type="button" title="Profil & Akun" aria-label="Profil & Akun">
+              <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
             </button>
           </div>
         </header>
@@ -525,6 +533,7 @@
   <script src="/js/downloads.js" defer></script>
   <script src="/js/home.js" defer></script>
   <script src="/js/library.js" defer></script>
+  <script src="/js/account.js" defer></script>
   <script src="/js/media.js" defer></script>
   <script src="/js/audiolab.js" defer></script>
   <script src="/js/player.js" defer></script>

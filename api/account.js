@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/* ==========================================================================
+   account.js — akun YouTube opsional (device flow + playlist milik akun).
+
+   Token OAuth tidak pernah disimpan di server: server hanya meneruskan
+   permintaan device flow dan token jangka pendek dari klien, lalu klien
+   menyimpannya di perangkat. Kredensial OAuth dibaca dari environment variable
+   server (YOUTUBE_OAUTH_CLIENT_ID & YOUTUBE_OAUTH_CLIENT_SECRET), dengan scope
+   baca-saja (`youtube.readonly`).
+
+   Aksi:
+   - GET atau POST { action: "status" } → { configured, scope }
+   - POST { action: "start" }           → deviceCode, userCode, verificationUrl, interval, expiresIn
+   - POST { action: "poll" }            → { status: "pending"|"denied"|"expired" } atau
+                                          { status: "connected", accessToken, refreshToken, expiresIn, accountName }
+   - POST { action: "refresh" }         → accessToken baru dari refreshToken
+   - POST { action: "playlists" }       → daftar playlist milik akun (YouTube Data API v3)
+   - POST { action: "playlist" }        → isi satu playlist akun (playlistItems + videos)
+   ========================================================================== */
+
+"use strict";
+
+const { guard } = require("./_ratelimit");
+
+const SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
+const DEVICE_CODE_URL = "https://oauth2.googleapis.com/device/code";
+const TOKEN_URL = "https://oauth2.googleapis.com/token";
+const API_BASE = "https://www.googleapis.com/youtube/v3/";
+const REQUEST_TIMEOUT = 12000;
+const MAX_PLAYLIST_ITEMS = 200;
+
+function oauthConfig() {
+  const clientId = String(process.env.YOUTUBE_OAUTH_CLIENT_ID || "").trim();
+  const clientSecret = String(process.env.YOUTUBE_OAUTH_CLIENT_SECRET || "").trim();
+  return {
+    clientId,
+    clientSecret,
+    configured: Boolean(clientId && clientSecret)
+  };
+}
+
+function requireOAuthConfig() {
+  const cfg = oauthConfig();
+  if (!cfg.configured) {
+    throw httpError("Integrasi akun YouTube belum dikonfigurasi di server.", 503);
+  }
+  return cfg;
+}
+
+function httpError(message, status) {
+  const error = new Error(message);
+  error.status = status || 502;
+  return error;
+}
+
+function formBody(fields) {
+  const params = new URLSearchParams();
+  Object.keys(fields).forEach(function (key) {
+    if (fields[key] != null) params.set(key, String(fields[key]));
+  });
+  return params.toString();
+}
+
+async function requestJson(url, options) {
+  const opts = options || {};
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
+  try {
+    const response = await fetch(url, {
+      method: opts.method || "GET",
+      headers: opts.headers || {},
+      body: opts.body,
+      signal: controller.signal
+    });
+    const text = await response.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (error) {
+      data = null;
+    }
+    return { ok: response.ok, status: response.status, data };
+  } catch (error) {
+    if (error && error.name === "AbortError") {
+      throw httpError("Waktu permintaan habis. Periksa koneksi internet lalu coba lagi.", 504);
+    }
+    throw httpError("Gagal terhubung ke layanan Google. Periksa koneksi internet lalu coba lagi.", 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function googleError(data, fallback) {
+  if (data && data.error && typeof data.error === "object") {
+    return String(data.error.message || fallback || "Permintaan ke Google gagal.");
+  }
+  if (data && typeof data.error === "string") return String(data.error_description || data.error);
+  return fallback || "Permintaan ke Google gagal.";
+}
+
+function authHeaders(accessToken) {
+  return { Authorization: "Bearer " + accessToken };
+}
+
+function validToken(value) {
+  return typeof value === "string" && value.length >= 20 && value.length <= 2048 && /^[A-Za-z0-9._~+/=-]+$/.test(value);
+}
+
+function requireToken(body) {
+  const token = body && (body.accessToken || body.access_token);
+  if (!validToken(token)) throw httpError("Akun YouTube belum terhubung.", 401);
+  return token;
+}
+
+function parseIsoDuration(value) {
+  const match = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/i.exec(String(value || ""));
+  if (!match) return 0;
+  const days = Number(match[1]) || 0;
+  const hours = Number(match[2]) || 0;
+  const minutes = Number(match[3]) || 0;
+  const seconds = Number(match[4]) || 0;
+  return Math.round(days * 86400 + hours * 3600 + minutes * 60 + seconds);
+}
+
+function thumbFrom(snippet) {
+  const thumbs = (snippet && snippet.thumbnails) || {};
+  const pick = thumbs.high || thumbs.medium || thumbs.default || thumbs.standard || null;
+  return pick && pick.url ? String(pick.url) : "";
+}
+
+function dataError(result, fallback) {
+  if (result && result.status === 401) {
+    throw httpError("Akun YouTube perlu dihubungkan ulang.", 401);
+  }
+  if (result && result.status === 403) {
+    const reason =
+      result.data && result.data.error && Array.isArray(result.data.error.errors)
+        ? result.data.error.errors[0] && result.data.error.errors[0].reason
+        : "";
+    if (reason === "quotaExceeded" || reason === "dailyLimitExceeded") {
+      throw httpError("Kuota YouTube Data API untuk saat ini habis. Coba lagi nanti.", 502);
+    }
+    throw httpError("Akses playlist YouTube ditolak. Hubungkan ulang akun atau periksa izin aplikasi.", 403);
+  }
+  throw httpError(googleError(result && result.data, fallback), 502);
+}
+
+async function dataGet(path, params, accessToken) {
+  const search = new URLSearchParams();
+  Object.keys(params || {}).forEach(function (key) {
+    if (params[key] != null && params[key] !== "") search.set(key, String(params[key]));
+  });
+  const result = await requestJson(API_BASE + path + "?" + search.toString(), {
+    method: "GET",
+    headers: authHeaders(accessToken)
+  });
+  if (!result.ok) dataError(result, "Gagal mengambil data dari YouTube.");
+  return result.data || {};
+}
+
+async function startDevice() {
+  const cfg = requireOAuthConfig();
+  const result = await requestJson(DEVICE_CODE_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: formBody({ client_id: cfg.clientId, scope: SCOPE })
+  });
+  if (!result.ok || !result.data || !result.data.device_code) {
+    throw httpError(googleError(result.data, "Tidak dapat memulai koneksi akun YouTube."), 502);
+  }
+  const data = result.data;
+  return {
+    deviceCode: String(data.device_code),
+    userCode: String(data.user_code || ""),
+    verificationUrl: String(data.verification_url || data.verification_uri || "https://www.google.com/device"),
+    interval: Math.max(1, Number(data.interval) || 5),
+    expiresIn: Math.max(60, Number(data.expires_in) || 1800)
+  };
+}
+
+async function pollDevice(deviceCode) {
+  const cfg = requireOAuthConfig();
+  const code = String(deviceCode || "").trim();
+  if (!code || code.length > 512) throw httpError("Kode perangkat tidak valid.", 400);
+  const result = await requestJson(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: formBody({
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+      device_code: code,
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code"
+    })
+  });
+  const data = result.data || {};
+  if (result.ok && data.access_token) {
+    let accountName = "";
+    let accountAvatar = "";
+    try {
+      const channel = await requestJson(API_BASE + "channels?part=snippet&mine=true", {
+        method: "GET",
+        headers: authHeaders(String(data.access_token))
+      });
+      if (channel.ok && channel.data && Array.isArray(channel.data.items) && channel.data.items[0]) {
+        const snippet = channel.data.items[0].snippet || {};
+        accountName = String(snippet.title || "");
+        accountAvatar = thumbFrom(snippet);
+      }
+    } catch (error) {
+      accountName = "";
+      accountAvatar = "";
+    }
+    return {
+      status: "connected",
+      accessToken: String(data.access_token),
+      refreshToken: String(data.refresh_token || ""),
+      expiresIn: Math.max(60, Number(data.expires_in) || 3600),
+      tokenType: String(data.token_type || "Bearer"),
+      scope: String(data.scope || SCOPE),
+      accountName,
+      accountAvatar
+    };
+  }
+  const reason = String(data.error || "");
+  if (reason === "authorization_pending") return { status: "pending" };
+  if (reason === "slow_down") return { status: "pending", slowDown: true, interval: 5 };
+  if (reason === "access_denied") return { status: "denied" };
+  if (reason === "expired_token") return { status: "expired" };
+  throw httpError(googleError(data, "Gagal memeriksa persetujuan akun YouTube."), 502);
+}
+
+async function refreshToken(refresh) {
+  const cfg = requireOAuthConfig();
+  const token = String(refresh || "").trim();
+  if (!token || token.length > 2048) throw httpError("Token pembaruan tidak valid.", 400);
+  const result = await requestJson(TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: formBody({
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+      refresh_token: token,
+      grant_type: "refresh_token"
+    })
+  });
+  const data = result.data || {};
+  if (result.ok && data.access_token) {
+    return {
+      status: "connected",
+      accessToken: String(data.access_token),
+      refreshToken: String(data.refresh_token || token),
+      expiresIn: Math.max(60, Number(data.expires_in) || 3600),
+      tokenType: String(data.token_type || "Bearer"),
+      scope: String(data.scope || SCOPE)
+    };
+  }
+  if (result.status === 400 && (data.error === "invalid_grant" || /invalid_grant/i.test(String(data.error || "")))) {
+    throw httpError("Sesi akun YouTube berakhir. Hubungkan ulang akun.", 401);
+  }
+  throw httpError(googleError(data, "Gagal memperbarui sesi akun YouTube."), 502);
+}
+
+async function accountProfileFor(accessToken) {
+  try {
+    const data = await dataGet("channels", { part: "snippet", mine: "true" }, accessToken);
+    const first = Array.isArray(data.items) ? data.items[0] : null;
+    const snippet = (first && first.snippet) || {};
+    return {
+      name: String(snippet.title || ""),
+      avatar: thumbFrom(snippet)
+    };
+  } catch (error) {
+    if (error && error.status === 401) throw error;
+    return { name: "", avatar: "" };
+  }
+}
+
+async function listPlaylists(body) {
+  const accessToken = requireToken(body);
+  const pageToken = String((body && body.pageToken) || "").trim().slice(0, 512);
+  const results = await Promise.all([
+    dataGet(
+      "playlists",
+      {
+        part: "snippet,contentDetails",
+        mine: "true",
+        maxResults: "50",
+        pageToken: pageToken || null
+      },
+      accessToken
+    ),
+    accountProfileFor(accessToken)
+  ]);
+  const data = results[0] || {};
+  const profile = results[1] || { name: "", avatar: "" };
+  const playlists = (Array.isArray(data.items) ? data.items : []).map(function (item) {
+    const snippet = item.snippet || {};
+    const id = String(item.id || "");
+    return {
+      id,
+      title: String(snippet.title || "Playlist YouTube"),
+      description: String(snippet.description || ""),
+      trackCount: Math.max(0, Number(item.contentDetails && item.contentDetails.itemCount) || 0),
+      cover: thumbFrom(snippet),
+      url: "https://www.youtube.com/playlist?list=" + id
+    };
+  });
+  return {
+    account: { name: profile.name, avatar: profile.avatar },
+    playlists,
+    nextPageToken: String(data.nextPageToken || "")
+  };
+}
+
+async function getPlaylist(body) {
+  const accessToken = requireToken(body);
+  const id = String((body && body.id) || (body && body.playlistId) || "").trim();
+  if (!/^(?:LL|LM|(?:PL|OLAK5uy_|UU|LL|FL|RD)[A-Za-z0-9_-]{8,})$/.test(id)) {
+    throw httpError("ID playlist YouTube tidak valid.", 400);
+  }
+
+  const [metaResult, firstItems] = await Promise.all([
+    requestJson(
+      API_BASE + "playlists?" + new URLSearchParams({ part: "snippet", id: id }).toString(),
+      { method: "GET", headers: authHeaders(accessToken) }
+    ),
+    dataGet(
+      "playlistItems",
+      { part: "snippet,contentDetails", playlistId: id, maxResults: "50" },
+      accessToken
+    )
+  ]);
+  if (!metaResult.ok) dataError(metaResult, "Gagal mengambil playlist YouTube.");
+  const meta = metaResult.data && Array.isArray(metaResult.data.items) ? metaResult.data.items[0] : null;
+  const snippet = (meta && meta.snippet) || {};
+
+  const pages = [firstItems];
+  let nextPageToken = String((firstItems && firstItems.nextPageToken) || "");
+  let collected = Array.isArray(firstItems.items) ? firstItems.items.length : 0;
+  while (nextPageToken && collected < MAX_PLAYLIST_ITEMS) {
+    // eslint-disable-next-line no-await-in-loop
+    const page = await dataGet(
+      "playlistItems",
+      {
+        part: "snippet,contentDetails",
+        playlistId: id,
+        maxResults: "50",
+        pageToken: nextPageToken
+      },
+      accessToken
+    );
+    pages.push(page);
+    collected += Array.isArray(page.items) ? page.items.length : 0;
+    nextPageToken = String(page.nextPageToken || "");
+  }
+
+  const rows = [];
+  const seen = new Set();
+  pages.forEach(function (page) {
+    (Array.isArray(page.items) ? page.items : []).forEach(function (item) {
+      if (rows.length >= MAX_PLAYLIST_ITEMS) return;
+      const itemSnippet = (item && item.snippet) || {};
+      const videoId = String(
+        (item && item.contentDetails && item.contentDetails.videoId) ||
+          (itemSnippet.resourceId && itemSnippet.resourceId.videoId) ||
+          ""
+      );
+      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || seen.has(videoId)) return;
+      const title = String(itemSnippet.title || "").trim();
+      if (!title || title === "Private video" || title === "Deleted video") return;
+      seen.add(videoId);
+      rows.push({
+        videoId,
+        title,
+        artist: String(itemSnippet.videoOwnerChannelTitle || itemSnippet.channelTitle || "").trim(),
+        duration: 0,
+        sourceId: videoId,
+        url: "https://www.youtube.com/watch?v=" + videoId,
+        art: thumbFrom(itemSnippet)
+      });
+    });
+  });
+
+  // Durasi diambil per 50 video.
+  for (let start = 0; start < rows.length; start += 50) {
+    const batch = rows.slice(start, start + 50);
+    // eslint-disable-next-line no-await-in-loop
+    const data = await dataGet(
+      "videos",
+      { part: "contentDetails", id: batch.map(function (row) { return row.videoId; }).join(",") },
+      accessToken
+    );
+    const durations = new Map();
+    (Array.isArray(data.items) ? data.items : []).forEach(function (item) {
+      if (!item || !item.id) return;
+      durations.set(String(item.id), parseIsoDuration(item.contentDetails && item.contentDetails.duration));
+    });
+    batch.forEach(function (row) {
+      row.duration = durations.get(row.videoId) || 0;
+    });
+  }
+
+  return {
+    source: "youtube",
+    id,
+    url: "https://www.youtube.com/playlist?list=" + id,
+    title: String(snippet.title || "Playlist YouTube"),
+    description: String(snippet.description || ""),
+    owner: String(snippet.channelTitle || ""),
+    cover: thumbFrom(snippet),
+    tracks: rows,
+    total: rows.length,
+    imported: rows.length,
+    failed: 0
+  };
+}
+
+async function handler(req, res) {
+  if (!guard(req, res, "account", 60)) return;
+  res.setHeader("Cache-Control", "no-store");
+
+  const method = String((req && req.method) || "GET").toUpperCase();
+  if (method === "GET") {
+    const cfg = oauthConfig();
+    return res.json({ configured: cfg.configured, scope: SCOPE });
+  }
+  if (method !== "POST") {
+    return res.status(405).json({ error: "Gunakan POST untuk endpoint akun." });
+  }
+  let body = req && req.body;
+  if (typeof body === "string") {
+    try {
+      body = JSON.parse(body);
+    } catch (error) {
+      body = null;
+    }
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return res.status(400).json({ error: "Permintaan akun tidak valid." });
+  }
+  const action = String(body.action || "");
+
+  try {
+    if (action === "status") {
+      const cfg = oauthConfig();
+      return res.json({ configured: cfg.configured, scope: SCOPE });
+    }
+    if (action === "start") return res.json(await startDevice());
+    if (action === "poll") return res.json(await pollDevice(body.deviceCode));
+    if (action === "refresh") return res.json(await refreshToken(body.refreshToken));
+    if (action === "playlists") return res.json(await listPlaylists(body));
+    if (action === "playlist") return res.json(await getPlaylist(body));
+    return res.status(400).json({ error: "Aksi akun tidak dikenal." });
+  } catch (error) {
+    const status = (error && error.status) || 502;
+    return res.status(status).json({
+      error: (error && error.message) || "Terjadi kesalahan pada akun YouTube.",
+      ...(status === 401 ? { expired: true } : {})
+    });
+  }
+}
+
+handler.parseIsoDuration = parseIsoDuration;
+handler._scope = SCOPE;
+handler._isConfigured = function () {
+  return oauthConfig().configured;
+};
+
+module.exports = handler;

@@ -7,7 +7,7 @@
   "use strict";
 
   const DB_NAME = "musik-local-library";
-  const DB_VERSION = 3;
+  const DB_VERSION = 4;
 
   const Store = {
     name: DB_NAME,
@@ -67,6 +67,12 @@
           // koleksi musik tidak boleh mencopot modul yang sudah dipasang.
           if (!db.objectStoreNames.contains("modules")) {
             db.createObjectStore("modules", { keyPath: "id" });
+          }
+
+          // Lagu online yang masuk lewat playlist impor (YouTube/Spotify/Apple)
+          // disimpan agar playlist dan pemutaran tetap utuh setelah reload.
+          if (!db.objectStoreNames.contains("onlineTracks")) {
+            db.createObjectStore("onlineTracks", { keyPath: "id" });
           }
         };
 
@@ -195,7 +201,7 @@
     },
 
     clearAll() {
-      const names = ["tracks", "files", "covers", "playlists", "settings", "history"];
+      const names = ["tracks", "files", "covers", "playlists", "settings", "history", "onlineTracks"];
       const tx = this.transaction(names, "readwrite");
       names.forEach((name) => tx.objectStore(name).clear());
       return new Promise((resolve, reject) => {

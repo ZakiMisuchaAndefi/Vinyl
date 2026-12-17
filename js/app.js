@@ -269,6 +269,7 @@
     els.sidebarClose = $("#sidebarClose");
     els.sidebarSearch = $("#sidebarSearch");
     els.sidebarPlaylists = $("#sidebarPlaylists");
+    els.sidebarImportPlaylist = $("#sidebarImportPlaylist");
     els.sidebarNewPlaylist = $("#sidebarNewPlaylist");
     els.sidebarImport = $("#sidebarImport");
     els.storageInfo = $("#storageInfo");
@@ -280,6 +281,7 @@
     els.topbarSearch = $("#topbarSearch");
     els.topbarQueue = $("#topbarQueue");
     els.topbarImport = $("#topbarImport");
+    els.topbarProfile = $("#topbarProfile");
     els.themeToggle = $("#themeToggle");
     els.view = $("#view");
     els.audio = $("#audio");
@@ -2558,6 +2560,16 @@
     if (els.themeToggle) els.themeToggle.addEventListener("click", toggleTheme);
     if (els.sidebarImport) els.sidebarImport.addEventListener("click", () => openImportDialog());
     if (els.topbarImport) els.topbarImport.addEventListener("click", () => openImportDialog());
+    if (els.topbarProfile) {
+      els.topbarProfile.addEventListener("click", () => openProfileMenu(els.topbarProfile));
+      if (AM.Account && typeof AM.Account.on === "function") {
+        AM.Account.on("change", renderTopbarProfile);
+      }
+      renderTopbarProfile();
+    }
+    if (els.sidebarImportPlaylist) {
+      els.sidebarImportPlaylist.addEventListener("click", () => openImportPlaylistDialog());
+    }
     if (els.sidebarNewPlaylist) {
       els.sidebarNewPlaylist.addEventListener("click", () => createPlaylistInteractive());
     }
@@ -2823,6 +2835,8 @@
         return openAddTracksToPlaylist(actionEl.dataset.key);
       case "playlist-import":
         return openImportDialog({ playlistId: actionEl.dataset.key });
+      case "playlist-import-url":
+        return openImportPlaylistDialog({ playlistId: actionEl.dataset.key });
       case "playlist-menu":
         return openPlaylistMenu(actionEl.dataset.key, actionEl);
       case "play-genre":
@@ -3047,6 +3061,21 @@
         return;
       case "settings-import":
         closeSettingsForAction(() => openImportDialog());
+        return;
+      case "settings-import-playlist":
+        openImportPlaylistDialog();
+        return;
+      case "account-connect":
+        openAccountConnectDialog();
+        return;
+      case "account-disconnect":
+        disconnectYouTubeAccount();
+        return;
+      case "account-refresh-playlists":
+        refreshYouTubeAccountPlaylists();
+        return;
+      case "account-import-playlist":
+        importYouTubeAccountPlaylist(actionEl.dataset.id, actionEl);
         return;
       case "settings-demo":
         closeSettingsForAction(() => loadDemo());
@@ -3777,10 +3806,57 @@
      ------------------------------------------------------------------------ */
 
   function openTrackMenu(trackId, anchor) {
-    const track = L.getTrack(trackId);
+    const track = L.resolveTrack ? L.resolveTrack(trackId) : L.getTrack(trackId);
     if (!track) return;
     const row = anchor.closest(".track-row");
     const queue = getRowQueue(row) || { type: "songs" };
+    if (track.online) {
+      const onlineItems = [
+        {
+          label: "Putar",
+          icon: "play",
+          onSelect: () => playFromRow(trackId, row)
+        },
+        {
+          label: "Putar berikutnya",
+          icon: "list",
+          onSelect: () =>
+            addTrackToQueue(track, { next: true }, "“" + track.title + "” akan diputar berikutnya.")
+        },
+        {
+          label: "Tambahkan ke antrean",
+          icon: "plus",
+          onSelect: () =>
+            addTrackToQueue(track, {}, "“" + track.title + "” ditambahkan ke antrean.")
+        },
+        "divider",
+        {
+          label: "Tambahkan ke playlist…",
+          icon: "playlist",
+          onSelect: () => openAddToPlaylist([trackId])
+        }
+      ];
+      if (track.externalUrl && /^https?:\/\//i.test(track.externalUrl)) {
+        onlineItems.push({
+          label: "Buka di YouTube",
+          icon: "external",
+          onSelect: () => window.open(track.externalUrl, "_blank", "noopener,noreferrer")
+        });
+      }
+      if (queue.playlistId) {
+        onlineItems.push("divider", {
+          label: "Hapus dari playlist",
+          icon: "minus",
+          danger: true,
+          onSelect: async () => {
+            await L.removeFromPlaylist(queue.playlistId, [trackId]);
+            toast("Lagu dihapus dari playlist.");
+          }
+        });
+      }
+      UI.contextMenu({ anchor, items: onlineItems });
+      return;
+    }
     const items = [
       {
         label: "Putar",
@@ -3966,6 +4042,7 @@
       { label: "Putar playlist", icon: "play", onSelect: () => playPlaylist(id, false) },
       { label: "Acak playlist", icon: "shuffle", onSelect: () => playPlaylist(id, true) },
       { label: "Tambah lagu…", icon: "plus", onSelect: () => openAddTracksToPlaylist(id) },
+      { label: "Impor playlist dari link…", icon: "download", onSelect: () => openImportPlaylistDialog({ playlistId: id }) },
       "divider",
       {
         label: "Ganti nama playlist",
@@ -4905,6 +4982,19 @@
       }
     },
     {
+      id: "akun",
+      icon: "user",
+      title: "Akun & Impor Playlist",
+      desc: "Impor playlist YouTube, Spotify, Apple Music, dan akun YouTube opsional.",
+      summary: function () {
+        const status = AM.Account ? AM.Account.getStatus() : null;
+        if (status && status.connected) {
+          return "Terhubung: " + (status.accountName || "Akun YouTube");
+        }
+        return "YouTube · Spotify · Apple Music";
+      }
+    },
+    {
       id: "data",
       icon: "folder",
       title: "Perpustakaan & Penyimpanan",
@@ -4951,6 +5041,8 @@
     { id: "stream", label: "Format streaming", section: "audio", keywords: "streaming kualitas bitrate opus aac flac lossless monochrome tracks" },
     { id: "stats", label: "Stats for nerds", section: "audio", keywords: "stats info detail format audio now playing" },
     { id: "download", label: "Kualitas unduhan", section: "audio", keywords: "unduhan download kualitas flac lossless" },
+    { id: "playlist-import", label: "Impor playlist eksternal", section: "akun", keywords: "impor playlist youtube spotify apple music tautan link" },
+    { id: "youtube-account", label: "Akun YouTube", section: "akun", keywords: "akun youtube login oauth metrolist sinkron playlist" },
     { id: "crossfade", label: "Transisi lagu", section: "audiolab", keywords: "transisi crossfade fade mulus perpindahan antar lagu" },
     { id: "eq", label: "Equalizer", section: "audiolab", keywords: "equalizer eq sepuluh band 10 pita bass treble frekuensi koreksi suara" },
     { id: "eqpreset", label: "Preset equalizer", section: "audiolab", keywords: "preset equalizer bass vokal elektronik akustik rock datar" },
@@ -5387,6 +5479,8 @@
         return settingsDiscordRows();
       case "audiolab":
         return settingsAudioLabRows();
+      case "akun":
+        return settingsAccountSectionHTML();
       case "data":
         return settingsNameRow() + settingsImportRow() + settingsDemoRow() + settingsStorageRow() + settingsBackupRow() + settingsRestoreRow() + settingsClearRow();
       case "tentang":
@@ -5553,6 +5647,498 @@
         if (AM.AudioLab) AM.AudioLab.setBand(index, value);
       });
     });
+    if (root.querySelector('[data-setting="youtube-account"]')) {
+      hydrateAccountSettings(root);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Profil kanan atas & Impor playlist eksternal / Akun YouTube
+     ------------------------------------------------------------------------ */
+
+  function renderTopbarProfile() {
+    const btn = els.topbarProfile;
+    if (!btn) return;
+    const status = AM.Account ? AM.Account.getStatus() : { connected: false };
+    btn.classList.toggle("is-connected", Boolean(status.connected));
+    if (status.connected) {
+      const name = String(status.accountName || "Akun YouTube").trim();
+      btn.title = "Akun YouTube: " + name;
+      btn.setAttribute("aria-label", "Profil akun YouTube: " + name);
+      if (status.accountAvatar) {
+        const img = document.createElement("img");
+        img.className = "topbar__profile-img";
+        img.src = status.accountAvatar;
+        img.alt = "";
+        img.referrerPolicy = "no-referrer";
+        img.draggable = false;
+        img.addEventListener("error", function () {
+          const initial = name.charAt(0).toUpperCase() || "Y";
+          btn.innerHTML = '<span class="topbar__profile-initial" aria-hidden="true">' + esc(initial) + "</span>";
+        });
+        btn.innerHTML = "";
+        btn.appendChild(img);
+        return;
+      }
+      const initial = name.charAt(0).toUpperCase() || "Y";
+      btn.innerHTML = '<span class="topbar__profile-initial" aria-hidden="true">' + esc(initial) + "</span>";
+      return;
+    }
+    btn.title = "Profil & Akun";
+    btn.setAttribute("aria-label", "Profil & Akun");
+    btn.innerHTML = icon("user");
+  }
+
+  async function openProfileMenu(anchor) {
+    if (!anchor) return;
+    if (AM.Account && !AM.Account.getStatus().checked) {
+      await AM.Account.checkAvailability();
+    }
+    const status = AM.Account ? AM.Account.getStatus() : { connected: false, configured: false };
+    const items = [];
+    if (status.connected) {
+      items.push(
+        {
+          label: status.accountName ? status.accountName + " · Playlist YouTube" : "Playlist akun YouTube",
+          icon: "playlist",
+          onSelect: () => navigate("/settings/akun")
+        },
+        {
+          label: "Impor playlist dari link…",
+          icon: "download",
+          onSelect: () => openImportPlaylistDialog()
+        },
+        "divider",
+        {
+          label: "Putuskan akun YouTube",
+          icon: "x",
+          danger: true,
+          onSelect: () => disconnectYouTubeAccount()
+        }
+      );
+    } else {
+      if (status.configured) {
+        items.push({
+          label: "Hubungkan akun YouTube…",
+          icon: "user",
+          onSelect: () => openAccountConnectDialog()
+        });
+      }
+      items.push(
+        {
+          label: "Impor playlist dari link…",
+          icon: "download",
+          onSelect: () => openImportPlaylistDialog()
+        },
+        {
+          label: "Pengaturan akun",
+          icon: "settings",
+          onSelect: () => navigate("/settings/akun")
+        }
+      );
+    }
+    UI.contextMenu({ anchor, items });
+  }
+
+  function openImportPlaylistDialog(options) {
+    const opts = options || {};
+    if (!AM.Account) {
+      toast("Fitur impor playlist belum siap.", { type: "error" });
+      return;
+    }
+    const targetPlaylist = opts.playlistId ? L.getPlaylist(opts.playlistId) : null;
+    const body = document.createElement("form");
+    body.className = "form-grid";
+    body.innerHTML =
+      '<div class="playlist-import__platforms" aria-label="Platform didukung">' +
+      '<span class="playlist-import__chip">YouTube / YT Music</span>' +
+      '<span class="playlist-import__chip">Spotify (Publik)</span>' +
+      '<span class="playlist-import__chip">Apple Music (Publik)</span>' +
+      "</div>" +
+      '<label class="field">' +
+      '<span class="field__label">Tautan atau ID playlist</span>' +
+      '<input class="input" type="text" name="url" autocomplete="off" spellcheck="false" autofocus placeholder="https://open.spotify.com/playlist/... atau tautan YouTube / Apple Music" required>' +
+      "</label>" +
+      (targetPlaylist
+        ? '<p class="playlist-import__hint">Lagu akan ditambahkan ke playlist <strong>' +
+          esc(targetPlaylist.name) +
+          "</strong>.</p>"
+        : '<label class="field">' +
+          '<span class="field__label">Nama playlist (opsional)</span>' +
+          '<input class="input" type="text" name="name" autocomplete="off" maxlength="120" placeholder="Kosongkan untuk memakai judul asli playlist">' +
+          "</label>") +
+      '<p class="playlist-import__hint">Playlist publik YouTube mendukung hingga 200 lagu. Playlist publik Spotify dan Apple Music mendukung hingga 100 lagu dan dicocokkan otomatis ke YouTube Music.</p>' +
+      '<div class="playlist-import__status" data-role="status" hidden></div>';
+
+    const urlInput = body.querySelector('input[name="url"]');
+    const nameInput = body.querySelector('input[name="name"]');
+    const statusBox = body.querySelector('[data-role="status"]');
+    let controller = null;
+    let busy = false;
+
+    const footer = document.createElement("div");
+    footer.className = "inline-actions";
+    const cancelBtn = UI.makeButton("Batal", {
+      onClick: () => modal.close()
+    });
+    const submitBtn = UI.makeButton("Impor playlist", {
+      primary: true,
+      icon: "download",
+      onClick: () => submit()
+    });
+    footer.appendChild(cancelBtn);
+    footer.appendChild(submitBtn);
+
+    function setStatus(message, isError) {
+      if (!message) {
+        statusBox.hidden = true;
+        statusBox.textContent = "";
+        statusBox.classList.remove("playlist-import__status--error");
+        return;
+      }
+      statusBox.hidden = false;
+      statusBox.textContent = message;
+      statusBox.classList.toggle("playlist-import__status--error", Boolean(isError));
+    }
+
+    async function submit() {
+      if (busy) return;
+      const rawUrl = String((urlInput && urlInput.value) || "").trim();
+      if (!rawUrl) {
+        setStatus("Tempel tautan playlist YouTube, Spotify, atau Apple Music terlebih dahulu.", true);
+        if (urlInput) urlInput.focus();
+        return;
+      }
+      busy = true;
+      submitBtn.disabled = true;
+      urlInput.disabled = true;
+      if (nameInput) nameInput.disabled = true;
+      setStatus("Mengambil daftar lagu dan mencocokkan ke YouTube…", false);
+      controller = typeof AbortController === "function" ? new AbortController() : null;
+      try {
+        const payload = await AM.Account.fetchExternalPlaylist(rawUrl, {
+          signal: controller ? controller.signal : undefined
+        });
+        const saved = await AM.Account.saveImportedPlaylist(payload, {
+          playlistId: targetPlaylist ? targetPlaylist.id : "",
+          name: nameInput ? nameInput.value.trim() : ""
+        });
+        modal.close();
+        const origin = AM.Account.sourceLabel(payload.source);
+        const detail =
+          saved.failed > 0
+            ? saved.imported + " dari " + saved.total + " lagu diimpor dari " + origin + " (" + saved.failed + " tidak ditemukan di YouTube)."
+            : saved.imported + " lagu berhasil diimpor dari " + origin + ".";
+        toast(detail, { type: "success" });
+        if (saved.playlist && saved.playlist.id) {
+          navigate("/playlist/" + encodeURIComponent(saved.playlist.id));
+        }
+      } catch (error) {
+        if (error && error.name === "AbortError") return;
+        setStatus(
+          (error && error.message) || "Gagal mengimpor playlist. Periksa tautan lalu coba lagi.",
+          true
+        );
+      } finally {
+        busy = false;
+        controller = null;
+        submitBtn.disabled = false;
+        urlInput.disabled = false;
+        if (nameInput) nameInput.disabled = false;
+      }
+    }
+
+    body.addEventListener("submit", function (event) {
+      event.preventDefault();
+      submit();
+    });
+
+    const modal = UI.openModal({
+      eyebrow: "Impor playlist",
+      title: targetPlaylist ? "Impor lagu dari tautan" : "Impor playlist dari platform lain",
+      sub: "Tempel tautan playlist YouTube, Spotify, atau Apple Music.",
+      body,
+      footer,
+      onClose: function () {
+        if (controller) controller.abort();
+      }
+    });
+  }
+
+  function settingsAccountSectionHTML() {
+    const status = AM.Account ? AM.Account.getStatus() : { checked: false, configured: false, connected: false };
+    const importRow =
+      '<div class="settings-row" data-setting="playlist-import">' +
+      '<div class="settings-row__text">' +
+      '<div class="settings-row__title">Impor playlist eksternal</div>' +
+      '<div class="settings-row__sub">Impor playlist publik dari YouTube / YouTube Music, Spotify, atau Apple Music tanpa perlu login.</div>' +
+      "</div>" +
+      '<div class="settings-row__action">' +
+      '<button class="btn btn--secondary btn--small" type="button" data-action="settings-import-playlist">' +
+      icon("download") +
+      "Impor tautan</button>" +
+      "</div></div>";
+
+    let accountSub = "Memeriksa ketersediaan integrasi akun YouTube…";
+    let accountAction = "";
+    if (status.connected) {
+      accountSub =
+        "Terhubung sebagai " +
+        esc(status.accountName || "Akun YouTube") +
+        " (izin baca-saja, token hanya disimpan di perangkat ini).";
+      accountAction =
+        '<button class="btn btn--secondary btn--small" type="button" data-action="account-refresh-playlists">Segarkan</button>' +
+        '<button class="btn btn--secondary btn--small" type="button" data-action="account-disconnect">Putuskan</button>';
+    } else if (status.checked && !status.configured) {
+      accountSub =
+        "Opsional. Integrasi akun YouTube belum diaktifkan di server ini (memerlukan YOUTUBE_OAUTH_CLIENT_ID & YOUTUBE_OAUTH_CLIENT_SECRET). Kamu tetap bisa mengimpor playlist publik lewat tautan di atas.";
+      accountAction =
+        '<button class="btn btn--secondary btn--small" type="button" disabled>Belum aktif</button>';
+    } else {
+      accountSub =
+        "Hubungkan akun YouTube secara opsional (izin baca-saja) untuk melihat dan mengimpor playlist milik akunmu langsung di Vinyl.";
+      accountAction =
+        '<button class="btn btn--primary btn--small" type="button" data-action="account-connect">' +
+        icon("user") +
+        "Hubungkan</button>";
+    }
+
+    const accountRow =
+      '<div class="settings-row" data-setting="youtube-account">' +
+      '<div class="settings-row__text">' +
+      '<div class="settings-row__title">Akun YouTube (Opsional)</div>' +
+      '<div class="settings-row__sub" data-role="account-sub">' +
+      accountSub +
+      "</div>" +
+      '<div class="account-playlists" id="accountPlaylistsRoot" hidden></div>' +
+      "</div>" +
+      '<div class="settings-row__action" data-role="account-actions">' +
+      accountAction +
+      "</div></div>";
+
+    return importRow + accountRow;
+  }
+
+  async function hydrateAccountSettings(root) {
+    if (!AM.Account || !root) return;
+    const prev = AM.Account.getStatus();
+    if (!prev.checked) {
+      await AM.Account.checkAvailability();
+      if (state.currentRoute && state.currentRoute.name === "settings" && state.currentRoute.params.section === "akun") {
+        renderRoute({ preserveScroll: true });
+        return;
+      }
+    }
+    const status = AM.Account.getStatus();
+    if (status.connected) {
+      loadYouTubeAccountPlaylists(root);
+    }
+  }
+
+  async function loadYouTubeAccountPlaylists(root) {
+    if (!AM.Account) return;
+    const host = (root || document).querySelector("#accountPlaylistsRoot");
+    if (!host) return;
+    host.hidden = false;
+    host.innerHTML = '<div class="playlist-import__status">Memuat playlist akun YouTube…</div>';
+    try {
+      const data = await AM.Account.listPlaylists();
+      const list = Array.isArray(data.playlists) ? data.playlists : [];
+      if (!list.length) {
+        host.innerHTML = '<div class="playlist-import__status">Belum ada playlist di akun YouTube ini.</div>';
+        return;
+      }
+      host.innerHTML = list
+        .map(function (item) {
+          return (
+            '<div class="account-playlist-row">' +
+            (item.cover
+              ? '<img class="account-playlist-row__art" src="' + esc(item.cover) + '" alt="" loading="lazy">'
+              : '<span class="account-playlist-row__art" aria-hidden="true"></span>') +
+            '<div class="account-playlist-row__info">' +
+            '<div class="account-playlist-row__title">' +
+            esc(item.title || "Playlist YouTube") +
+            "</div>" +
+            '<div class="account-playlist-row__meta">' +
+            Number(item.trackCount || 0) +
+            " lagu</div>" +
+            "</div>" +
+            '<button class="btn btn--secondary btn--small" type="button" data-action="account-import-playlist" data-id="' +
+            esc(item.id) +
+            '">Impor</button>' +
+            "</div>"
+          );
+        })
+        .join("");
+    } catch (error) {
+      host.innerHTML =
+        '<div class="playlist-import__status playlist-import__status--error">' +
+        esc((error && error.message) || "Gagal memuat playlist akun YouTube.") +
+        "</div>";
+      if (error && (error.status === 401 || error.expired)) {
+        renderRoute({ preserveScroll: true });
+      }
+    }
+  }
+
+  function refreshYouTubeAccountPlaylists() {
+    loadYouTubeAccountPlaylists(document.getElementById("settingsRoot"));
+  }
+
+  async function importYouTubeAccountPlaylist(playlistId, button) {
+    if (!AM.Account || !playlistId) return;
+    if (button) button.disabled = true;
+    try {
+      const payload = await AM.Account.fetchAccountPlaylist(playlistId);
+      const saved = await AM.Account.saveImportedPlaylist(payload);
+      toast(saved.imported + " lagu diimpor dari playlist akun YouTube.", { type: "success" });
+      if (saved.playlist && saved.playlist.id) {
+        navigate("/playlist/" + encodeURIComponent(saved.playlist.id));
+      }
+    } catch (error) {
+      toast((error && error.message) || "Gagal mengimpor playlist dari akun YouTube.", { type: "error" });
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function disconnectYouTubeAccount() {
+    if (!AM.Account) return;
+    const ok = await UI.confirm({
+      title: "Putuskan akun YouTube?",
+      message: "Token akun YouTube akan dihapus dari perangkat ini. Playlist yang sudah kamu impor tetap tersimpan.",
+      confirmLabel: "Putuskan",
+      danger: true,
+      icon: "user"
+    });
+    if (!ok) return;
+    AM.Account.disconnect();
+    toast("Akun YouTube diputuskan.");
+    renderRoute({ preserveScroll: true });
+  }
+
+  async function openAccountConnectDialog() {
+    if (!AM.Account) return;
+    const avail = await AM.Account.checkAvailability();
+    if (!avail.configured) {
+      toast("Integrasi akun YouTube belum dikonfigurasi di server.", { type: "error" });
+      return;
+    }
+
+    const body = document.createElement("div");
+    body.className = "account-device";
+    body.innerHTML = '<div class="playlist-import__status">Menyiapkan kode verifikasi Google…</div>';
+
+    let stopped = false;
+    let pollTimer = 0;
+
+    const footer = document.createElement("div");
+    footer.className = "inline-actions";
+    footer.appendChild(UI.makeButton("Tutup", { onClick: () => modal.close() }));
+
+    const modal = UI.openModal({
+      eyebrow: "Akun YouTube (Opsional)",
+      title: "Hubungkan akun YouTube",
+      sub: "Izin baca-saja untuk melihat dan mengimpor playlist milik akunmu.",
+      body,
+      footer,
+      onClose: function () {
+        stopped = true;
+        window.clearTimeout(pollTimer);
+      }
+    });
+
+    try {
+      const start = await AM.Account.startConnect();
+      if (stopped) return;
+      const safeUrl = /^https?:\/\//i.test(start.verificationUrl)
+        ? start.verificationUrl
+        : "https://www.google.com/device";
+      body.innerHTML =
+        '<p class="playlist-import__hint" style="margin-top:0">1. Buka halaman verifikasi Google, lalu masukkan kode di bawah:</p>' +
+        '<div class="account-device__code">' +
+        esc(start.userCode) +
+        "</div>" +
+        '<div class="account-device__actions">' +
+        '<a class="btn btn--primary btn--small" href="' +
+        esc(safeUrl) +
+        '" target="_blank" rel="noopener noreferrer">' +
+        icon("external") +
+        "Buka google.com/device</a>" +
+        '<button class="btn btn--secondary btn--small" type="button" data-role="copy-code">Salin kode</button>' +
+        "</div>" +
+        '<div class="playlist-import__status" data-role="poll-status">Menunggu persetujuan di halaman Google…</div>';
+
+      const copyBtn = body.querySelector('[data-role="copy-code"]');
+      const pollStatus = body.querySelector('[data-role="poll-status"]');
+      if (copyBtn) {
+        copyBtn.addEventListener("click", function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(start.userCode).then(
+              () => toast("Kode disalin.", { type: "success" }),
+              () => toast("Gagal menyalin kode.", { type: "error" })
+            );
+          }
+        });
+      }
+
+      let intervalMs = Math.max(3, Number(start.interval) || 5) * 1000;
+      const deadline = Date.now() + Math.max(60, Number(start.expiresIn) || 600) * 1000;
+
+      async function pollOnce() {
+        if (stopped) return;
+        if (Date.now() >= deadline) {
+          if (pollStatus) {
+            pollStatus.textContent = "Kode verifikasi kedaluwarsa. Tutup lalu coba hubungkan lagi.";
+            pollStatus.classList.add("playlist-import__status--error");
+          }
+          return;
+        }
+        try {
+          const result = await AM.Account.pollConnect(start.deviceCode);
+          if (stopped) return;
+          if (result && result.status === "connected") {
+            modal.close();
+            toast(
+              "Akun YouTube terhubung" + (result.accountName ? " (" + result.accountName + ")" : "") + ".",
+              { type: "success" }
+            );
+            renderRoute({ preserveScroll: true });
+            return;
+          }
+          if (result && result.status === "denied") {
+            if (pollStatus) {
+              pollStatus.textContent = "Akses ditolak di halaman Google.";
+              pollStatus.classList.add("playlist-import__status--error");
+            }
+            return;
+          }
+          if (result && result.status === "expired") {
+            if (pollStatus) {
+              pollStatus.textContent = "Kode verifikasi kedaluwarsa. Coba lagi.";
+              pollStatus.classList.add("playlist-import__status--error");
+            }
+            return;
+          }
+          if (result && result.slowDown) intervalMs += 5000;
+          pollTimer = window.setTimeout(pollOnce, intervalMs);
+        } catch (error) {
+          if (stopped) return;
+          if (pollStatus) {
+            pollStatus.textContent = (error && error.message) || "Gagal memeriksa status koneksi.";
+            pollStatus.classList.add("playlist-import__status--error");
+          }
+        }
+      }
+
+      pollTimer = window.setTimeout(pollOnce, intervalMs);
+    } catch (error) {
+      if (stopped) return;
+      body.innerHTML =
+        '<div class="playlist-import__status playlist-import__status--error">' +
+        esc((error && error.message) || "Tidak dapat memulai koneksi akun YouTube.") +
+        "</div>";
+    }
   }
 
   function openSettingsSection(actionEl) {

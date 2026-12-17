@@ -144,11 +144,138 @@ function queryFrom(searchParams) {
   return query;
 }
 
+const MAX_API_BODY = 64 * 1024;
+
+// Baca body JSON untuk endpoint POST (impor playlist / akun YouTube). Ukuran
+// dibatasi agar permintaan raksasa tidak menghabiskan memori server lokal.
+function readJsonBody(req, limit, callback) {
+  const chunks = [];
+  let size = 0;
+  let done = false;
+  function finish(error, body) {
+    if (done) return;
+    done = true;
+    callback(error, body);
+  }
+  req.on("data", function (chunk) {
+    if (done) return;
+    size += chunk.length;
+    if (size > limit) {
+      finish({ status: 413, message: "Permintaan terlalu besar." });
+      return;
+    }
+    chunks.push(chunk);
+  });
+  req.on("end", function () {
+    if (done) return;
+    const raw = Buffer.concat(chunks).toString("utf8").trim();
+    if (!raw) {
+      finish(null, {});
+      return;
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      finish({ status: 400, message: "Body JSON tidak valid." });
+      return;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      finish({ status: 400, message: "Body JSON harus berupa objek." });
+      return;
+    }
+    finish(null, parsed);
+  });
+  req.on("error", function () {
+    finish({ status: 400, message: "Gagal membaca permintaan." });
+  });
+  req.on("aborted", function () {
+    finish({ status: 400, message: "Permintaan dibatalkan." });
+  });
+}
+
+const DEFAULT_REMOTE_ACCOUNT_API = "https://vinyl.my.id/api/account";
+const REMOTE_ACCOUNT_TIMEOUT = 12000;
+
+function remoteAccountUrl() {
+  const raw = process.env.VINYL_ACCOUNT_API;
+  if (raw !== undefined) {
+    const trimmed = String(raw).trim();
+    if (!trimmed || trimmed.toLowerCase() === "off" || trimmed === "0") return "";
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return "";
+  }
+  return DEFAULT_REMOTE_ACCOUNT_API;
+}
+
+function hasLocalYouTubeOAuth() {
+  return Boolean(
+    String(process.env.YOUTUBE_OAUTH_CLIENT_ID || "").trim() &&
+      String(process.env.YOUTUBE_OAUTH_CLIENT_SECRET || "").trim()
+  );
+}
+
+// Di aplikasi desktop terkemas, env OAuth tidak ikut masuk ke installer.
+// Bila env lokal belum diatur, teruskan /api/account ke server produksi Vinyl
+// agar pengguna desktop tetap bisa login tanpa menanam secret di aplikasi.
+async function proxyRemoteAccount(req, res, targetUrl) {
+  const method = String(req.method || "GET").toUpperCase();
+  const controller = new AbortController();
+  const timer = setTimeout(function () {
+    controller.abort();
+  }, REMOTE_ACCOUNT_TIMEOUT);
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const response = await fetch(targetUrl, {
+      method: method === "POST" ? "POST" : "GET",
+      headers: method === "POST" ? { "Content-Type": "application/json" } : {},
+      body: method === "POST" ? JSON.stringify(req.body || {}) : undefined,
+      signal: controller.signal
+    });
+    const text = await response.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (error) {
+      data = null;
+    }
+    if (data && typeof data === "object") {
+      sendJson(res, response.status, data);
+      return;
+    }
+    if (method === "GET") {
+      sendJson(res, 200, { configured: false, scope: "https://www.googleapis.com/auth/youtube.readonly" });
+      return;
+    }
+    sendJson(res, response.ok ? 502 : response.status, {
+      error: "Layanan akun YouTube tidak dapat dijangkau saat ini."
+    });
+  } catch (error) {
+    if (method === "GET") {
+      sendJson(res, 200, { configured: false, scope: "https://www.googleapis.com/auth/youtube.readonly" });
+      return;
+    }
+    sendJson(res, error && error.name === "AbortError" ? 504 : 502, {
+      error: "Gagal terhubung ke layanan akun YouTube. Periksa koneksi internet lalu coba lagi."
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function handleApi(req, res, root, pathname, searchParams) {
   const name = pathname.slice("/api/".length).replace(/\/+$/, "");
   if (!/^[a-zA-Z0-9_-]+$/.test(name)) {
     sendJson(res, 404, { error: "Endpoint tidak ditemukan." });
     return;
+  }
+
+  if (name === "account" && !hasLocalYouTubeOAuth()) {
+    const remote = remoteAccountUrl();
+    if (remote) {
+      proxyRemoteAccount(req, res, remote);
+      return;
+    }
   }
 
   const file = path.join(root, "api", name + ".js");
@@ -347,12 +474,44 @@ function serveStatic(req, res, root, pathname) {
 }
 
 /* --------------------------------------------------------------------------
+   Env lokal opsional (.env untuk pengembangan/testing desktop)
+   -------------------------------------------------------------------------- */
+
+function loadLocalEnv(root) {
+  const file = path.join(root, ".env");
+  let raw;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    return;
+  }
+  raw.split(/\r?\n/).forEach(function (line) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) return;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) return;
+    const key = trimmed.slice(0, eq).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return;
+    if (process.env[key] !== undefined && process.env[key] !== "") return;
+    let value = trimmed.slice(eq + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    process.env[key] = value;
+  });
+}
+
+/* --------------------------------------------------------------------------
    Server
    -------------------------------------------------------------------------- */
 
 function startServer(options) {
   const opts = options || {};
   const root = path.resolve(opts.root || path.join(__dirname, ".."));
+  loadLocalEnv(root);
   // `port: 0` membiarkan OS memilih port bebas; berguna untuk test.
   const port = opts.port == null ? 41730 : Number(opts.port);
   const host = "127.0.0.1";
@@ -374,7 +533,12 @@ function startServer(options) {
       return;
     }
 
-    if (req.method !== "GET" && req.method !== "HEAD") {
+    const isApiPath = url.pathname === "/api" || url.pathname.startsWith("/api/");
+    if (
+      req.method !== "GET" &&
+      req.method !== "HEAD" &&
+      !(isApiPath && req.method === "POST")
+    ) {
       sendJson(res, 405, { error: "Metode tidak didukung." });
       return;
     }
@@ -391,7 +555,18 @@ function startServer(options) {
       return;
     }
 
-    if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
+    if (isApiPath) {
+      if (req.method === "POST") {
+        readJsonBody(req, MAX_API_BODY, function (error, body) {
+          if (error) {
+            sendJson(res, error.status || 400, { error: error.message || "Permintaan tidak valid." });
+            return;
+          }
+          req.body = body;
+          handleApi(req, res, root, url.pathname, url.searchParams);
+        });
+        return;
+      }
       handleApi(req, res, root, url.pathname, url.searchParams);
       return;
     }

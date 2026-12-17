@@ -416,44 +416,60 @@
       "</button>" +
       (track.missingFile
         ? '<span class="track-row__badge">File audio belum ada</span>'
-        : "") +
+        : track.online
+          ? '<span class="track-row__badge">' + esc(track.providerLabel || "YouTube") + "</span>"
+          : "") +
       (mobileSub ? '<div class="track-row__mobile-sub">' + esc(mobileSub) + "</div>" : "") +
       "</div>" +
       "</div>" +
       (opts.showArtist === false
         ? ""
-        : '<div class="track-row__artist"><button type="button" data-action="open-artist" data-key="' +
-          esc(track.artistKey) +
-          '" title="' +
-          esc(track.artist) +
-          '">' +
-          (query ? U.highlight(track.artist, query) : esc(track.artist)) +
-          "</button></div>") +
+        : track.online || !track.artistKey
+          ? '<div class="track-row__artist"><span title="' +
+            esc(track.artist) +
+            '">' +
+            (query ? U.highlight(track.artist, query) : esc(track.artist)) +
+            "</span></div>"
+          : '<div class="track-row__artist"><button type="button" data-action="open-artist" data-key="' +
+            esc(track.artistKey) +
+            '" title="' +
+            esc(track.artist) +
+            '">' +
+            (query ? U.highlight(track.artist, query) : esc(track.artist)) +
+            "</button></div>") +
       (opts.showAlbum === false
         ? ""
-        : '<div class="track-row__album"><button type="button" data-action="open-album" data-key="' +
-          esc(track.albumKey) +
-          '" title="' +
-          esc(track.album || "Singel") +
-          '">' +
-          (query ? U.highlight(track.album || "Singel", query) : esc(track.album || "Singel")) +
-          "</button></div>") +
+        : track.online || !track.albumKey
+          ? '<div class="track-row__album"><span title="' +
+            esc(track.album || "Singel") +
+            '">' +
+            (query ? U.highlight(track.album || "Singel", query) : esc(track.album || "Singel")) +
+            "</span></div>"
+          : '<div class="track-row__album"><button type="button" data-action="open-album" data-key="' +
+            esc(track.albumKey) +
+            '" title="' +
+            esc(track.album || "Singel") +
+            '">' +
+            (query ? U.highlight(track.album || "Singel", query) : esc(track.album || "Singel")) +
+            "</button></div>") +
       '<div class="track-row__time">' +
       trackTime(track) +
       "</div>" +
-      '<button class="icon-btn track-row__like' +
-      (track.liked ? " is-liked" : "") +
-      '" type="button" data-action="toggle-like" data-id="' +
-      esc(track.id) +
-      '" title="' +
-      (track.liked ? "Hapus dari suka" : "Sukai") +
-      '" aria-label="' +
-      (track.liked ? "Hapus dari suka" : "Sukai") +
-      '" aria-pressed="' +
-      (track.liked ? "true" : "false") +
-      '">' +
-      icon(track.liked ? "heart-fill" : "heart") +
-      "</button>" +
+      (track.online
+        ? '<span class="track-row__like" aria-hidden="true"></span>'
+        : '<button class="icon-btn track-row__like' +
+          (track.liked ? " is-liked" : "") +
+          '" type="button" data-action="toggle-like" data-id="' +
+          esc(track.id) +
+          '" title="' +
+          (track.liked ? "Hapus dari suka" : "Sukai") +
+          '" aria-label="' +
+          (track.liked ? "Hapus dari suka" : "Sukai") +
+          '" aria-pressed="' +
+          (track.liked ? "true" : "false") +
+          '">' +
+          icon(track.liked ? "heart-fill" : "heart") +
+          "</button>") +
       '<button class="icon-btn track-row__more" type="button" data-action="track-menu" data-id="' +
       esc(track.id) +
       '" title="Opsi lain" aria-label="Opsi lain untuk ' +
@@ -845,6 +861,11 @@
       '">' +
       icon("upload") +
       "<span>Impor file</span></button>" +
+      '<button class="btn btn--secondary" type="button" data-action="playlist-import-url" data-key="' +
+      esc(playlist.id) +
+      '">' +
+      icon("download") +
+      "<span>Impor link</span></button>" +
       '<button class="icon-btn" type="button" data-action="playlist-menu" data-key="' +
       esc(playlist.id) +
       '" title="Opsi playlist" aria-label="Opsi playlist">' +
@@ -2835,7 +2856,12 @@
                 esc(playlist.id) +
                 '">' +
                 icon("upload") +
-                "<span>Impor file</span></button>"
+                "<span>Impor file</span></button>" +
+                '<button class="btn btn--secondary" type="button" data-action="playlist-import-url" data-key="' +
+                esc(playlist.id) +
+                '">' +
+                icon("download") +
+                "<span>Impor link</span></button>"
             })) +
         (tracks.length
           ? '<p class="detail-note">' + plural(tracks.length, "lagu") + " · " + U.fmtLongDuration(totalDuration(tracks)) + "</p>"

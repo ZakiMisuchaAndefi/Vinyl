@@ -100,6 +100,7 @@
     storage: "memory",
     tracks: [],
     trackById: new Map(),
+    onlineTracks: new Map(),
     playlists: [],
     playlistById: new Map(),
     history: [],
@@ -118,7 +119,8 @@
     covers: new Map(),
     playlists: new Map(),
     settings: new Map(),
-    history: new Map()
+    history: new Map(),
+    onlineTracks: new Map()
   };
 
   const derived = {
@@ -222,16 +224,27 @@
       console.warn("[library] IndexedDB tidak tersedia, memakai memori:", error);
     }
 
-    const [tracks, covers, playlists, settings, history] = await Promise.all([
+    const [tracks, covers, playlists, settings, history, onlineTracks] = await Promise.all([
       store.getAll("tracks").catch(() => []),
       store.getAll("covers").catch(() => []),
       store.getAll("playlists").catch(() => []),
       store.getAll("settings").catch(() => []),
-      store.getAll("history").catch(() => [])
+      store.getAll("history").catch(() => []),
+      store.getAll("onlineTracks").catch(() => [])
     ]);
 
     state.tracks = (tracks || []).map(hydrateTrack).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
     state.trackById = new Map(state.tracks.map((track) => [track.id, track]));
+
+    state.onlineTracks = new Map();
+    (onlineTracks || []).forEach((raw) => {
+      const clean = sanitizeOnlineTrack(raw);
+      if (!clean) return;
+      state.onlineTracks.set(clean.id, clean);
+      if (AM.Online && typeof AM.Online.remember === "function") {
+        AM.Online.remember(Object.assign({}, clean));
+      }
+    });
 
     (covers || []).forEach((cover) => {
       if (cover && cover.id) state.covers.set(cover.id, cover);
@@ -243,7 +256,9 @@
         id: playlist.id,
         name: playlist.name || "Playlist tanpa nama",
         description: playlist.description || "",
-        trackIds: Array.isArray(playlist.trackIds) ? playlist.trackIds.filter((id) => state.trackById.has(id)) : [],
+        trackIds: Array.isArray(playlist.trackIds)
+          ? playlist.trackIds.filter((id) => state.trackById.has(id) || state.onlineTracks.has(id))
+          : [],
         createdAt: playlist.createdAt || Date.now(),
         updatedAt: playlist.updatedAt || Date.now()
       }))
@@ -310,6 +325,108 @@
       size: Number(track.size) || 0,
       lyrics: typeof track.lyrics === "string" ? track.lyrics : ""
     });
+  }
+
+  function sanitizeOnlineTrack(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const id = typeof raw.id === "string" ? raw.id.trim() : "";
+    if (!id || id.length > 180) return null;
+    const isOnline =
+      AM.Online && typeof AM.Online.isOnlineId === "function"
+        ? AM.Online.isOnlineId(id)
+        : /^(?:youtube|itunes|audius):/.test(id);
+    if (!isOnline) return null;
+    const provider =
+      raw.provider === "itunes" || raw.provider === "audius" || raw.provider === "youtube"
+        ? raw.provider
+        : id.slice(0, id.indexOf(":"));
+    const sourceId = String(raw.sourceId || id.slice(id.indexOf(":") + 1)).trim().slice(0, 180);
+    const httpUrl = (value) => {
+      const text = typeof value === "string" ? value.trim() : "";
+      return /^https?:\/\//i.test(text) && text.length <= 2048 ? text : "";
+    };
+    const duration = Math.max(0, Math.round(Number(raw.duration) || 0));
+    const candidates = Array.isArray(raw.candidates)
+      ? raw.candidates
+          .filter((item) => item && typeof item === "object")
+          .slice(0, 6)
+          .map((item) => ({
+            sourceId: String(item.sourceId || "").slice(0, 180),
+            videoId: String(item.videoId || "").slice(0, 64),
+            title: String(item.title || "").slice(0, 300),
+            artist: String(item.artist || item.uploaderName || "").slice(0, 300)
+          }))
+      : [];
+    return {
+      id,
+      online: true,
+      provider,
+      providerLabel: String(
+        raw.providerLabel || (provider === "youtube" ? "YouTube" : provider === "itunes" ? "Apple Music" : "Audius")
+      ).slice(0, 80),
+      sourceId,
+      title: String(raw.title || "Lagu online").trim().slice(0, 300) || "Lagu online",
+      artist: String(raw.artist || "Artis tidak dikenal").trim().slice(0, 300) || "Artis tidak dikenal",
+      album: String(raw.album || "YouTube").trim().slice(0, 300) || "YouTube",
+      duration,
+      art: httpUrl(raw.art),
+      externalUrl: httpUrl(raw.externalUrl || raw.url),
+      candidates
+    };
+  }
+
+  function onlineTrackFor(id) {
+    if (!id) return null;
+    const stored = state.onlineTracks.get(id);
+    if (stored) return stored;
+    if (AM.Online && typeof AM.Online.getTrack === "function") {
+      const live = AM.Online.getTrack(id);
+      if (live) return sanitizeOnlineTrack(live) || live;
+    }
+    return null;
+  }
+
+  function hasValidTrackId(id) {
+    return state.trackById.has(id) || state.onlineTracks.has(id);
+  }
+
+  function rememberOnlineTrack(track) {
+    const clean = sanitizeOnlineTrack(track);
+    if (!clean) return null;
+    const existing = state.onlineTracks.get(clean.id);
+    const merged = existing ? Object.assign({}, existing, clean) : clean;
+    state.onlineTracks.set(merged.id, merged);
+    if (AM.Online && typeof AM.Online.remember === "function") {
+      AM.Online.remember(Object.assign({}, merged));
+    }
+    store
+      .put("onlineTracks", merged)
+      .catch((error) => reportStorageFailure("lagu online", error));
+    return merged;
+  }
+
+  async function pruneOrphanOnlineTracks(candidates) {
+    const ids = Array.from(new Set(candidates || [])).filter((id) => state.onlineTracks.has(id));
+    if (!ids.length) return [];
+    const referenced = new Set();
+    state.playlists.forEach((playlist) => {
+      (playlist.trackIds || []).forEach((id) => referenced.add(id));
+    });
+    state.history.forEach((entry) => {
+      if (entry && entry.online) referenced.add(entry.id);
+    });
+    const orphans = ids.filter((id) => !referenced.has(id));
+    if (!orphans.length) return [];
+    orphans.forEach((id) => {
+      state.onlineTracks.delete(id);
+      if (AM.Online && typeof AM.Online.forget === "function") AM.Online.forget(id);
+    });
+    try {
+      await store.removeMany([["onlineTracks", orphans]]);
+    } catch (error) {
+      console.warn("[library] gagal memangkas lagu online", error);
+    }
+    return orphans;
   }
 
   function hydrateHistory(entry) {
@@ -387,7 +504,14 @@
 
   function getTracks(ids) {
     if (!Array.isArray(ids)) return [];
-    return ids.map((id) => state.trackById.get(id)).filter(Boolean);
+    return ids.map((id) => resolveTrack(id)).filter(Boolean);
+  }
+
+  function resolveTrack(id) {
+    if (!id) return null;
+    const local = state.trackById.get(id);
+    if (local) return local;
+    return onlineTrackFor(id);
   }
 
   function allTracks() {
@@ -584,7 +708,7 @@
 
   function normalizePlaylist(playlist) {
     return Object.assign({}, playlist, {
-      trackIds: Array.isArray(playlist.trackIds) ? playlist.trackIds.filter((id) => state.trackById.has(id)) : []
+      trackIds: Array.isArray(playlist.trackIds) ? playlist.trackIds.filter(hasValidTrackId) : []
     });
   }
 
@@ -657,8 +781,16 @@
   }
 
   function playlistArt(playlist) {
-    const tracks = playlistTracks(playlist).filter((track) => track.coverId);
-    if (playlist && tracks.length) return coverURL(tracks[0].coverId);
+    const tracks = playlistTracks(playlist);
+    for (const track of tracks) {
+      if (track.coverId) {
+        const url = coverURL(track.coverId);
+        if (url) return url;
+      }
+      if (!track.coverId && typeof track.art === "string" && /^https?:\/\//i.test(track.art)) {
+        return track.art;
+      }
+    }
     return U.generatedArt(playlist ? playlist.id : "playlist", {
       label: playlist ? playlist.name : "Playlist"
     });
@@ -1163,8 +1295,10 @@
      ------------------------------------------------------------------------ */
 
   async function removeTracks(ids) {
-    const unique = Array.from(new Set(ids || [])).filter((id) => state.trackById.has(id));
-    if (!unique.length) return 0;
+    const all = Array.from(new Set(ids || []));
+    const unique = all.filter((id) => state.trackById.has(id));
+    const onlineUnique = all.filter((id) => state.onlineTracks.has(id));
+    if (!unique.length && !onlineUnique.length) return 0;
 
     const coversToCheck = new Set();
     unique.forEach((id) => {
@@ -1175,11 +1309,16 @@
 
     state.tracks = state.tracks.filter((track) => !unique.includes(track.id));
     unique.forEach((id) => state.trackById.delete(id));
+    onlineUnique.forEach((id) => {
+      state.onlineTracks.delete(id);
+      if (AM.Online && typeof AM.Online.forget === "function") AM.Online.forget(id);
+    });
+    const removedIds = unique.concat(onlineUnique);
 
     const touchedPlaylists = [];
     state.playlists.forEach((playlist) => {
       const before = playlist.trackIds.length;
-      playlist.trackIds = playlist.trackIds.filter((id) => !unique.includes(id));
+      playlist.trackIds = playlist.trackIds.filter((id) => !removedIds.includes(id));
       if (playlist.trackIds.length !== before) {
         playlist.updatedAt = Date.now();
         touchedPlaylists.push(playlist);
@@ -1187,8 +1326,8 @@
     });
 
     invalidate();
-    emit("tracksremoved", { ids: unique });
-    emit("change", { reason: "remove", ids: unique });
+    emit("tracksremoved", { ids: removedIds });
+    emit("change", { reason: "remove", ids: removedIds });
 
     const coverKeys = [];
     coversToCheck.forEach((coverId) => {
@@ -1204,6 +1343,7 @@
 
     try {
       const entries = [["tracks", unique], ["files", unique], ["covers", coverKeys]];
+      if (onlineUnique.length) entries.push(["onlineTracks", onlineUnique]);
       if (touchedPlaylists.length) {
         await store.putMany("playlists", touchedPlaylists, {});
       }
@@ -1212,7 +1352,11 @@
       console.warn("[library] gagal menghapus trek", error);
     }
 
-    return unique.length;
+    return removedIds.length;
+  }
+
+  async function removeOnlineTracks(ids) {
+    return removeTracks(ids);
   }
 
   /* ------------------------------------------------------------------------
@@ -1226,7 +1370,7 @@
       id: U.uid("pl"),
       name: cleanName,
       description: String(description || "").trim(),
-      trackIds: Array.from(new Set(trackIds || [])).filter((id) => state.trackById.has(id)),
+      trackIds: Array.from(new Set(trackIds || [])).filter(hasValidTrackId),
       createdAt: now,
       updatedAt: now
     };
@@ -1246,8 +1390,13 @@
       if (name) playlist.name = name;
     }
     if (typeof patch.description === "string") playlist.description = patch.description.trim();
+    let removedOnline = [];
     if (Array.isArray(patch.trackIds)) {
-      playlist.trackIds = Array.from(new Set(patch.trackIds)).filter((id) => state.trackById.has(id));
+      const previous = playlist.trackIds.slice();
+      const next = Array.from(new Set(patch.trackIds)).filter(hasValidTrackId);
+      const nextSet = new Set(next);
+      removedOnline = previous.filter((id) => state.onlineTracks.has(id) && !nextSet.has(id));
+      playlist.trackIds = next;
     }
     playlist.updatedAt = Date.now();
     try {
@@ -1255,6 +1404,7 @@
     } catch (error) {
       reportStorageFailure("playlist", error);
     }
+    if (removedOnline.length) await pruneOrphanOnlineTracks(removedOnline);
     emit("playlistschange", { playlist });
     emit("change", { reason: "playlist", playlistId });
     return playlist;
@@ -1263,6 +1413,7 @@
   async function deletePlaylist(playlistId) {
     const playlist = state.playlistById.get(playlistId);
     if (!playlist) return false;
+    const onlineIds = playlist.trackIds.filter((id) => state.onlineTracks.has(id));
     state.playlists = state.playlists.filter((item) => item.id !== playlistId);
     state.playlistById.delete(playlistId);
     try {
@@ -1270,6 +1421,7 @@
     } catch (error) {
       console.warn("[library] gagal menghapus playlist", error);
     }
+    if (onlineIds.length) await pruneOrphanOnlineTracks(onlineIds);
     emit("playlistschange", { playlist });
     emit("change", { reason: "playlist-delete", playlistId });
     return true;
@@ -1281,7 +1433,7 @@
     const existing = new Set(playlist.trackIds);
     let added = 0;
     Array.from(trackIds || []).forEach((id) => {
-      if (state.trackById.has(id) && !existing.has(id)) {
+      if (hasValidTrackId(id) && !existing.has(id)) {
         playlist.trackIds.push(id);
         existing.add(id);
         added += 1;
@@ -1299,13 +1451,15 @@
   async function removeFromPlaylist(playlistId, trackIds) {
     const playlist = state.playlistById.get(playlistId);
     if (!playlist) return 0;
-    const remove = new Set(trackIds || []);
     const before = playlist.trackIds.length;
-    playlist.trackIds = playlist.trackIds.filter((id) => !remove.has(id));
+    const removeSet = new Set(trackIds || []);
+    const removedOnline = playlist.trackIds.filter((id) => removeSet.has(id) && state.onlineTracks.has(id));
+    playlist.trackIds = playlist.trackIds.filter((id) => !removeSet.has(id));
     const removed = before - playlist.trackIds.length;
     if (removed) {
       playlist.updatedAt = Date.now();
       await store.put("playlists", playlist).catch((error) => reportStorageFailure("playlist", error));
+      if (removedOnline.length) await pruneOrphanOnlineTracks(removedOnline);
       emit("playlistschange", { playlist });
       emit("change", { reason: "playlist-tracks", playlistId });
     }
@@ -1421,6 +1575,7 @@
   function exportData() {
     return {
       tracks: state.tracks.map((track) => Object.assign({}, hydrateTrack(track))),
+      onlineTracks: Array.from(state.onlineTracks.values()).map((track) => Object.assign({}, track)),
       playlists: state.playlists.map((playlist) => ({
         id: playlist.id,
         name: playlist.name,
@@ -1442,6 +1597,7 @@
     }
 
     const incomingTracks = Array.isArray(payload.tracks) ? payload.tracks : [];
+    const incomingOnlineTracks = Array.isArray(payload.onlineTracks) ? payload.onlineTracks : [];
     const incomingPlaylists = Array.isArray(payload.playlists) ? payload.playlists : [];
     const incomingHistory = Array.isArray(payload.history) ? payload.history : [];
     const incomingSettings =
@@ -1450,6 +1606,7 @@
       mode,
       addedTracks: 0,
       mergedTracks: 0,
+      addedOnlineTracks: 0,
       missingTracks: 0,
       addedPlaylists: 0,
       mergedPlaylists: 0,
@@ -1458,6 +1615,42 @@
     };
 
     if (mode === "replace") await clearLibrary();
+
+    // Lagu online yang dipakai playlist impor juga dicadangkan agar playlist
+    // tetap lengkap setelah pemulihan. Track ber-ID online di `tracks` lama
+    // ikut dipindahkan ke store ini dan tidak dicampur ke perpustakaan lokal.
+    const onlineCandidates = incomingOnlineTracks.concat(
+      incomingTracks.filter(
+        (raw) =>
+          raw &&
+          typeof raw.id === "string" &&
+          AM.Online &&
+          AM.Online.isOnlineId &&
+          AM.Online.isOnlineId(raw.id)
+      )
+    );
+    const onlineToStore = [];
+    const seenOnline = new Set();
+    onlineCandidates.forEach((raw) => {
+      const clean = sanitizeOnlineTrack(raw);
+      if (!clean || seenOnline.has(clean.id)) return;
+      seenOnline.add(clean.id);
+      const existing = state.onlineTracks.get(clean.id);
+      const merged = existing ? Object.assign({}, existing, clean) : clean;
+      state.onlineTracks.set(merged.id, merged);
+      onlineToStore.push(merged);
+      if (!existing) summary.addedOnlineTracks += 1;
+      if (AM.Online && typeof AM.Online.remember === "function") {
+        AM.Online.remember(Object.assign({}, merged));
+      }
+    });
+    if (onlineToStore.length) {
+      try {
+        await store.putMany("onlineTracks", onlineToStore);
+      } catch (error) {
+        reportStorageFailure("lagu online", error);
+      }
+    }
 
     const now = Date.now();
     const seenTracks = new Set();
@@ -1514,6 +1707,8 @@
     );
 
     const localIds = new Set(state.tracks.map((track) => track.id));
+    const validIds = new Set(localIds);
+    state.onlineTracks.forEach((track, id) => validIds.add(id));
     const playlistById = new Map(state.playlists.map((playlist) => [playlist.id, playlist]));
     const playlistsToStore = [];
     incomingPlaylists.forEach((raw) => {
@@ -1521,7 +1716,7 @@
       const ids = Array.isArray(raw.trackIds)
         ? raw.trackIds
             .map((id) => String(id || ""))
-            .filter((id) => localIds.has(id))
+            .filter((id) => validIds.has(id))
         : [];
       const existing = playlistById.get(raw.id);
       if (existing) {
@@ -1601,6 +1796,10 @@
   async function clearLibrary() {
     state.tracks = [];
     state.trackById.clear();
+    if (AM.Online && typeof AM.Online.forget === "function") {
+      state.onlineTracks.forEach((track, id) => AM.Online.forget(id));
+    }
+    state.onlineTracks.clear();
     state.playlists = [];
     state.playlistById.clear();
     state.history = [];
@@ -1640,6 +1839,9 @@
     state,
     getTrack,
     getTracks,
+    resolveTrack,
+    rememberOnlineTrack,
+    removeOnlineTracks,
     allTracks,
     tracksByAdded,
     tracksAlphabetical,
