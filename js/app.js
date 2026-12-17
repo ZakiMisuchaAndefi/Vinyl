@@ -5674,14 +5674,14 @@
         img.draggable = false;
         img.addEventListener("error", function () {
           const initial = name.charAt(0).toUpperCase() || "Y";
-          btn.innerHTML = '<span class="topbar__profile-initial" aria-hidden="true">' + esc(initial) + "</span>";
+          btn.innerHTML = '<span class="topbar__profile-initial" aria-hidden="true">' + U.esc(initial) + "</span>";
         });
         btn.innerHTML = "";
         btn.appendChild(img);
         return;
       }
       const initial = name.charAt(0).toUpperCase() || "Y";
-      btn.innerHTML = '<span class="topbar__profile-initial" aria-hidden="true">' + esc(initial) + "</span>";
+      btn.innerHTML = '<span class="topbar__profile-initial" aria-hidden="true">' + U.esc(initial) + "</span>";
       return;
     }
     btn.title = "Profil & Akun";
@@ -5761,7 +5761,7 @@
       "</label>" +
       (targetPlaylist
         ? '<p class="playlist-import__hint">Lagu akan ditambahkan ke playlist <strong>' +
-          esc(targetPlaylist.name) +
+          U.esc(targetPlaylist.name) +
           "</strong>.</p>"
         : '<label class="field">' +
           '<span class="field__label">Nama playlist (opsional)</span>' +
@@ -5884,7 +5884,7 @@
     if (status.connected) {
       accountSub =
         "Terhubung sebagai " +
-        esc(status.accountName || "Akun YouTube") +
+        U.esc(status.accountName || "Akun YouTube") +
         " (izin baca-saja, token hanya disimpan di perangkat ini).";
       accountAction =
         '<button class="btn btn--secondary btn--small" type="button" data-action="account-refresh-playlists">Segarkan</button>' +
@@ -5953,18 +5953,18 @@
           return (
             '<div class="account-playlist-row">' +
             (item.cover
-              ? '<img class="account-playlist-row__art" src="' + esc(item.cover) + '" alt="" loading="lazy">'
+              ? '<img class="account-playlist-row__art" src="' + U.esc(item.cover) + '" alt="" loading="lazy">'
               : '<span class="account-playlist-row__art" aria-hidden="true"></span>') +
             '<div class="account-playlist-row__info">' +
             '<div class="account-playlist-row__title">' +
-            esc(item.title || "Playlist YouTube") +
+            U.esc(item.title || "Playlist YouTube") +
             "</div>" +
             '<div class="account-playlist-row__meta">' +
             Number(item.trackCount || 0) +
             " lagu</div>" +
             "</div>" +
             '<button class="btn btn--secondary btn--small" type="button" data-action="account-import-playlist" data-id="' +
-            esc(item.id) +
+            U.esc(item.id) +
             '">Impor</button>' +
             "</div>"
           );
@@ -5973,7 +5973,7 @@
     } catch (error) {
       host.innerHTML =
         '<div class="playlist-import__status playlist-import__status--error">' +
-        esc((error && error.message) || "Gagal memuat playlist akun YouTube.") +
+        U.esc((error && error.message) || "Gagal memuat playlist akun YouTube.") +
         "</div>";
       if (error && (error.status === 401 || error.expired)) {
         renderRoute({ preserveScroll: true });
@@ -6057,11 +6057,11 @@
       body.innerHTML =
         '<p class="playlist-import__hint" style="margin-top:0">1. Buka halaman verifikasi Google, lalu masukkan kode di bawah:</p>' +
         '<div class="account-device__code">' +
-        esc(start.userCode) +
+        U.esc(start.userCode) +
         "</div>" +
         '<div class="account-device__actions">' +
         '<a class="btn btn--primary btn--small" href="' +
-        esc(safeUrl) +
+        U.esc(safeUrl) +
         '" target="_blank" rel="noopener noreferrer">' +
         icon("external") +
         "Buka google.com/device</a>" +
@@ -6136,7 +6136,7 @@
       if (stopped) return;
       body.innerHTML =
         '<div class="playlist-import__status playlist-import__status--error">' +
-        esc((error && error.message) || "Tidak dapat memulai koneksi akun YouTube.") +
+        U.esc((error && error.message) || "Tidak dapat memulai koneksi akun YouTube.") +
         "</div>";
     }
   }
