@@ -591,7 +591,7 @@
       .trim()
       .slice(0, 300);
 
-    const playlist = L.createPlaylist(name, { description, trackIds });
+    const playlist = L.createPlaylist(name, trackIds, description);
     return {
       playlist,
       added: trackIds.length,
