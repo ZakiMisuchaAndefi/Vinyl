@@ -500,6 +500,41 @@ async function getPlaylist(body) {
   };
 }
 
+function sendDesktopFormHtml(res, port, fields, fallbackText) {
+  const target = "http://127.0.0.1:" + port + "/api/account-callback";
+  const escAttr = (v) =>
+    String(v == null ? "" : v)
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  const inputs = Object.keys(fields || {})
+    .map(function (key) {
+      return '<input type="hidden" name="' + escAttr(key) + '" value="' + escAttr(fields[key]) + '">';
+    })
+    .join("");
+  const safeText = escAttr(fallbackText || "Mengalihkan kembali ke Vinyl Desktop…");
+  const html =
+    "<!doctype html><meta charset=\"utf-8\"><title>Vinyl — Akun YouTube</title>" +
+    "<body style=\"background:#0b0b0d;color:#f5f5f7;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px\">" +
+    "<form id=\"f\" method=\"POST\" action=\"" + target + "\">" +
+    inputs +
+    "<p>" + safeText + "</p>" +
+    "<noscript><button type=\"submit\">Kembali ke Vinyl</button></noscript>" +
+    "</form>" +
+    "<script>document.getElementById('f').submit();</script>" +
+    "</body>";
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action http://127.0.0.1:" + port
+  );
+  if (typeof res.send === "function") return res.status(200).send(html);
+  res.statusCode = 200;
+  res.end(html);
+}
+
 function handleWebLogin(req, res, query) {
   const cfg = requireWebOAuthConfig();
   const state = String((query && query.state) || "").trim();
@@ -510,12 +545,16 @@ function handleWebLogin(req, res, query) {
       "Permintaan login tidak valid. Tutup jendela ini lalu coba lagi."
     );
   }
+  const isDesktop = String((query && query.desktop) || "") === "1";
+  const rawPort = Number((query && query.port) || 41730);
+  const desktopPort = Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65535 ? rawPort : 41730;
+  const cookieValue = isDesktop ? state + "|desktop|" + desktopPort : state;
   const origin = requestOrigin(req);
   const redirectUri = origin + "/api/account";
   const secure = origin.startsWith("https://") ? "; Secure" : "";
   res.setHeader(
     "Set-Cookie",
-    STATE_COOKIE + "=" + encodeURIComponent(state) + "; Path=/api/account; HttpOnly; SameSite=Lax; Max-Age=600" + secure
+    STATE_COOKIE + "=" + encodeURIComponent(cookieValue) + "; Path=/api/account; HttpOnly; SameSite=Lax; Max-Age=600" + secure
   );
   const authUrl =
     AUTH_URL +
@@ -542,9 +581,21 @@ async function handleWebCallback(req, res, query) {
 
   const state = String((query && query.state) || "").trim();
   const cookies = parseCookies(req && req.headers && req.headers.cookie);
-  if (!state || !cookies[STATE_COOKIE] || cookies[STATE_COOKIE] !== state) {
-    return sendPopupHtml(
-      res,
+  const cookieParts = String(cookies[STATE_COOKIE] || "").split("|");
+  const cookieState = cookieParts[0] || "";
+  const isDesktop = cookieParts[1] === "desktop";
+  const rawPort = Number(cookieParts[2] || 41730);
+  const desktopPort = Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65535 ? rawPort : 41730;
+
+  function respond(payload, fallbackText) {
+    if (isDesktop) {
+      return sendDesktopFormHtml(res, desktopPort, payload, fallbackText);
+    }
+    return sendPopupHtml(res, payload, fallbackText);
+  }
+
+  if (!state || !cookieState || cookieState !== state) {
+    return respond(
       { type: "vinyl:youtube-auth", status: "error", state, error: "Sesi verifikasi tidak cocok. Coba ulangi login." },
       "Sesi verifikasi tidak cocok. Tutup jendela ini lalu coba lagi."
     );
@@ -552,8 +603,7 @@ async function handleWebCallback(req, res, query) {
 
   if (query && query.error) {
     const denied = String(query.error) === "access_denied";
-    return sendPopupHtml(
-      res,
+    return respond(
       {
         type: "vinyl:youtube-auth",
         status: denied ? "denied" : "error",
@@ -566,8 +616,7 @@ async function handleWebCallback(req, res, query) {
 
   const code = String((query && query.code) || "").trim();
   if (!code) {
-    return sendPopupHtml(
-      res,
+    return respond(
       { type: "vinyl:youtube-auth", status: "error", state, error: "Kode otorisasi tidak ditemukan." },
       "Kode otorisasi tidak ditemukan."
     );
@@ -592,8 +641,7 @@ async function handleWebCallback(req, res, query) {
       throw httpError(googleError(data, "Gagal menukar kode login Google."), 502);
     }
     const profile = await accountProfileFor(String(data.access_token));
-    return sendPopupHtml(
-      res,
+    return respond(
       {
         type: "vinyl:youtube-auth",
         status: "connected",
@@ -606,11 +654,10 @@ async function handleWebCallback(req, res, query) {
         accountName: profile.name,
         accountAvatar: profile.avatar
       },
-      "Akun YouTube terhubung! Menutup jendela…"
+      "Akun YouTube terhubung! Kembali ke Vinyl…"
     );
   } catch (error) {
-    return sendPopupHtml(
-      res,
+    return respond(
       {
         type: "vinyl:youtube-auth",
         status: "error",

@@ -242,7 +242,66 @@
      Login 1-klik Popup Google (Web OAuth)
      ------------------------------------------------------------------------ */
 
+  async function connectDesktop() {
+    const state = randomState();
+    const reg = await apiJson("/api/account-callback", {
+      body: { action: "register", state }
+    });
+    const base = String((reg && reg.remoteLoginBase) || "https://vinyl.my.id/api/account").replace(/\?.*$/, "");
+    const port = window.location.port || "41730";
+    const loginUrl =
+      base +
+      "?mode=login&desktop=1&port=" +
+      encodeURIComponent(port) +
+      "&state=" +
+      encodeURIComponent(state);
+    window.open(loginUrl, "_blank", "noopener,noreferrer");
+
+    const deadline = Date.now() + 3 * 60 * 1000;
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      let data;
+      try {
+        data = await apiJson("/api/account-callback?state=" + encodeURIComponent(state), {
+          method: "GET"
+        });
+      } catch (error) {
+        if (error && error.status === 404) {
+          throw new Error("Sesi login kedaluwarsa. Coba lagi.");
+        }
+        continue;
+      }
+      if (!data || data.status === "pending") continue;
+      if (data.status === "connected" && data.accessToken) {
+        const expiresIn = Math.max(60, Number(data.expiresIn) || 3600);
+        persistSession({
+          accessToken: String(data.accessToken),
+          refreshToken: String(data.refreshToken || ""),
+          expiresAt: Date.now() + expiresIn * 1000,
+          accountName: String(data.accountName || ""),
+          accountAvatar: safeAvatarUrl(data.accountAvatar),
+          authMode: "web",
+          scope: String(data.scope || ""),
+          connectedAt: Date.now()
+        });
+        return {
+          status: "connected",
+          accountName: session.accountName,
+          accountAvatar: session.accountAvatar
+        };
+      }
+      if (data.status === "denied") {
+        throw new Error("Login akun YouTube dibatalkan.");
+      }
+      throw new Error(data.error || "Gagal menghubungkan akun YouTube.");
+    }
+    throw new Error("Waktu login habis. Silakan coba lagi.");
+  }
+
   function connectPopup() {
+    if (window.vinylDesktop) {
+      return connectDesktop();
+    }
     return new Promise(function (resolve, reject) {
       const state = randomState();
       const url = "/api/account?mode=login&state=" + encodeURIComponent(state);

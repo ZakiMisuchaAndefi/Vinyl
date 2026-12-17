@@ -145,10 +145,18 @@ function queryFrom(searchParams) {
 }
 
 const MAX_API_BODY = 64 * 1024;
+const desktopAuthSlots = new Map();
 
-// Baca body JSON untuk endpoint POST (impor playlist / akun YouTube). Ukuran
-// dibatasi agar permintaan raksasa tidak menghabiskan memori server lokal.
-function readJsonBody(req, limit, callback) {
+function pruneDesktopAuthSlots() {
+  const cutoff = Date.now() - 5 * 60 * 1000;
+  for (const [key, slot] of desktopAuthSlots) {
+    if (!slot || slot.createdAt < cutoff) desktopAuthSlots.delete(key);
+  }
+}
+
+// Baca body JSON atau form-urlencoded untuk endpoint POST. Ukuran dibatasi
+// agar permintaan raksasa tidak menghabiskan memori server lokal.
+function readRequestBody(req, limit, callback) {
   const chunks = [];
   let size = 0;
   let done = false;
@@ -173,6 +181,16 @@ function readJsonBody(req, limit, callback) {
       finish(null, {});
       return;
     }
+    const contentType = String((req.headers && req.headers["content-type"]) || "").toLowerCase();
+    if (contentType.includes("application/x-www-form-urlencoded")) {
+      const params = new URLSearchParams(raw);
+      const out = {};
+      params.forEach(function (value, key) {
+        out[key] = value;
+      });
+      finish(null, out);
+      return;
+    }
     let parsed;
     try {
       parsed = JSON.parse(raw);
@@ -192,6 +210,82 @@ function readJsonBody(req, limit, callback) {
   req.on("aborted", function () {
     finish({ status: 400, message: "Permintaan dibatalkan." });
   });
+}
+
+function sendDesktopCallbackHtml(res, ok, message) {
+  const safe = String(message || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  const html =
+    "<!doctype html><meta charset=\"utf-8\"><title>Vinyl — Akun YouTube</title>" +
+    "<body style=\"background:#0b0b0d;color:#f5f5f7;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px\">" +
+    "<div><h2 style=\"margin:0 0 8px\">" + (ok ? "Akun YouTube Terhubung" : "Login Belum Selesai") + "</h2>" +
+    "<p style=\"color:#a1a1aa;margin:0\">" + safe + "</p></div>" +
+    "<script>try{window.close();}catch(e){}</script>" +
+    "</body>";
+  res.writeHead(ok ? 200 : 400, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store"
+  });
+  res.end(html);
+}
+
+function handleDesktopAccountCallback(req, res, searchParams) {
+  pruneDesktopAuthSlots();
+  res.setHeader("Cache-Control", "no-store");
+  const method = String(req.method || "GET").toUpperCase();
+  if (method === "GET") {
+    const state = String(searchParams.get("state") || "").trim();
+    const slot = desktopAuthSlots.get(state);
+    if (!slot) {
+      sendJson(res, 404, { status: "expired", error: "Sesi login tidak ditemukan." });
+      return;
+    }
+    if (!slot.result) {
+      sendJson(res, 200, { status: "pending" });
+      return;
+    }
+    desktopAuthSlots.delete(state);
+    sendJson(res, 200, slot.result);
+    return;
+  }
+  const body = req.body || {};
+  if (body.action === "register") {
+    const state = String(body.state || "").trim();
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(state)) {
+      sendJson(res, 400, { error: "State tidak valid." });
+      return;
+    }
+    desktopAuthSlots.set(state, { createdAt: Date.now(), result: null });
+    sendJson(res, 200, { ok: true, remoteLoginBase: remoteAccountUrl() || DEFAULT_REMOTE_ACCOUNT_API });
+    return;
+  }
+  const state = String(body.state || "").trim();
+  const slot = desktopAuthSlots.get(state);
+  if (!slot) {
+    sendDesktopCallbackHtml(res, false, "Sesi login sudah kedaluwarsa. Tutup tab ini lalu coba lagi di Vinyl.");
+    return;
+  }
+  slot.result = {
+    status: String(body.status || "error"),
+    authMode: String(body.authMode || "web"),
+    accessToken: String(body.accessToken || ""),
+    refreshToken: String(body.refreshToken || ""),
+    expiresIn: Number(body.expiresIn) || 3600,
+    scope: String(body.scope || ""),
+    accountName: String(body.accountName || ""),
+    accountAvatar: String(body.accountAvatar || ""),
+    error: String(body.error || "")
+  };
+  const ok = slot.result.status === "connected";
+  sendDesktopCallbackHtml(
+    res,
+    ok,
+    ok
+      ? "Kamu bisa menutup tab ini dan kembali ke aplikasi Vinyl."
+      : slot.result.error || "Login dibatalkan. Kamu bisa menutup tab ini."
+  );
 }
 
 const DEFAULT_REMOTE_ACCOUNT_API = "https://vinyl.my.id/api/account";
@@ -272,6 +366,11 @@ function handleApi(req, res, root, pathname, searchParams) {
   const name = pathname.slice("/api/".length).replace(/\/+$/, "");
   if (!/^[a-zA-Z0-9_-]+$/.test(name)) {
     sendJson(res, 404, { error: "Endpoint tidak ditemukan." });
+    return;
+  }
+
+  if (name === "account-callback") {
+    handleDesktopAccountCallback(req, res, searchParams);
     return;
   }
 
@@ -562,7 +661,7 @@ function startServer(options) {
 
     if (isApiPath) {
       if (req.method === "POST") {
-        readJsonBody(req, MAX_API_BODY, function (error, body) {
+        readRequestBody(req, MAX_API_BODY, function (error, body) {
           if (error) {
             sendJson(res, error.status || 400, { error: error.message || "Permintaan tidak valid." });
             return;

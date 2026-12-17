@@ -264,3 +264,47 @@ test("electron/server meneruskan /api/account ke server remote bila env OAuth lo
     else process.env.VINYL_ACCOUNT_API = prevRemote;
   }
 });
+
+test("electron/server menangani siklus register, form callback, dan poll desktop OAuth", async () => {
+  const path = require("node:path");
+  const { startServer } = require("../electron/server");
+  const local = await startServer({ root: path.join(__dirname, ".."), port: 0 });
+  const state = "desktopstate1234567890";
+  try {
+    const reg = await fetch(local.url + "/api/account-callback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "register", state })
+    });
+    assert.equal(reg.status, 200);
+
+    const pending = await fetch(local.url + "/api/account-callback?state=" + state);
+    assert.equal((await pending.json()).status, "pending");
+
+    const form = new URLSearchParams({
+      state,
+      status: "connected",
+      authMode: "web",
+      accessToken: "ya29.test-token-1234567890",
+      refreshToken: "1//test-refresh",
+      expiresIn: "3600",
+      accountName: "Channel Test",
+      accountAvatar: "https://yt3.ggpht.com/avatar.jpg"
+    });
+    const cb = await fetch(local.url + "/api/account-callback", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form.toString()
+    });
+    assert.equal(cb.status, 200);
+
+    const done = await fetch(local.url + "/api/account-callback?state=" + state);
+    const payload = await done.json();
+    assert.equal(payload.status, "connected");
+    assert.equal(payload.accountName, "Channel Test");
+    assert.equal(payload.accountAvatar, "https://yt3.ggpht.com/avatar.jpg");
+  } finally {
+    if (local.server.closeAllConnections) local.server.closeAllConnections();
+    local.server.close();
+  }
+});
