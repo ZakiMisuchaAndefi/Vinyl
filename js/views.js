@@ -218,6 +218,15 @@
       '">' +
       icon("play") +
       "</button>" +
+      '<button class="icon-btn icon-btn--tiny card__more" type="button" data-action="playlist-menu" data-key="' +
+      esc(playlist.id) +
+      '" title="Opsi playlist ' +
+      esc(playlist.name) +
+      '" aria-label="Opsi playlist ' +
+      esc(playlist.name) +
+      '">' +
+      icon("more") +
+      "</button>" +
       "</div>" +
       '<div class="card__text">' +
       '<div class="card__title">' +

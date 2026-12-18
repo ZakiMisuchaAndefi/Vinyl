@@ -5,6 +5,8 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 ## [Unreleased]
 
 ### Ditambahkan
+- Pemilih playlist akun YouTube (**Pilih playlist YouTube**): pengguna kini dapat mencentang playlist mana saja yang ingin ditampilkan di sidebar (tidak otomatis memasukkan semua playlist non-musik), dan mengubah pilihan kapan saja dari tombol `+` di header **YOUTUBE** atau menu profil.
+- Menu titik tiga (`•••`) seragam di semua playlist (sidebar **PLAYLIST**, sidebar **YOUTUBE**, kartu playlist, dan halaman detail) dengan aksi lengkap: Putar, Acak, Tambahkan ke antrean, Tambah/Segarkan, Buka di YouTube, Ganti nama, dan Hapus dari daftar.
 - Impor playlist eksternal dari **YouTube / YouTube Music** (maks. 200 lagu), **Spotify** (publik, maks. 100 lagu), dan **Apple Music** (publik, maks. 100 lagu) lewat tautan atau ID playlist, dengan penyimpanan lagu online persisten di IndexedDB (`onlineTracks`).
 - Integrasi **Akun YouTube opsional** (OAuth Device Flow baca-saja `youtube.readonly`) lewat tombol profil di pojok kanan atas topbar (mengikuti foto profil akun YouTube saat terhubung) dan **Pengaturan → Akun & Impor Playlist**, dengan dukungan environment variable server serta penerusan otomatis untuk aplikasi desktop.
 - Status Discord Rich Presence di aplikasi desktop: lagu, artis, album, sampul (bila tersedia), dan progres putar tampil di profil Discord seperti Spotify, termasuk status jeda. Berjalan lewat IPC lokal tanpa dependency baru dan tanpa mengirim data ke internet. Application ID Vinyl sudah tertanam dan fitur aktif otomatis di aplikasi desktop, jadi pengguna tidak perlu membuat aplikasi atau mengisi ID; cukup pastikan **Activity Status** di Discord menyala. Bisa dimatikan di **Pengaturan → Discord**.

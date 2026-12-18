@@ -12,11 +12,13 @@
   const STORAGE_KEY = "vinyl.youtubeAccount.v1";
   const PLAYLISTS_KEY = "vinyl.youtubePlaylists.v1";
   const PLAYLIST_MAP_KEY = "vinyl.youtubePlaylistMap.v1";
+  const SELECTED_KEY = "vinyl.youtubeSelectedPlaylists.v1";
   const listeners = new Map();
 
   let session = loadSession();
   let cachedPlaylists = loadCachedPlaylists();
   let playlistMap = loadPlaylistMap();
+  let selectedPlaylistIds = loadSelectedPlaylistIds();
   let availabilityPromise = null;
   let syncPromise = null;
   let availability = {
@@ -139,6 +141,73 @@
     }
   }
 
+  function loadSelectedPlaylistIds() {
+    try {
+      const raw = window.localStorage.getItem(SELECTED_KEY);
+      if (raw == null) return null;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return null;
+      return Array.from(new Set(parsed.map((id) => String(id || "").trim()).filter(Boolean)));
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function saveSelectedPlaylistIds(ids) {
+    selectedPlaylistIds = Array.isArray(ids)
+      ? Array.from(new Set(ids.map((id) => String(id || "").trim()).filter(Boolean)))
+      : null;
+    try {
+      if (Array.isArray(selectedPlaylistIds)) {
+        window.localStorage.setItem(SELECTED_KEY, JSON.stringify(selectedPlaylistIds));
+      } else {
+        window.localStorage.removeItem(SELECTED_KEY);
+      }
+    } catch (error) {
+      /* abaikan */
+    }
+    emit("playlists", getVisiblePlaylists());
+  }
+
+  function hasPlaylistSelection() {
+    return Array.isArray(selectedPlaylistIds);
+  }
+
+  function getSelectedPlaylistIds() {
+    return Array.isArray(selectedPlaylistIds) ? selectedPlaylistIds.slice() : null;
+  }
+
+  function getVisiblePlaylists() {
+    if (!Array.isArray(selectedPlaylistIds)) return [];
+    const allowed = new Set(selectedPlaylistIds);
+    return cachedPlaylists.filter((item) => item && allowed.has(item.id));
+  }
+
+  function getLinkedLocalPlaylistId(ytPlaylistId) {
+    return (ytPlaylistId && playlistMap[String(ytPlaylistId)]) || "";
+  }
+
+  async function removeAccountPlaylist(ytPlaylistId, options) {
+    const opts = options || {};
+    const id = String(ytPlaylistId || "").trim();
+    if (!id) return false;
+    const base = Array.isArray(selectedPlaylistIds)
+      ? selectedPlaylistIds
+      : cachedPlaylists.map((item) => item.id);
+    const next = base.filter((itemId) => itemId !== id);
+    const localId = playlistMap[id];
+    if (localId) {
+      const nextMap = Object.assign({}, playlistMap);
+      delete nextMap[id];
+      savePlaylistMap(nextMap);
+      if (opts.deleteLocal && AM.Library && typeof AM.Library.deletePlaylist === "function") {
+        await AM.Library.deletePlaylist(localId).catch(() => null);
+      }
+    }
+    saveSelectedPlaylistIds(next);
+    return true;
+  }
+
   function persistSession(next) {
     session = next || null;
     try {
@@ -153,6 +222,7 @@
     if (!session) {
       saveCachedPlaylists([]);
       savePlaylistMap({});
+      saveSelectedPlaylistIds(null);
     }
     emit("change", getStatus());
   }
@@ -299,7 +369,7 @@
   }
 
   function connectPopup() {
-    if (window.vinylDesktop) {
+    if (window.vinylDesktop || /^(?:127\.0\.0\.1|localhost)$/i.test(window.location.hostname)) {
       return connectDesktop();
     }
     return new Promise(function (resolve, reject) {
@@ -665,6 +735,12 @@
     off,
     getStatus,
     getCachedPlaylists,
+    getVisiblePlaylists,
+    hasPlaylistSelection,
+    getSelectedPlaylistIds,
+    setSelectedPlaylistIds: saveSelectedPlaylistIds,
+    getLinkedLocalPlaylistId,
+    removeAccountPlaylist,
     checkAvailability,
     connectPopup,
     startConnect,

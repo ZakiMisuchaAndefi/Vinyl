@@ -254,6 +254,49 @@
   gap: 2px;
 }
 
+.nav-yt-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.nav-yt-row .nav-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.nav-yt-row__more {
+  flex: none;
+  opacity: 0.45;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.nav-yt-row:hover .nav-yt-row__more,
+.nav-yt-row:focus-within .nav-yt-row__more {
+  opacity: 1;
+}
+
+.card__more {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  background: rgba(11, 11, 13, 0.72);
+  color: #fff;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.card:hover .card__more,
+.card:focus-within .card__more {
+  opacity: 1;
+}
+
+.card__more:hover {
+  background: rgba(11, 11, 13, 0.92);
+}
+
 .nav-section__head .icon-btn {
   width: 24px;
   height: 24px;
