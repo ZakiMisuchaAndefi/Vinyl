@@ -4,6 +4,12 @@ Semua perubahan penting pada proyek **Vinyl** dicatat di sini. Format mengikuti 
 
 ## [Unreleased]
 
+### Diubah
+- Daftar playlist sidebar kini disatukan ke dalam satu bagian **PLAYLIST** tunggal tanpa seksi `YOUTUBE` terpisah: setiap playlist impor menampilkan badge asal (`YT`, `Spotify`, `Apple`), langsung mengimpor lagunya saat dipilih di **Pilih playlist YouTube** sehingga terbuka instan tanpa jeda/duplikat, serta menyertakan aksi **Segarkan dari sumber** dan **Buka di sumber asli** di menu `•••`.
+
+### Diperbaiki
+- Mengurangi kegagalan intermiten *"Audio lagu YouTube tidak dapat diambil"* lewat deduplikasi request *in-flight* dan fallback antar-format audio di resolver `api/_lib.js`, refresh transparan URL `googlevideo` yang kedaluwarsa lebih awal di `api/stream.js`, pencarian kandidat audio alternatif otomatis untuk lagu playlist di `js/player.js`, serta fallback per-lagu ke pemutar YouTube resmi untuk mode `proxy` Desktop.
+
 ### Ditambahkan
 - Pemilih playlist akun YouTube (**Pilih playlist YouTube**): pengguna kini dapat mencentang playlist mana saja yang ingin ditampilkan di sidebar (tidak otomatis memasukkan semua playlist non-musik), dan mengubah pilihan kapan saja dari tombol `+` di header **YOUTUBE** atau menu profil.
 - Menu titik tiga (`•••`) seragam di semua playlist (sidebar **PLAYLIST**, sidebar **YOUTUBE**, kartu playlist, dan halaman detail) dengan aksi lengkap: Putar, Acak, Tambahkan ke antrean, Tambah/Segarkan, Buka di YouTube, Ganti nama, dan Hapus dari daftar.

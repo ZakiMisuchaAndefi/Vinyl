@@ -47,13 +47,14 @@ module.exports = async (req, res) => {
 
   const target = String(req.query.u || "");
   const videoId = String(req.query.id || "");
+  const forced = req.query.force === "1";
+  const quality = lib.qualityOf(req.query.quality);
   let entry = null;
 
   if (videoId) {
     if (!lib.ID.test(videoId)) return res.status(400).send("ID video tidak valid");
     try {
-      const quality = lib.qualityOf(req.query.quality);
-      entry = await lib.getAudioUrl(videoId, quality, req.query.force === "1");
+      entry = await lib.getAudioUrl(videoId, quality, forced);
     } catch (error) {
       console.error("[stream] gagal menyiapkan audio:", error);
       return res.status(502).json({ error: "Layanan audio tidak tersedia saat ini." });
@@ -63,18 +64,56 @@ module.exports = async (req, res) => {
     entry = { url: target, headers: { "User-Agent": lib.VISIONOS_UA } };
   }
 
-  const total = Number(new URL(entry.url).searchParams.get("clen"));
-  const parsed = buildRange(req.headers.range, total);
-  if (parsed.invalid) {
-    res.statusCode = 416;
-    res.setHeader("Content-Range", "bytes */" + total);
-    res.setHeader("Accept-Ranges", "bytes");
-    return res.end();
+  async function openEntry(currentEntry) {
+    const total = Number(new URL(currentEntry.url).searchParams.get("clen"));
+    const parsed = buildRange(req.headers.range, total);
+    if (parsed.invalid) {
+      return { invalidRange: true, total };
+    }
+    const upstream = await fetchAllowedRange(currentEntry.url, parsed.range, currentEntry.headers);
+    return { invalidRange: false, total, upstream };
   }
-  const range = parsed.range;
 
   try {
-    const upstream = await fetchAllowedRange(entry.url, range, entry.headers);
+    let opened = null;
+    let firstFailure = null;
+    try {
+      opened = await openEntry(entry);
+    } catch (error) {
+      firstFailure = error;
+    }
+
+    // URL cache bisa ditolak lebih awal oleh Google Video (403/404/reset) saat
+    // jaringan atau sesi CDN berubah. Segarkan URL sekali secara transparan.
+    const needsRefresh =
+      videoId &&
+      !forced &&
+      (firstFailure ||
+        (opened &&
+          !opened.invalidRange &&
+          opened.upstream &&
+          !opened.upstream.ok &&
+          opened.upstream.status !== 416));
+
+    if (needsRefresh) {
+      if (opened && opened.upstream) {
+        await opened.upstream.body?.cancel().catch(() => {});
+      }
+      entry = await lib.getAudioUrl(videoId, quality, true);
+      opened = await openEntry(entry);
+      firstFailure = null;
+    }
+
+    if (firstFailure) throw firstFailure;
+
+    if (opened.invalidRange) {
+      res.statusCode = 416;
+      res.setHeader("Content-Range", "bytes */" + opened.total);
+      res.setHeader("Accept-Ranges", "bytes");
+      return res.end();
+    }
+
+    const upstream = opened.upstream;
     if (!upstream.ok && upstream.status !== 416) {
       console.error("[stream] Google Video menolak permintaan audio:", upstream.status);
       await upstream.body?.cancel();

@@ -1526,10 +1526,74 @@
   }
 
   function youtubeCandidateIds(track) {
-    const ids = [track && track.sourceId].concat(
+    const rawList = [track && track.sourceId].concat(
       track && Array.isArray(track.candidates) ? track.candidates : []
     );
-    return ids.filter((id, index) => !!id && ids.indexOf(id) === index);
+    const ids = rawList
+      .map((item) => {
+        if (typeof item === "string") return item.trim();
+        if (item && typeof item === "object") {
+          return String(item.videoId || item.sourceId || "").trim();
+        }
+        return "";
+      })
+      .filter((id) => /^[A-Za-z0-9_-]{11}$/.test(id));
+    return ids.filter((id, index) => ids.indexOf(id) === index);
+  }
+
+  async function discoverAlternateCandidates(track) {
+    if (!track || track.altCandidatesFetched) return [];
+    track.altCandidatesFetched = true;
+    if (!AM.Youtube || typeof AM.Youtube.search !== "function") return [];
+    const rawTitle = String(track.songTitle || track.title || "").trim();
+    if (!rawTitle) return [];
+    const rawArtist = String(track.artist || "").trim();
+    const cleanArtist =
+      rawArtist && !/^(youtube|artis tidak dikenal|unknown artist)$/i.test(rawArtist)
+        ? rawArtist
+        : "";
+    const query = ((cleanArtist ? cleanArtist + " " : "") + rawTitle + " audio")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 80);
+    if (!query) return [];
+    let found = [];
+    try {
+      found = await AM.Youtube.search(query);
+    } catch (error) {
+      return [];
+    }
+    if (!Array.isArray(found) || !found.length) return [];
+    const existing = new Set(youtubeCandidateIds(track));
+    const norm =
+      typeof AM.Youtube.normalizeSong === "function"
+        ? AM.Youtube.normalizeSong
+        : (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const wantTitle = norm(rawTitle);
+    const wantTokens = wantTitle.split(" ").filter((w) => w.length >= 3);
+    const added = [];
+    for (const item of found) {
+      if (added.length >= 4) break;
+      const vid = item && typeof item.sourceId === "string" ? item.sourceId.trim() : "";
+      if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || existing.has(vid)) continue;
+      const gotTitle = norm(item.songTitle || item.title);
+      if (wantTitle && gotTitle) {
+        const similar =
+          (typeof AM.Youtube.titlesSimilar === "function" &&
+            AM.Youtube.titlesSimilar(rawTitle, item.songTitle || item.title)) ||
+          gotTitle.includes(wantTitle) ||
+          wantTitle.includes(gotTitle) ||
+          (wantTokens.length > 0 &&
+            wantTokens.filter((w) => gotTitle.includes(w)).length / wantTokens.length >= 0.6);
+        if (!similar) continue;
+      }
+      existing.add(vid);
+      added.push(vid);
+    }
+    if (added.length) {
+      track.candidates = youtubeCandidateIds(track).concat(added);
+    }
+    return added;
   }
 
   async function resolveYoutubeAudio(track, token, trackId, options) {
@@ -1852,6 +1916,7 @@
     track.audioRetrying = false;
     track.audioCorsFallbackTried = false;
     track.iframeTried = false;
+    track.altCandidatesFetched = false;
     track.stallRetries = 0;
     stallTicks = 0;
     stallLastPosition = 0;
@@ -2552,36 +2617,24 @@
       return;
     }
 
-    // Semua format Invidious gagal untuk lagu ini (mis. video dibatasi usia).
-    // Pakai pemutar resmi YouTube untuk lagu ini saja supaya tetap berbunyi.
-    if (invidiousEngine && !iframeEngine && !track.iframeTried) {
-      track.iframeTried = true;
-      track.audioRetryCount = 0;
-      track.audioRetrying = false;
-      // Ingat kegagalan ini untuk sisa sesi: lagu berikutnya langsung memakai
-      // pemutar resmi, bukan mengulang empat percobaan Invidious yang sama.
-      if (typeof AM.Youtube.fallbackToIframe === "function") {
-        AM.Youtube.fallbackToIframe();
-      }
-      const sourceId = track.audioVideoId || track.sourceId;
-      state.streamSource = "iframe";
-      if (AM.AudioLab) AM.AudioLab.prepare("yt:" + sourceId);
-      audio.src = "yt:" + sourceId;
-      setFormat(null, trackId);
-      try {
-        await audio.play();
-      } catch (error) {
-        if (state.loadToken !== token || state.currentId !== trackId) return;
-        reportPlayFailure(track, error);
-      }
-      return;
+    let candidateIds = youtubeCandidateIds(track);
+    let currentIndex = candidateIds.indexOf(track.audioVideoId || track.sourceId);
+    let nextCandidate = candidateIds
+      .slice(currentIndex >= 0 ? currentIndex + 1 : 0)
+      .find((id) => id !== (track.audioVideoId || track.sourceId));
+
+    // Lagu dari playlist impor atau riwayat sering hanya punya satu videoId.
+    // Cari upload audio alternatif sekali sebelum menyerah atau pindah mesin.
+    if (!nextCandidate && !track.altCandidatesFetched) {
+      await discoverAlternateCandidates(track);
+      if (state.loadToken !== token || state.currentId !== trackId) return;
+      candidateIds = youtubeCandidateIds(track);
+      currentIndex = candidateIds.indexOf(track.audioVideoId || track.sourceId);
+      nextCandidate = candidateIds
+        .slice(currentIndex >= 0 ? currentIndex + 1 : 0)
+        .find((id) => id !== (track.audioVideoId || track.sourceId));
     }
 
-    const candidateIds = youtubeCandidateIds(track);
-    const currentIndex = candidateIds.indexOf(track.audioVideoId || track.sourceId);
-    const nextCandidate = candidateIds
-      .slice(currentIndex + 1)
-      .find((id) => id !== (track.audioVideoId || track.sourceId));
     if (nextCandidate && typeof AM.Youtube.audioStreamUrl === "function") {
       const candidateUrl = AM.Youtube.audioStreamUrl(nextCandidate);
       if (candidateUrl) {
@@ -2609,6 +2662,31 @@
         }
         return;
       }
+    }
+
+    // Semua percobaan audio langsung (Invidious atau proxy lokal) gagal untuk
+    // lagu ini: pakai pemutar resmi YouTube sebagai cadangan terakhir agar
+    // lagu tetap berbunyi. Untuk Invidious, ingat fallback untuk sisa sesi;
+    // untuk proxy lokal, cukup lagu ini saja agar lagu berikutnya tetap dapat EQ.
+    if (!iframeEngine && !track.iframeTried) {
+      track.iframeTried = true;
+      track.audioRetryCount = 0;
+      track.audioRetrying = false;
+      if (invidiousEngine && typeof AM.Youtube.fallbackToIframe === "function") {
+        AM.Youtube.fallbackToIframe();
+      }
+      const sourceId = track.audioVideoId || track.sourceId;
+      state.streamSource = "iframe";
+      if (AM.AudioLab) AM.AudioLab.prepare("yt:" + sourceId);
+      audio.src = "yt:" + sourceId;
+      setFormat(null, trackId);
+      try {
+        await audio.play();
+      } catch (error) {
+        if (state.loadToken !== token || state.currentId !== trackId) return;
+        reportPlayFailure(track, error);
+      }
+      return;
     }
 
     if (state.loadToken !== token || state.currentId !== trackId) return;

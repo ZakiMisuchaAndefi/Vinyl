@@ -16,6 +16,7 @@ const UA =
 
 const MAX_AUDIO_CACHE = 200;
 const audioCache = new Map();
+const audioInflight = new Map();
 
 // User-Agent & konteks klien visionOS (dipakai YouTube untuk app visionOS).
 const VISIONOS_UA =
@@ -321,7 +322,7 @@ function formatInfo(format, mode) {
   };
 }
 
-function pickAudioFormat(formats, mode) {
+function rankAudioFormats(formats, mode) {
   const limit = BITRATE_LIMIT[mode] || Infinity;
   const candidates = (Array.isArray(formats) ? formats : []).filter((format) => {
     if (!format || typeof format.mimeType !== "string") return false;
@@ -329,7 +330,7 @@ function pickAudioFormat(formats, mode) {
     if (typeof format.url !== "string" || !format.url) return false;
     return isAllowed(format.url);
   });
-  if (!candidates.length) return null;
+  if (!candidates.length) return [];
 
   const sorted = candidates.slice().sort((left, right) => {
     // Utamakan WebM/Opus: didukung Chrome, Edge, Firefox, dan Safari modern.
@@ -342,11 +343,18 @@ function pickAudioFormat(formats, mode) {
   if (mode === "flac") {
     // Sumber lokal/berkas bisa saja FLAC, tetapi YouTube hanya AAC/Opus.
     const lossless = sorted.filter((format) => /audio\/flac/i.test(String(format.mimeType)));
-    return lossless.length ? lossless[0] : sorted[0];
+    const rest = sorted.filter((format) => !/audio\/flac/i.test(String(format.mimeType)));
+    return lossless.concat(rest);
   }
 
-  const allowed = sorted.filter((format) => (Number(format.bitrate) || 0) <= limit);
-  return allowed.length ? allowed[0] : sorted[0];
+  const within = sorted.filter((format) => (Number(format.bitrate) || 0) <= limit);
+  const above = sorted.filter((format) => (Number(format.bitrate) || 0) > limit);
+  return within.concat(above);
+}
+
+function pickAudioFormat(formats, mode) {
+  const ranked = rankAudioFormats(formats, mode);
+  return ranked.length ? ranked[0] : null;
 }
 
 // Pastikan URL benar-benar bisa diambil sebelum dikirim ke browser.
@@ -370,7 +378,10 @@ async function probe(url, userAgent) {
 async function resolveWithVisionOs(videoId, mode) {
   const failures = [];
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 300 : 700));
+    }
     let boot = null;
     try {
       boot = await bootstrap(attempt > 0);
@@ -396,28 +407,36 @@ async function resolveWithVisionOs(videoId, mode) {
     const play = data.playabilityStatus || {};
     if (play.status && play.status !== "OK") {
       failures.push(play.status + ": " + String(play.reason || "").slice(0, 120));
-      // Sesi kedaluwarsa/dianggap bot: ambil sesi baru lalu coba sekali lagi.
-      if (play.status === "LOGIN_REQUIRED" || play.status === "ERROR") continue;
+      // Sesi kedaluwarsa/dianggap bot atau gagal sementara: ambil sesi baru lalu coba lagi.
+      if (
+        play.status === "LOGIN_REQUIRED" ||
+        play.status === "ERROR" ||
+        (play.status === "UNPLAYABLE" && attempt === 0)
+      ) {
+        continue;
+      }
       break;
     }
 
-    const chosen = pickAudioFormat(data.streamingData && data.streamingData.adaptiveFormats, mode);
-    if (!chosen) {
+    const ranked = rankAudioFormats(data.streamingData && data.streamingData.adaptiveFormats, mode);
+    if (!ranked.length) {
       failures.push("tidak ada format audio langsung");
+      if (attempt === 0) continue;
       break;
     }
 
-    if (!(await probe(chosen.url, VISIONOS_UA))) {
-      failures.push("URL audio ditolak Google Video");
-      continue;
+    for (const candidate of ranked.slice(0, 3)) {
+      // eslint-disable-next-line no-await-in-loop
+      if (await probe(candidate.url, VISIONOS_UA)) {
+        return {
+          url: candidate.url,
+          headers: { "User-Agent": VISIONOS_UA },
+          expires: expiresFromUrl(candidate.url),
+          format: formatInfo(candidate, mode)
+        };
+      }
     }
-
-    return {
-      url: chosen.url,
-      headers: { "User-Agent": VISIONOS_UA },
-      expires: expiresFromUrl(chosen.url),
-      format: formatInfo(chosen, mode)
-    };
+    failures.push("URL audio ditolak Google Video");
   }
 
   throw new Error("visionOS gagal: " + failures.join(" | "));
@@ -431,15 +450,30 @@ async function getAudioUrl(id, quality, force) {
   const mode = qualityOf(quality);
   const key = id + "|" + mode;
   const now = Math.floor(Date.now() / 1000);
-  if (force) audioCache.delete(key);
-  const cached = audioCache.get(key);
-  // Entri lama (sebelum metadata format ada) diabaikan agar format ikut terisi.
-  if (cached && cached.format && Number(cached.expires) > now + 300) return cached;
+  if (force) {
+    audioCache.delete(key);
+  } else {
+    const cached = audioCache.get(key);
+    // Entri lama (sebelum metadata format ada) diabaikan agar format ikut terisi.
+    if (cached && cached.format && Number(cached.expires) > now + 300) return cached;
+    if (audioInflight.has(key)) return audioInflight.get(key);
+  }
 
-  const entry = await resolveWithVisionOs(id, mode);
-  audioCache.set(key, entry);
-  trimAudioCache();
-  return entry;
+  const inflightKey = force ? key + "|force" : key;
+  if (audioInflight.has(inflightKey)) return audioInflight.get(inflightKey);
+
+  const task = resolveWithVisionOs(id, mode)
+    .then((entry) => {
+      audioCache.set(key, entry);
+      trimAudioCache();
+      return entry;
+    })
+    .finally(() => {
+      audioInflight.delete(inflightKey);
+    });
+
+  audioInflight.set(inflightKey, task);
+  return task;
 }
 
 function isAllowed(raw) {
@@ -463,7 +497,9 @@ const lib = {
   getAudioUrl,
   isAllowed,
   codecOf,
-  formatInfo
+  formatInfo,
+  rankAudioFormats,
+  pickAudioFormat
 };
 
 module.exports = lib;

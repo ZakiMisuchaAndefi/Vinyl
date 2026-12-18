@@ -591,9 +591,152 @@
     return authedAction("playlist", { id: String(playlistId || "") });
   }
 
-  // Buka playlist milik akun YouTube secara langsung (seamless seperti Metrolist):
-  // bila belum tersimpan lokal atau diminta refresh, tarik lagunya dan simpan/perbarui
-  // satu playlist lokal yang terhubung agar tidak membuat duplikat.
+  function findLocalPlaylistForYouTube(ytPlaylistId) {
+    const L = AM.Library;
+    if (!L || !ytPlaylistId) return null;
+    const id = String(ytPlaylistId).trim();
+    const mappedId = playlistMap[id];
+    if (mappedId) {
+      const found = L.getPlaylist(mappedId);
+      if (found) return found;
+    }
+    const list = (L.state && L.state.playlists) || [];
+    for (let i = 0; i < list.length; i += 1) {
+      const item = list[i];
+      if (item && item.source === "youtube" && item.externalId === id) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  function unlinkLocalPlaylist(localPlaylistId) {
+    if (!localPlaylistId) return;
+    const target = String(localPlaylistId);
+    const L = AM.Library;
+    const pl = L && typeof L.getPlaylist === "function" ? L.getPlaylist(target) : null;
+    const removedYtIds = new Set();
+    if (pl && pl.source === "youtube" && pl.externalId) {
+      removedYtIds.add(pl.externalId);
+    }
+    const nextMap = Object.assign({}, playlistMap);
+    let mapChanged = false;
+    Object.keys(nextMap).forEach(function (ytId) {
+      if (nextMap[ytId] === target) {
+        removedYtIds.add(ytId);
+        delete nextMap[ytId];
+        mapChanged = true;
+      }
+    });
+    if (mapChanged) savePlaylistMap(nextMap);
+    if (removedYtIds.size && Array.isArray(selectedPlaylistIds)) {
+      saveSelectedPlaylistIds(
+        selectedPlaylistIds.filter(function (id) {
+          return !removedYtIds.has(id);
+        })
+      );
+    }
+  }
+
+  async function applyPlaylistSelection(ids, onProgress) {
+    const L = AM.Library;
+    if (!L) throw new Error("Perpustakaan belum siap.");
+    const nextIds = Array.from(
+      new Set((Array.isArray(ids) ? ids : []).map((v) => String(v || "").trim()).filter(Boolean))
+    );
+    const nextSet = new Set(nextIds);
+    const accountIds = new Set(cachedPlaylists.map((item) => item.id));
+
+    // Hapus playlist akun YouTube yang dilepas centangnya.
+    const toRemoveYt = new Set();
+    Object.keys(playlistMap).forEach(function (ytId) {
+      if (!nextSet.has(ytId)) toRemoveYt.add(ytId);
+    });
+    ((L.state && L.state.playlists) || []).forEach(function (pl) {
+      if (pl && pl.source === "youtube" && pl.externalId && accountIds.has(pl.externalId) && !nextSet.has(pl.externalId)) {
+        toRemoveYt.add(pl.externalId);
+      }
+    });
+    for (const ytId of toRemoveYt) {
+      const existing = findLocalPlaylistForYouTube(ytId);
+      if (existing) {
+        // eslint-disable-next-line no-await-in-loop
+        await L.deletePlaylist(existing.id).catch(() => null);
+      }
+      if (playlistMap[ytId]) {
+        const nextMap = Object.assign({}, playlistMap);
+        delete nextMap[ytId];
+        savePlaylistMap(nextMap);
+      }
+    }
+
+    saveSelectedPlaylistIds(nextIds);
+
+    // Impor langsung playlist baru yang dicentang supaya langsung siap di PLAYLIST tanpa jeda saat diklik.
+    const missing = nextIds.filter(function (ytId) {
+      const existing = findLocalPlaylistForYouTube(ytId);
+      return !existing || L.playlistTracks(existing).length === 0;
+    });
+
+    let importedCount = 0;
+    let failedCount = 0;
+    for (let index = 0; index < missing.length; index += 1) {
+      const ytId = missing[index];
+      const meta = cachedPlaylists.find((item) => item.id === ytId);
+      if (typeof onProgress === "function") {
+        onProgress({
+          current: index + 1,
+          total: missing.length,
+          title: (meta && meta.title) || "Playlist YouTube"
+        });
+      }
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await openAccountPlaylist(ytId);
+        importedCount += 1;
+      } catch (error) {
+        failedCount += 1;
+        console.warn("[account] gagal mengimpor playlist YouTube:", ytId, error);
+      }
+    }
+
+    return {
+      selected: nextIds.length,
+      imported: importedCount,
+      removed: toRemoveYt.size,
+      failed: failedCount
+    };
+  }
+
+  async function refreshImportedPlaylist(localPlaylistId) {
+    const L = AM.Library;
+    if (!L) throw new Error("Perpustakaan belum siap.");
+    const playlist = L.getPlaylist(localPlaylistId);
+    if (!playlist) throw new Error("Playlist tidak ditemukan.");
+
+    let ytId = playlist.source === "youtube" ? playlist.externalId : "";
+    if (!ytId) {
+      Object.keys(playlistMap).forEach(function (key) {
+        if (playlistMap[key] === playlist.id) ytId = key;
+      });
+    }
+
+    let payload = null;
+    if (ytId && session && (session.accessToken || session.refreshToken)) {
+      payload = await fetchAccountPlaylist(ytId);
+    } else if (playlist.externalUrl || playlist.externalId) {
+      payload = await fetchExternalPlaylist(playlist.externalUrl || playlist.externalId);
+    } else {
+      throw new Error("Playlist ini tidak memiliki tautan sumber untuk disegarkan.");
+    }
+
+    return saveImportedPlaylist(payload, {
+      playlistId: playlist.id,
+      name: playlist.name,
+      replaceTracks: true
+    });
+  }
+
   async function openAccountPlaylist(ytPlaylistId, options) {
     const opts = options || {};
     const L = AM.Library;
@@ -601,9 +744,13 @@
     const id = String(ytPlaylistId || "").trim();
     if (!id) throw new Error("ID playlist YouTube tidak valid.");
 
-    const existingLocalId = playlistMap[id];
-    const existingLocal = existingLocalId ? L.getPlaylist(existingLocalId) : null;
+    const existingLocal = findLocalPlaylistForYouTube(id);
     if (existingLocal && !opts.refresh && L.playlistTracks(existingLocal).length > 0) {
+      if (playlistMap[id] !== existingLocal.id) {
+        const nextMap = Object.assign({}, playlistMap);
+        nextMap[id] = existingLocal.id;
+        savePlaylistMap(nextMap);
+      }
       return { playlist: existingLocal, fromCache: true };
     }
 
@@ -683,10 +830,19 @@
       throw new Error("Tidak ada lagu dari playlist tersebut yang berhasil dicocokkan ke YouTube.");
     }
 
+    const meta = {
+      source: String((payload && payload.source) || "youtube"),
+      externalId: String((payload && payload.id) || ""),
+      externalUrl: String((payload && payload.url) || "")
+    };
+
     if (opts.playlistId && L.getPlaylist(opts.playlistId)) {
       if (opts.replaceTracks && typeof L.updatePlaylist === "function") {
         await L.updatePlaylist(opts.playlistId, {
           name: String(opts.name || (payload && payload.title) || L.getPlaylist(opts.playlistId).name).trim().slice(0, 120),
+          source: meta.source,
+          externalId: meta.externalId,
+          externalUrl: meta.externalUrl,
           trackIds
         });
         return {
@@ -720,7 +876,7 @@
       .trim()
       .slice(0, 300);
 
-    const playlist = L.createPlaylist(name, trackIds, description);
+    const playlist = L.createPlaylist(name, trackIds, description, meta);
     return {
       playlist,
       added: trackIds.length,
@@ -740,6 +896,10 @@
     getSelectedPlaylistIds,
     setSelectedPlaylistIds: saveSelectedPlaylistIds,
     getLinkedLocalPlaylistId,
+    findLocalPlaylistForYouTube,
+    unlinkLocalPlaylist,
+    applyPlaylistSelection,
+    refreshImportedPlaylist,
     removeAccountPlaylist,
     checkAvailability,
     connectPopup,

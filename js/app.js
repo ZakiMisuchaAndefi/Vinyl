@@ -269,10 +269,7 @@
     els.sidebarClose = $("#sidebarClose");
     els.sidebarSearch = $("#sidebarSearch");
     els.sidebarPlaylists = $("#sidebarPlaylists");
-    els.sidebarYouTubeSection = $("#sidebarYouTubeSection");
-    els.sidebarYouTubePlaylists = $("#sidebarYouTubePlaylists");
     els.sidebarPickYouTube = $("#sidebarPickYouTube");
-    els.sidebarSyncYouTube = $("#sidebarSyncYouTube");
     els.sidebarImportPlaylist = $("#sidebarImportPlaylist");
     els.sidebarNewPlaylist = $("#sidebarNewPlaylist");
     els.sidebarImport = $("#sidebarImport");
@@ -1081,6 +1078,14 @@
     els.topbar.classList.toggle("is-scrolled", els.view.scrollTop > 10);
   }
 
+  function playlistBadgeLabel(playlist) {
+    const src = playlist && playlist.source;
+    if (src === "youtube") return "YT";
+    if (src === "spotify") return "Spotify";
+    if (src === "apple") return "Apple";
+    return "";
+  }
+
   function renderSidebarPlaylists() {
     if (!els.sidebarPlaylists) return;
     const playlists = L.state.playlists || [];
@@ -1089,8 +1094,9 @@
         '<li class="nav-empty">Belum ada playlist. <button type="button" data-action="new-playlist">Buat sekarang</button></li>';
     } else {
       els.sidebarPlaylists.innerHTML = playlists
-        .map(
-          (playlist) =>
+        .map((playlist) => {
+          const badge = playlistBadgeLabel(playlist);
+          return (
             '<li class="nav-yt-row"><a class="nav-item" href="/playlist/' +
             encodeURIComponent(playlist.id) +
             '" data-playlist-key="' +
@@ -1101,7 +1107,9 @@
             icon("playlist") +
             "<span>" +
             U.esc(playlist.name) +
-            "</span></a>" +
+            "</span>" +
+            (badge ? '<span class="nav-item__badge">' + U.esc(badge) + "</span>" : "") +
+            "</a>" +
             '<button class="icon-btn icon-btn--tiny nav-yt-row__more" type="button" data-action="playlist-menu" data-key="' +
             U.esc(playlist.id) +
             '" title="Opsi playlist ' +
@@ -1111,7 +1119,8 @@
             '">' +
             icon("more") +
             "</button></li>"
-        )
+          );
+        })
         .join("");
     }
     if (state.currentRoute) updateActiveNav(state.currentRoute);
@@ -2578,21 +2587,17 @@
       if (AM.Account && typeof AM.Account.on === "function") {
         AM.Account.on("change", () => {
           renderTopbarProfile();
-          renderSidebarYouTubePlaylists();
+          updateYouTubeHeaderButton();
         });
-        AM.Account.on("playlists", renderSidebarYouTubePlaylists);
       }
       renderTopbarProfile();
-      renderSidebarYouTubePlaylists();
+      updateYouTubeHeaderButton();
       if (AM.Account && AM.Account.getStatus().connected) {
         AM.Account.syncPlaylists().catch(() => null);
       }
     }
     if (els.sidebarPickYouTube) {
       els.sidebarPickYouTube.addEventListener("click", () => openYouTubePlaylistPicker());
-    }
-    if (els.sidebarSyncYouTube) {
-      els.sidebarSyncYouTube.addEventListener("click", () => syncYouTubePlaylistsInteractive());
     }
     if (els.sidebarImportPlaylist) {
       els.sidebarImportPlaylist.addEventListener("click", () => openImportPlaylistDialog());
@@ -3103,12 +3108,6 @@
         return;
       case "account-import-playlist":
         importYouTubeAccountPlaylist(actionEl.dataset.id, actionEl);
-        return;
-      case "open-yt-playlist":
-        openYouTubeSidebarPlaylist(actionEl.dataset.id, actionEl);
-        return;
-      case "yt-playlist-menu":
-        openYouTubePlaylistMenu(actionEl.dataset.id, actionEl);
         return;
       case "pick-yt-playlists":
         openYouTubePlaylistPicker();
@@ -4074,6 +4073,19 @@
   function openPlaylistMenu(id, anchor) {
     const playlist = L.getPlaylist(id);
     if (!playlist) return;
+    const sourceLabel =
+      playlist.source === "spotify"
+        ? "Spotify"
+        : playlist.source === "apple"
+          ? "Apple Music"
+          : playlist.source === "youtube"
+            ? "YouTube"
+            : "";
+    const canRefreshSource = Boolean(
+      AM.Account &&
+        typeof AM.Account.refreshImportedPlaylist === "function" &&
+        (playlist.externalUrl || playlist.externalId || playlist.source === "youtube")
+    );
     const items = [
       { label: "Putar playlist", icon: "play", onSelect: () => playPlaylist(id, false) },
       { label: "Acak playlist", icon: "shuffle", onSelect: () => playPlaylist(id, true) },
@@ -4092,7 +4104,35 @@
       },
       "divider",
       { label: "Tambah lagu…", icon: "plus", onSelect: () => openAddTracksToPlaylist(id) },
-      { label: "Impor playlist dari link…", icon: "download", onSelect: () => openImportPlaylistDialog({ playlistId: id }) },
+      { label: "Impor playlist dari link…", icon: "download", onSelect: () => openImportPlaylistDialog({ playlistId: id }) }
+    ];
+
+    if (canRefreshSource) {
+      items.push({
+        label: "Segarkan dari " + (sourceLabel || "sumber"),
+        icon: "repeat",
+        onSelect: async () => {
+          try {
+            const res = await AM.Account.refreshImportedPlaylist(id);
+            toast("Playlist “" + playlist.name + "” diperbarui (" + (res.imported || 0) + " lagu).", {
+              type: "success"
+            });
+          } catch (error) {
+            toast((error && error.message) || "Gagal menyegarkan playlist.", { type: "error" });
+          }
+        }
+      });
+    }
+
+    if (playlist.externalUrl) {
+      items.push({
+        label: "Buka di " + (sourceLabel || "sumber asli"),
+        icon: "external",
+        onSelect: () => window.open(playlist.externalUrl, "_blank", "noopener,noreferrer")
+      });
+    }
+
+    items.push(
       "divider",
       {
         label: "Ganti nama playlist",
@@ -4117,12 +4157,18 @@
         onSelect: async () => {
           const ok = await UI.confirm({
             title: "Hapus playlist?",
-            message: "Playlist “" + playlist.name + "” akan dihapus. Lagu di perpustakaan tetap aman.",
+            message:
+              "Playlist “" +
+              playlist.name +
+              "” akan dihapus dari Vinyl. Lagu di perpustakaan dan playlist asli di platform lain tetap aman.",
             confirmLabel: "Hapus playlist",
             danger: true,
             icon: "trash"
           });
           if (!ok) return;
+          if (AM.Account && typeof AM.Account.unlinkLocalPlaylist === "function") {
+            AM.Account.unlinkLocalPlaylist(id);
+          }
           await L.deletePlaylist(id);
           if (state.currentRoute && state.currentRoute.name === "playlist" && state.currentRoute.params.key === id) {
             navigate("/home", { replace: true });
@@ -4130,7 +4176,7 @@
           toast("Playlist dihapus.");
         }
       }
-    ];
+    );
     UI.contextMenu({ anchor, items });
   }
 
@@ -5739,65 +5785,10 @@
     btn.innerHTML = icon("user");
   }
 
-  function renderSidebarYouTubePlaylists() {
-    if (!els.sidebarYouTubeSection || !els.sidebarYouTubePlaylists) return;
+  function updateYouTubeHeaderButton() {
+    if (!els.sidebarPickYouTube) return;
     const status = AM.Account ? AM.Account.getStatus() : { connected: false };
-    if (!status.connected) {
-      els.sidebarYouTubeSection.hidden = true;
-      els.sidebarYouTubePlaylists.innerHTML = "";
-      return;
-    }
-    els.sidebarYouTubeSection.hidden = false;
-    const visible = AM.Account && typeof AM.Account.getVisiblePlaylists === "function"
-      ? AM.Account.getVisiblePlaylists()
-      : [];
-    const cached = AM.Account && typeof AM.Account.getCachedPlaylists === "function"
-      ? AM.Account.getCachedPlaylists()
-      : [];
-    const hasSelection = AM.Account && typeof AM.Account.hasPlaylistSelection === "function"
-      ? AM.Account.hasPlaylistSelection()
-      : false;
-
-    if (!visible.length) {
-      if (hasSelection || cached.length) {
-        els.sidebarYouTubePlaylists.innerHTML =
-          '<li class="nav-empty">Belum ada playlist dipilih. <button type="button" data-action="pick-yt-playlists">Pilih playlist</button></li>';
-      } else {
-        els.sidebarYouTubePlaylists.innerHTML =
-          '<li class="nav-empty">Memuat playlist YouTube…</li>';
-      }
-      return;
-    }
-    els.sidebarYouTubePlaylists.innerHTML = visible
-      .map(function (item) {
-        const count = Number(item.trackCount || 0);
-        const title = item.title || "Playlist YouTube";
-        return (
-          '<li class="nav-yt-row">' +
-          '<button class="nav-item" type="button" data-action="open-yt-playlist" data-id="' +
-          U.esc(item.id) +
-          '" title="' +
-          U.esc(title) +
-          '">' +
-          icon("playlist") +
-          "<span>" +
-          U.esc(title) +
-          "</span>" +
-          (count > 0 ? '<span class="nav-item__badge">' + count + "</span>" : "") +
-          "</button>" +
-          '<button class="icon-btn icon-btn--tiny nav-yt-row__more" type="button" data-action="yt-playlist-menu" data-id="' +
-          U.esc(item.id) +
-          '" title="Opsi playlist ' +
-          U.esc(title) +
-          '" aria-label="Opsi playlist ' +
-          U.esc(title) +
-          '">' +
-          icon("more") +
-          "</button>" +
-          "</li>"
-        );
-      })
-      .join("");
+    els.sidebarPickYouTube.hidden = !status.connected;
   }
 
   async function openYouTubePlaylistPicker() {
@@ -5810,25 +5801,74 @@
     body.className = "yt-picker";
     body.innerHTML = '<div class="playlist-import__status">Memuat daftar playlist akun YouTube…</div>';
 
-    let selectedSet = new Set(AM.Account.getSelectedPlaylistIds() || []);
+    const initialIds = new Set(AM.Account.getSelectedPlaylistIds() || []);
     let playlists = [];
+    let saving = false;
+
+    function syncInitialFromLibrary(list) {
+      (list || []).forEach(function (item) {
+        if (
+          item &&
+          item.id &&
+          typeof AM.Account.findLocalPlaylistForYouTube === "function" &&
+          AM.Account.findLocalPlaylistForYouTube(item.id)
+        ) {
+          initialIds.add(item.id);
+        }
+      });
+    }
 
     const footer = document.createElement("div");
     footer.className = "inline-actions";
-    const cancelBtn = UI.makeButton("Batal", { onClick: () => modal.close() });
-    const saveBtn = UI.makeButton("Simpan pilihan", {
+    const cancelBtn = UI.makeButton("Batal", {
+      onClick: () => {
+        if (!saving) modal.close();
+      }
+    });
+    const saveBtn = UI.makeButton("Impor ke Playlist", {
       primary: true,
       icon: "check",
       disabled: true,
-      onClick: () => {
-        AM.Account.setSelectedPlaylistIds(Array.from(selectedSet));
-        modal.close();
-        toast(
-          selectedSet.size
-            ? selectedSet.size + " playlist YouTube ditampilkan di sidebar."
-            : "Daftar playlist YouTube di sidebar dikosongkan.",
-          { type: "success" }
-        );
+      onClick: async () => {
+        if (saving) return;
+        saving = true;
+        saveBtn.disabled = true;
+        cancelBtn.disabled = true;
+        body.querySelectorAll("input, button").forEach((el) => {
+          el.disabled = true;
+        });
+        let statusEl = body.querySelector('[data-role="sync-status"]');
+        if (!statusEl) {
+          statusEl = document.createElement("div");
+          statusEl.className = "playlist-import__status";
+          statusEl.setAttribute("data-role", "sync-status");
+          body.appendChild(statusEl);
+        }
+        statusEl.textContent = "Menyinkronkan playlist pilihan ke daftar Playlist…";
+        try {
+          const summary = await AM.Account.applyPlaylistSelection(Array.from(initialIds), function (prog) {
+            statusEl.textContent =
+              "Mengimpor (" + prog.current + "/" + prog.total + "): " + prog.title + "…";
+          });
+          modal.close();
+          if (summary.selected === 0) {
+            toast("Playlist akun YouTube dihapus dari daftar Playlist.");
+          } else {
+            toast(
+              summary.selected + " playlist YouTube siap di daftar Playlist.",
+              { type: "success" }
+            );
+          }
+        } catch (error) {
+          saving = false;
+          saveBtn.disabled = false;
+          cancelBtn.disabled = false;
+          body.querySelectorAll("input, button").forEach((el) => {
+            el.disabled = false;
+          });
+          statusEl.classList.add("playlist-import__status--error");
+          statusEl.textContent = (error && error.message) || "Gagal menyinkronkan playlist YouTube.";
+        }
       }
     });
     footer.appendChild(cancelBtn);
@@ -5837,7 +5877,7 @@
     const modal = UI.openModal({
       eyebrow: "Akun YouTube",
       title: "Pilih playlist YouTube",
-      sub: "Centang playlist yang ingin ditampilkan dan diimpor di sidebar Vinyl.",
+      sub: "Playlist yang dicentang langsung masuk ke daftar Playlist utama beserta lagunya.",
       body,
       footer
     });
@@ -5852,7 +5892,7 @@
       body.innerHTML =
         '<div class="yt-picker__bar">' +
         '<span class="yt-picker__count" data-role="count">' +
-        selectedSet.size +
+        initialIds.size +
         " dari " +
         playlists.length +
         " dipilih</span>" +
@@ -5864,7 +5904,7 @@
         '<div class="yt-picker__list">' +
         playlists
           .map(function (item) {
-            const checked = selectedSet.has(item.id);
+            const checked = initialIds.has(item.id);
             return (
               '<label class="yt-picker__item' +
               (checked ? " is-selected" : "") +
@@ -5893,14 +5933,14 @@
 
       const countEl = body.querySelector('[data-role="count"]');
       const updateCount = () => {
-        if (countEl) countEl.textContent = selectedSet.size + " dari " + playlists.length + " dipilih";
+        if (countEl) countEl.textContent = initialIds.size + " dari " + playlists.length + " dipilih";
       };
 
       body.querySelectorAll(".yt-picker__check").forEach(function (input) {
         input.addEventListener("change", function () {
           const id = input.value;
-          if (input.checked) selectedSet.add(id);
-          else selectedSet.delete(id);
+          if (input.checked) initialIds.add(id);
+          else initialIds.delete(id);
           const row = input.closest(".yt-picker__item");
           if (row) row.classList.toggle("is-selected", input.checked);
           updateCount();
@@ -5911,13 +5951,13 @@
       const clearAll = body.querySelector('[data-role="clear-all"]');
       if (selectAll) {
         selectAll.addEventListener("click", function () {
-          playlists.forEach((item) => selectedSet.add(item.id));
+          playlists.forEach((item) => initialIds.add(item.id));
           renderList();
         });
       }
       if (clearAll) {
         clearAll.addEventListener("click", function () {
-          selectedSet.clear();
+          initialIds.clear();
           renderList();
         });
       }
@@ -5927,10 +5967,12 @@
       const cached = AM.Account.getCachedPlaylists();
       if (cached.length) {
         playlists = cached;
+        syncInitialFromLibrary(playlists);
         renderList();
       }
       playlists = await AM.Account.syncPlaylists();
-      renderList();
+      syncInitialFromLibrary(playlists);
+      if (!saving) renderList();
     } catch (error) {
       if (!playlists.length) {
         body.innerHTML =
@@ -5939,110 +5981,6 @@
           "</div>";
       }
     }
-  }
-
-  function openYouTubePlaylistMenu(ytPlaylistId, anchor) {
-    if (!AM.Account || !ytPlaylistId) return;
-    const item = AM.Account.getCachedPlaylists().find((entry) => entry.id === ytPlaylistId);
-    const title = (item && item.title) || "Playlist YouTube";
-    const ytUrl = (item && item.url) || "https://www.youtube.com/playlist?list=" + encodeURIComponent(ytPlaylistId);
-
-    const items = [
-      {
-        label: "Putar playlist",
-        icon: "play",
-        onSelect: async () => {
-          try {
-            const res = await AM.Account.openAccountPlaylist(ytPlaylistId);
-            if (res && res.playlist) playPlaylist(res.playlist.id, false);
-          } catch (error) {
-            toast((error && error.message) || "Gagal memutar playlist YouTube.", { type: "error" });
-          }
-        }
-      },
-      {
-        label: "Acak playlist",
-        icon: "shuffle",
-        onSelect: async () => {
-          try {
-            const res = await AM.Account.openAccountPlaylist(ytPlaylistId);
-            if (res && res.playlist) playPlaylist(res.playlist.id, true);
-          } catch (error) {
-            toast((error && error.message) || "Gagal memutar playlist YouTube.", { type: "error" });
-          }
-        }
-      },
-      {
-        label: "Tambahkan ke antrean",
-        icon: "list",
-        onSelect: async () => {
-          try {
-            const res = await AM.Account.openAccountPlaylist(ytPlaylistId);
-            const tracks = res && res.playlist ? L.playlistTracks(res.playlist) : [];
-            if (!tracks.length) {
-              toast("Playlist ini masih kosong.", { icon: "info" });
-              return;
-            }
-            const added = P.enqueue(tracks.map((t) => t.id));
-            toast(added + " lagu ditambahkan ke antrean.", { type: "success" });
-          } catch (error) {
-            toast((error && error.message) || "Gagal menambahkan playlist ke antrean.", { type: "error" });
-          }
-        }
-      },
-      "divider",
-      {
-        label: "Segarkan dari YouTube",
-        icon: "repeat",
-        onSelect: async () => {
-          try {
-            const res = await AM.Account.openAccountPlaylist(ytPlaylistId, { refresh: true });
-            if (res && res.playlist) {
-              navigate("/playlist/" + encodeURIComponent(res.playlist.id));
-              toast("Playlist “" + title + "” diperbarui (" + (res.imported || 0) + " lagu).", { type: "success" });
-            }
-          } catch (error) {
-            toast((error && error.message) || "Gagal menyegarkan playlist YouTube.", { type: "error" });
-          }
-        }
-      },
-      {
-        label: "Buka di YouTube",
-        icon: "external",
-        onSelect: () => window.open(ytUrl, "_blank", "noopener,noreferrer")
-      },
-      "divider",
-      {
-        label: "Hapus dari daftar",
-        icon: "trash",
-        danger: true,
-        onSelect: async () => {
-          const ok = await UI.confirm({
-            title: "Hapus playlist dari daftar?",
-            message:
-              "“" +
-              title +
-              "” akan dihapus dari sidebar Vinyl. Playlist asli di akun YouTube kamu tidak akan terhapus.",
-            confirmLabel: "Hapus",
-            danger: true,
-            icon: "trash"
-          });
-          if (!ok) return;
-          const linkedLocalId = AM.Account.getLinkedLocalPlaylistId(ytPlaylistId);
-          await AM.Account.removeAccountPlaylist(ytPlaylistId, { deleteLocal: true });
-          if (
-            linkedLocalId &&
-            state.currentRoute &&
-            state.currentRoute.name === "playlist" &&
-            state.currentRoute.params.key === linkedLocalId
-          ) {
-            navigate("/home", { replace: true });
-          }
-          toast("Playlist dihapus dari daftar.");
-        }
-      }
-    ];
-    UI.contextMenu({ anchor, items });
   }
 
   async function syncYouTubePlaylistsInteractive() {
@@ -6142,6 +6080,7 @@
       return;
     }
     const targetPlaylist = opts.playlistId ? L.getPlaylist(opts.playlistId) : null;
+    const ytConnected = Boolean(AM.Account.getStatus && AM.Account.getStatus().connected);
     const body = document.createElement("form");
     body.className = "form-grid";
     body.innerHTML =
@@ -6149,6 +6088,11 @@
       '<span class="playlist-import__chip">YouTube / YT Music</span>' +
       '<span class="playlist-import__chip">Spotify (Publik)</span>' +
       '<span class="playlist-import__chip">Apple Music (Publik)</span>' +
+      (ytConnected && !targetPlaylist
+        ? '<button class="btn btn--secondary btn--small" type="button" data-role="open-yt-picker" style="margin-left:auto">' +
+          icon("user") +
+          "<span>Pilih dari Akun YouTube</span></button>"
+        : "") +
       "</div>" +
       '<label class="field">' +
       '<span class="field__label">Tautan atau ID playlist</span>' +
@@ -6168,6 +6112,13 @@
     const urlInput = body.querySelector('input[name="url"]');
     const nameInput = body.querySelector('input[name="name"]');
     const statusBox = body.querySelector('[data-role="status"]');
+    const ytPickerBtn = body.querySelector('[data-role="open-yt-picker"]');
+    if (ytPickerBtn) {
+      ytPickerBtn.addEventListener("click", function () {
+        modal.close();
+        openYouTubePlaylistPicker();
+      });
+    }
     let controller = null;
     let busy = false;
 

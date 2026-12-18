@@ -199,8 +199,17 @@
     );
   }
 
+  function playlistSourceName(playlist) {
+    const src = playlist && playlist.source;
+    if (src === "youtube") return "YouTube";
+    if (src === "spotify") return "Spotify";
+    if (src === "apple") return "Apple Music";
+    return "";
+  }
+
   function playlistCard(playlist) {
     const tracks = L.playlistTracks(playlist);
+    const origin = playlistSourceName(playlist);
     return (
       '<article class="card" data-action="open-playlist" data-key="' +
       esc(playlist.id) +
@@ -234,6 +243,7 @@
       "</div>" +
       '<div class="card__sub">' +
       plural(tracks.length, "lagu") +
+      (origin ? " · " + esc(origin) : "") +
       "</div>" +
       "</div>" +
       "</article>"
@@ -821,6 +831,7 @@
 
   function playlistHero(playlist) {
     const tracks = L.playlistTracks(playlist);
+    const origin = playlistSourceName(playlist);
     return (
       '<section class="detail-hero"' +
       artStyle(L.playlistArt(playlist)) +
@@ -831,7 +842,9 @@
       mosaicArt(tracks, playlist.id, playlist.name) +
       "</div>" +
       '<div class="detail-hero__info">' +
-      '<p class="detail-hero__type eyebrow">Playlist</p>' +
+      '<p class="detail-hero__type eyebrow">Playlist' +
+      (origin ? " · " + esc(origin) : "") +
+      "</p>" +
       "<h1>" +
       esc(playlist.name) +
       "</h1>" +

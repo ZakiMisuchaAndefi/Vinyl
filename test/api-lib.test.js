@@ -32,3 +32,42 @@ test("isAllowed hanya menerima HTTPS Google Video", () => {
   assert.equal(lib.isAllowed("bukan-url"), false);
   assert.equal(lib.isAllowed(""), false);
 });
+
+test("rankAudioFormats mengurutkan WebM/Opus lebih dulu dan tetap menyediakan kandidat cadangan", () => {
+  const formats = [
+    {
+      itag: 140,
+      mimeType: 'audio/mp4; codecs="mp4a.40.2"',
+      bitrate: 128000,
+      url: "https://rr1---sn-a.googlevideo.com/videoplayback?itag=140"
+    },
+    {
+      itag: 251,
+      mimeType: 'audio/webm; codecs="opus"',
+      bitrate: 160000,
+      url: "https://rr1---sn-a.googlevideo.com/videoplayback?itag=251"
+    },
+    {
+      itag: 249,
+      mimeType: 'audio/webm; codecs="opus"',
+      bitrate: 50000,
+      url: "https://rr1---sn-a.googlevideo.com/videoplayback?itag=249"
+    },
+    {
+      itag: 999,
+      mimeType: "audio/webm",
+      bitrate: 200000,
+      url: "https://evil.example/audio.webm"
+    }
+  ];
+
+  const high = lib.rankAudioFormats(formats, "high");
+  assert.deepEqual(
+    high.map((f) => f.itag),
+    [251, 249, 140]
+  );
+
+  const low = lib.rankAudioFormats(formats, "low");
+  assert.equal(low[0].itag, 249);
+  assert.equal(low.length, 3);
+});

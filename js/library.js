@@ -256,6 +256,9 @@
         id: playlist.id,
         name: playlist.name || "Playlist tanpa nama",
         description: playlist.description || "",
+        source: cleanPlaylistSource(playlist.source, playlist.description),
+        externalId: cleanPlaylistExternalId(playlist.externalId),
+        externalUrl: cleanPlaylistExternalUrl(playlist.externalUrl),
         trackIds: Array.isArray(playlist.trackIds)
           ? playlist.trackIds.filter((id) => state.trackById.has(id) || state.onlineTracks.has(id))
           : [],
@@ -1363,13 +1366,37 @@
      Playlist
      ------------------------------------------------------------------------ */
 
-  function createPlaylist(name, trackIds, description) {
+  function cleanPlaylistSource(source, description) {
+    const raw = typeof source === "string" ? source.trim().toLowerCase() : "";
+    if (raw === "youtube" || raw === "spotify" || raw === "apple") return raw;
+    const desc = String(description || "");
+    if (/^diimpor dari youtube\b/i.test(desc)) return "youtube";
+    if (/^diimpor dari spotify\b/i.test(desc)) return "spotify";
+    if (/^diimpor dari apple music\b/i.test(desc)) return "apple";
+    return "";
+  }
+
+  function cleanPlaylistExternalId(value) {
+    return typeof value === "string" ? value.trim().slice(0, 180) : "";
+  }
+
+  function cleanPlaylistExternalUrl(value) {
+    const text = typeof value === "string" ? value.trim() : "";
+    return /^https?:\/\//i.test(text) && text.length <= 2048 ? text : "";
+  }
+
+  function createPlaylist(name, trackIds, description, meta) {
     const cleanName = String(name || "").trim() || "Playlist baru";
+    const cleanDesc = String(description || "").trim();
+    const extra = meta && typeof meta === "object" ? meta : {};
     const now = Date.now();
     const playlist = {
       id: U.uid("pl"),
       name: cleanName,
-      description: String(description || "").trim(),
+      description: cleanDesc,
+      source: cleanPlaylistSource(extra.source, cleanDesc),
+      externalId: cleanPlaylistExternalId(extra.externalId),
+      externalUrl: cleanPlaylistExternalUrl(extra.externalUrl),
       trackIds: Array.from(new Set(trackIds || [])).filter(hasValidTrackId),
       createdAt: now,
       updatedAt: now
@@ -1390,6 +1417,15 @@
       if (name) playlist.name = name;
     }
     if (typeof patch.description === "string") playlist.description = patch.description.trim();
+    if (patch.source !== undefined) {
+      playlist.source = cleanPlaylistSource(patch.source, playlist.description);
+    }
+    if (patch.externalId !== undefined) {
+      playlist.externalId = cleanPlaylistExternalId(patch.externalId);
+    }
+    if (patch.externalUrl !== undefined) {
+      playlist.externalUrl = cleanPlaylistExternalUrl(patch.externalUrl);
+    }
     let removedOnline = [];
     if (Array.isArray(patch.trackIds)) {
       const previous = playlist.trackIds.slice();
@@ -1580,6 +1616,9 @@
         id: playlist.id,
         name: playlist.name,
         description: playlist.description || "",
+        source: playlist.source || "",
+        externalId: playlist.externalId || "",
+        externalUrl: playlist.externalUrl || "",
         trackIds: Array.isArray(playlist.trackIds) ? playlist.trackIds.slice() : [],
         createdAt: Number(playlist.createdAt) || 0,
         updatedAt: Number(playlist.updatedAt) || 0
@@ -1722,6 +1761,9 @@
       if (existing) {
         existing.trackIds = Array.from(new Set(existing.trackIds.concat(ids)));
         existing.description = existing.description || String(raw.description || "").trim();
+        existing.source = existing.source || cleanPlaylistSource(raw.source, existing.description);
+        existing.externalId = existing.externalId || cleanPlaylistExternalId(raw.externalId);
+        existing.externalUrl = existing.externalUrl || cleanPlaylistExternalUrl(raw.externalUrl);
         existing.updatedAt = Math.max(
           Number(existing.updatedAt) || 0,
           Number(raw.updatedAt) || 0,
@@ -1731,10 +1773,14 @@
         summary.mergedPlaylists += 1;
         return;
       }
+      const desc = String(raw.description || "").trim();
       const playlist = {
         id: raw.id,
         name: String(raw.name || "Playlist tanpa nama").trim() || "Playlist tanpa nama",
-        description: String(raw.description || "").trim(),
+        description: desc,
+        source: cleanPlaylistSource(raw.source, desc),
+        externalId: cleanPlaylistExternalId(raw.externalId),
+        externalUrl: cleanPlaylistExternalUrl(raw.externalUrl),
         trackIds: Array.from(new Set(ids)),
         createdAt: Number(raw.createdAt) || now,
         updatedAt: Number(raw.updatedAt) || now
