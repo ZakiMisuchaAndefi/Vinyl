@@ -30,7 +30,12 @@
 > [!NOTE]
 > Build macOS belum ditandatangani Apple. Kalau macOS bilang aplikasinya rusak, jalankan ini sekali: `xattr -dr com.apple.quarantine /Applications/Vinyl.app`
 
-<img src="docs/preview-home.png" alt="Beranda Vinyl" />
+## Tampilan (Material 3 Expressive · Denia Palette)
+
+| Mode Gelap (Pure AMOLED) | Mode Terang (Porcelain) |
+| :---: | :---: |
+| <img src="docs/preview-home.png" alt="Beranda Vinyl — AMOLED Dark" /> | <img src="docs/preview-home-light.png" alt="Beranda Vinyl — Light Mode" /> |
+| <img src="docs/preview-lyrics.png" alt="Now Playing & Lirik Sinkron — AMOLED Dark" /> | <img src="docs/preview-lyrics-light.png" alt="Now Playing & Lirik Sinkron — Light Mode" /> |
 
 ## Yang bisa kamu lakuin
 
@@ -40,7 +45,7 @@
 - **Unduh lagu** — FLAC atau audio YouTube langsung dari browser, tanpa `ffmpeg`.
 - **Perpustakaan sendiri** — impor MP3, FLAC, M4A, WAV, atau OGG; metadata dan sampul dibaca otomatis dan disimpan lokal.
 - **Radio otomatis** — antrean lanjut sendiri kayak autoplay, tapi nggak ngasal.
-- **Pemutar lengkap** — tema gelap AMOLED/terang, panel lirik, timer tidur, antrean, acak, ulangi, dan pintasan keyboard.
+- **Pemutar lengkap** — tema **Material 3 Expressive** (mode gelap Pure AMOLED & mode terang Porcelain dengan transisi halus), panel lirik *progressive blur*, timer tidur, antrean melayang, acak, ulangi, dan pintasan keyboard.
 - **Desktop offline-friendly** — perpustakaan, pengaturan, dan tampilan tetap jalan tanpa internet; streaming saja yang butuh koneksi.
 
 ## Jalanin sendiri
