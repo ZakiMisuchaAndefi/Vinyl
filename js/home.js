@@ -18,7 +18,7 @@
     { key: "galau", title: "Lagu galau", query: "lagu galau indonesia populer", icon: "heart" },
     { key: "akustik", title: "Akustik santai", query: "lagu akustik indonesia santai", icon: "music" },
     { key: "nostalgia", title: "Nostalgia 80–90an", query: "lagu indonesia 90an populer", icon: "clock" },
-    { key: "koplo", title: "Dangdut koplo", query: "dangdut koplo populer", icon: "radio" },
+    { key: "jpop", title: "J-Pop & Anime", query: "jpop anime hits popular", icon: "radio" },
     { key: "internasional", title: "Pop internasional", query: "top pop hits", icon: "globe" }
   ];
 

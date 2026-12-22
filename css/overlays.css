@@ -35,8 +35,8 @@
   flex-direction: column;
   width: min(480px, 100%);
   max-height: min(86vh, 760px);
-  border: 1px solid var(--border);
-  border-radius: 18px;
+  border: 0;
+  border-radius: 28px;
   background: var(--modal-bg);
   box-shadow: var(--shadow-lg);
   overflow: hidden;

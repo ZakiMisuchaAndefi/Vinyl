@@ -2780,51 +2780,57 @@
 
 .page--panel {
   width: 100%;
-  max-width: 1200px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 32px;
-  border: 1px solid var(--border-glass);
+  padding: 32px 34px 36px;
+  border: 0;
   border-radius: var(--radius-panel);
-  background: var(--glass-1);
-  box-shadow: var(--shadow-glass);
+  background: var(--bg-elevated);
+  box-shadow: none;
 }
 
-/* Judul bagian: 12px/600 uppercase, warna 62% (Figma "PICKED FOR YOU"). */
+html:not([data-theme="light"]) .page--panel {
+  background: var(--md-surface-low);
+}
+
+/* Judul bagian: skala Expressive M3. */
 .page--panel .section {
-  margin-top: 20px;
+  margin-top: 24px;
 }
 
 .page--panel .section__head {
-  align-items: center;
-  margin-bottom: 8px;
+  align-items: baseline;
+  margin-bottom: 12px;
 }
 
 .page--panel .section__title {
-  font-family: var(--font-inter);
-  font-size: 12px;
-  line-height: 1.4;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--ink-2);
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  color: var(--md-on-surface);
 }
 
 .page--panel .section__sub {
   margin-top: 4px;
-  font-size: 12px;
-  color: var(--ink-3);
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
 }
 
 .page--panel .section__actions .text-btn {
   padding: 4px 0;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 500;
+  color: var(--md-primary);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .page--panel .section__actions .text-btn:hover {
   background: transparent;
-  color: var(--ink);
+  color: var(--accent-bright);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* -------- Beranda: sapaan -------- */
@@ -2841,17 +2847,18 @@
 }
 
 .home-greeting__title {
-  font-family: var(--font-inter);
-  font-size: 29px;
-  line-height: 1.4;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3vw, 38px);
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  color: var(--md-on-surface);
 }
 
 .home-greeting__sub {
-  color: var(--ink-2);
-  font-size: 13px;
+  margin-top: 6px;
+  color: var(--md-on-surface-variant);
+  font-size: 13.5px;
   line-height: var(--leading);
 }
 
@@ -2861,24 +2868,23 @@
   justify-content: center;
   gap: 8px;
   flex: none;
-  height: 36px;
-  padding: 0 16px;
-  border: 1px solid var(--border-glass);
-  border-radius: var(--radius-sm);
-  background: var(--glass-1);
-  color: var(--ink-2);
-  font-family: var(--font-inter);
-  font-size: 12px;
-  font-weight: 500;
+  height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
-  transition: background var(--speed) var(--ease), color var(--speed) var(--ease),
-    border-color var(--speed) var(--ease);
+  transition: background var(--speed) var(--ease), transform var(--speed) var(--ease-out),
+    opacity var(--speed) var(--ease);
 }
 
 .home-made-for-you:hover {
-  border-color: var(--border-glass-strong);
-  background: var(--pink-soft);
-  color: var(--ink);
+  opacity: 0.92;
+  transform: translateY(-1px);
 }
 
 .home-made-for-you__note {
@@ -2917,48 +2923,96 @@
 
 .page--panel .quick-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: 14px;
   margin-top: 0;
 }
 
 .page--panel .quick-card {
-  height: 76px;
-  padding: 0 16px 0 8px;
-  gap: 16px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: var(--glass-1);
+  height: 72px;
+  padding: 10px 16px 10px 10px;
+  gap: 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--md-surface-container);
+  transition: background var(--speed) var(--ease), border-radius 220ms var(--md-spring-expressive);
 }
 
 .page--panel .quick-card:hover {
-  border-color: var(--border-glass);
-  background: var(--glass-2);
+  border-color: transparent;
+  background: var(--md-surface-high);
+  border-radius: 28px;
   transform: none;
 }
 
 .page--panel .quick-card__art {
-  width: 60px;
-  height: 60px;
-  border-radius: var(--radius-tile);
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+/* Variasi bentuk & tonal container khas Material 3 Expressive */
+.page--panel .quick-card:nth-child(6n + 1) .quick-card__art {
+  border-radius: 50%;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.page--panel .quick-card:nth-child(6n + 2) .quick-card__art {
+  border-radius: 16px;
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+}
+
+.page--panel .quick-card:nth-child(6n + 3) .quick-card__art {
+  border-radius: 22px 8px 22px 8px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.page--panel .quick-card:nth-child(6n + 4) .quick-card__art {
+  border-radius: 14px;
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+}
+
+.page--panel .quick-card:nth-child(6n + 5) .quick-card__art {
+  border-radius: 50%;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.page--panel .quick-card:nth-child(6n + 6) .quick-card__art {
+  border-radius: 8px 22px 8px 22px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.page--panel .quick-card__art .icon {
+  color: inherit;
 }
 
 .page--panel .quick-card__title {
-  font-family: var(--font-inter);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--md-on-surface);
 }
 
 .page--panel .quick-card__play {
-  background: var(--pink-soft);
-  color: var(--ink);
+  background: var(--md-primary);
+  color: var(--md-on-primary);
 }
 
-/* Di tema terang kaca 8% menyatu dengan panel; beri kontras tipis. */
 [data-theme="light"] .page--panel .quick-card {
-  border-color: rgba(0, 0, 0, 0.06);
-  background: rgba(0, 0, 0, 0.035);
+  border-color: transparent;
+  background: var(--md-surface-container);
+}
+
+[data-theme="light"] .page--panel .quick-card:hover {
+  background: var(--md-surface-high);
 }
 
 [data-theme="light"] .page--panel .quick-card:hover {
@@ -3002,23 +3056,23 @@
 }
 
 .page--panel .track-row {
-  min-height: 64px;
-  border-radius: var(--radius-control);
+  min-height: 62px;
+  border-radius: 16px;
 }
 
 .page--panel .track-row.is-current {
-  background: var(--pink-tint);
+  background: var(--md-secondary-container);
 }
 
 .page--panel .track-row.is-current .track-row__name {
-  color: var(--pink);
+  color: var(--md-primary);
 }
 
 .page--panel .track-row__art {
-  border-radius: var(--radius-control);
+  border-radius: 10px;
 }
 
-/* -------- Pencarian (Figma 04 · Search results) -------- */
+/* -------- Pencarian (M3 Expressive Pill Search & Chips) -------- */
 
 .page--panel .search-box {
   max-width: none;
@@ -3029,34 +3083,34 @@
   left: 20px;
   width: 20px;
   height: 20px;
-  color: var(--ink-2);
+  color: var(--md-on-surface-variant);
 }
 
 .page--panel .search-box__input {
-  height: 56px;
+  height: 54px;
   padding: 0 52px 0 54px;
-  border: 1px solid var(--border-glass);
-  border-radius: var(--radius-sm);
-  background: var(--pink-tint);
-  color: var(--ink);
-  font-family: var(--font-inter);
-  font-size: 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--md-surface-container);
+  color: var(--md-on-surface);
+  font-family: var(--font-ui);
+  font-size: 16px;
   font-weight: 500;
 }
 
 .page--panel .search-box__input::placeholder {
-  color: var(--ink-3);
+  color: var(--md-on-surface-variant);
   font-weight: 400;
 }
 
 .page--panel .search-box__input:hover {
-  background: var(--pink-soft);
+  background: var(--md-surface-high);
 }
 
 .page--panel .search-box__input:focus {
-  border-color: var(--border-glass-strong);
-  background: var(--pink-tint);
-  box-shadow: 0 0 0 3px var(--pink-tint);
+  border-color: transparent;
+  background: var(--md-surface-high);
+  box-shadow: 0 0 0 2px var(--md-primary);
 }
 
 .page--panel .search-box__clear {
@@ -3068,16 +3122,16 @@
 }
 
 .search-head__title {
-  font-family: var(--font-inter);
+  font-family: var(--font-display);
   font-size: 29px;
-  line-height: 1.4;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--ink);
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--md-on-surface);
 }
 
 .search-head__sub {
-  color: var(--ink-2);
+  color: var(--md-on-surface-variant);
   font-size: 13px;
   line-height: var(--leading);
 }
@@ -3085,25 +3139,25 @@
 .page--panel .search-chips {
   justify-content: flex-start;
   gap: 8px;
-  margin-top: 20px;
+  margin-top: 16px;
 }
 
 .page--panel .chip {
-  height: 40px;
+  height: 38px;
   padding: 0 18px;
-  border: 1px solid var(--border-glass);
-  border-radius: var(--radius-sm);
-  background: var(--glass-1);
-  color: var(--ink-2);
-  font-family: var(--font-inter);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--md-surface-container);
+  color: var(--md-on-surface-variant);
+  font-family: var(--font-ui);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .page--panel .chip:hover {
-  border-color: var(--border-glass-strong);
-  background: var(--pink-soft);
-  color: var(--ink);
+  border-color: transparent;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
 }
 
 .page--panel .search-results {

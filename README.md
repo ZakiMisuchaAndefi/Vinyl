@@ -3,7 +3,7 @@
 
   <h1>Vinyl</h1>
 
-  <sub>Pemutar musik streaming semi-Apple Music yang tinggal buka, cari, putar. Tanpa akun, tanpa iklan, tanpa drama. Ada versi web, Windows, dan macOS — dan tentu, open source >_<</sub>
+  <sub>Pemutar musik streaming bergaya Material 3 Expressive yang tinggal buka, cari, putar. Tanpa akun, tanpa iklan, tanpa drama. Ada versi web, Windows, dan macOS — dan tentu, open source >_<</sub>
 
   <br /><br />
 

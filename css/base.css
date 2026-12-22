@@ -27,116 +27,135 @@ html {
 :root {
   color-scheme: dark;
 
-  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
-    "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display",
-    "Segoe UI Variable Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text",
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display",
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-inter: var(--font-ui);
 
-  /* AMOLED: latar murni hitam agar piksel OLED mati total. */
-  --bg-app: #000000;
-  --bg-sidebar: #000000;
-  --bg-elevated: #0a0a0c;
-  --bg-elevated-2: #121014;
-  --bg-hover: rgba(255, 255, 255, 0.06);
-  --bg-hover-strong: rgba(255, 255, 255, 0.1);
-  --bg-active: rgba(255, 255, 255, 0.13);
-  --bg-input: rgba(255, 255, 255, 0.07);
-  --bg-input-hover: rgba(255, 255, 255, 0.11);
-  --bg-scrim: rgba(0, 0, 0, 0.68);
+  /* ========================================================================
+     Material 3 Expressive + Denia ("Breakdown" — Pure AMOLED #000000)
+     Seed: Denia Rose (#FFB0CF) • Tertiary: Denia Amethyst (#D0BCFF)
+     ======================================================================== */
+  --md-surface: #000000;
+  --md-surface-low: #0c090d;
+  --md-surface-container: #151016;
+  --md-surface-high: #1f1821;
+  --md-surface-highest: #2a212c;
 
-  /* Teks memakai ink palet Vinyl (putih hangat), bukan abu netral. */
-  --text: #f6eef1;
-  --text-2: rgba(246, 238, 241, 0.62);
-  --text-3: rgba(246, 238, 241, 0.38);
+  --md-primary: #ffb0cf;
+  --md-on-primary: #5c0f31;
+  --md-primary-container: #7c1e47;
+  --md-on-primary-container: #ffd8e6;
+
+  --md-secondary-container: #492a38;
+  --md-on-secondary-container: #ffd8e6;
+
+  --md-tertiary: #d0bcff;
+  --md-on-tertiary: #361e72;
+  --md-tertiary-container: #473282;
+  --md-on-tertiary-container: #eaddff;
+
+  --md-error: #ff899c;
+  --md-error-container: #6b1a2b;
+
+  --md-on-surface: #f4ebf0;
+  --md-on-surface-variant: #c8b4bd;
+  --md-outline-variant: #382b33;
+
+  --md-spring: cubic-bezier(0.2, 0, 0, 1);
+  --md-spring-expressive: cubic-bezier(0.34, 1.35, 0.64, 1);
+
+  /* Pemetaan ke token aplikasi Vinyl */
+  --bg-app: var(--md-surface);
+  --bg-sidebar: var(--md-surface-low);
+  --bg-elevated: var(--md-surface-container);
+  --bg-elevated-2: var(--md-surface-high);
+  --bg-hover: rgba(255, 176, 207, 0.08);
+  --bg-hover-strong: rgba(255, 176, 207, 0.14);
+  --bg-active: var(--md-secondary-container);
+  --bg-input: var(--md-surface-high);
+  --bg-input-hover: var(--md-surface-highest);
+  --bg-scrim: rgba(0, 0, 0, 0.72);
+
+  --text: var(--md-on-surface);
+  --text-2: var(--md-on-surface-variant);
+  --text-3: rgba(200, 180, 189, 0.56);
   --text-inverse: #ffffff;
 
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.17);
-  --divider: rgba(255, 255, 255, 0.07);
+  --border: rgba(255, 176, 207, 0.08);
+  --border-strong: var(--md-outline-variant);
+  --divider: rgba(255, 176, 207, 0.1);
 
-  /* Aksen memakai pink palet Vinyl; teks di atasnya selalu ink gelap. */
-  --accent: #f29bbb;
-  --accent-bright: #f7bed3;
-  --accent-soft: rgba(242, 155, 187, 0.18);
-  --accent-text: #f29bbb;
-  --on-accent: #141014;
+  --accent: var(--md-primary);
+  --accent-bright: #ffd8e6;
+  --accent-soft: var(--md-secondary-container);
+  --accent-text: var(--md-primary);
+  --on-accent: var(--md-on-primary);
 
-  --player-bg: rgba(10, 10, 12, 0.92);
-  --player-border: rgba(255, 255, 255, 0.08);
-  --topbar-bg: rgba(0, 0, 0, 0.68);
-  --modal-bg: #0a0a0c;
-  --menu-bg: rgba(10, 10, 12, 0.98);
-  --toast-bg: rgba(20, 16, 22, 0.98);
+  --player-bg: var(--md-surface-high);
+  --player-border: transparent;
+  --topbar-bg: rgba(0, 0, 0, 0.86);
+  --modal-bg: var(--md-surface-container);
+  --menu-bg: var(--md-surface-high);
+  --toast-bg: var(--md-surface-highest);
 
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.22);
-  --shadow-md: 0 14px 38px rgba(0, 0, 0, 0.36);
-  --shadow-lg: 0 30px 90px rgba(0, 0, 0, 0.56);
-  --art-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.6);
+  --art-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
 
-  --radius-xs: 5px;
-  --radius-sm: 8px;
-  --radius-md: 11px;
-  --radius-lg: 16px;
-  --radius-xl: 22px;
-  --radius-pill: 999px;
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-pill: 9999px;
 
-  /* Lebar kolom = panel 260 + margin 12 kiri/kanan (Figma: sidebar 260). */
-  --sidebar-width: 284px;
+  --sidebar-width: 268px;
   --player-height: 92px;
   --topbar-height: 64px;
-  --content-max: 1560px;
+  --content-max: 1480px;
 
-  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --speed: 180ms;
+  --ease: var(--md-spring);
+  --ease-out: var(--md-spring-expressive);
+  --speed: 200ms;
 
-  --scrollbar-thumb: rgba(255, 255, 255, 0.2);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.32);
+  --scrollbar-thumb: rgba(255, 176, 207, 0.2);
+  --scrollbar-thumb-hover: rgba(255, 176, 207, 0.36);
 
   --hero-fade: #000000;
-  --glass: rgba(255, 255, 255, 0.05);
-  --glass-border: rgba(255, 255, 255, 0.09);
+  --glass: rgba(255, 176, 207, 0.05);
+  --glass-border: rgba(255, 176, 207, 0.1);
 
-  /* ------------------------------------------------------------------------
-     Token desain "Vinyl" — dipakai bertahap per bagian.
-     Belum mengubah token lama agar bagian lain tidak ikut berubah.
-     ------------------------------------------------------------------------ */
+  /* Token kompatibilitas Vinyl */
+  --ink: var(--md-on-surface);
+  --ink-2: var(--md-on-surface-variant);
+  --ink-3: rgba(200, 180, 189, 0.56);
+  --pink: var(--md-primary);
+  --pink-soft: var(--md-secondary-container);
+  --pink-tint: transparent;
+  --pink-tile: var(--md-primary-container);
+  --icy: var(--md-tertiary);
+  --icy-tint: transparent;
+  --surface: var(--md-surface);
+  --surface-deep: var(--md-surface-low);
 
-  --font-inter: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
-
-  --ink: #f6eef1;
-  --ink-2: rgba(246, 238, 241, 0.62);
-  --ink-3: rgba(246, 238, 241, 0.38);
-  --pink: #f29bbb;
-  --pink-soft: rgba(242, 155, 187, 0.18);
-  --pink-tint: rgba(242, 160, 190, 0.12);
-  /* Ubin logo di Figma: pink 12% (242, 155, 187), bukan pink ambient. */
-  --pink-tile: rgba(242, 155, 187, 0.12);
-  --icy: #a9d3f0;
-  --icy-tint: rgba(169, 211, 240, 0.06);
-  --surface: #000000;
-  --surface-deep: #0a0a0c;
-
-  --glass-1: rgba(255, 255, 255, 0.06);
-  --glass-2: rgba(255, 255, 255, 0.1);
-  --border-glass: rgba(255, 255, 255, 0.1);
-  --border-glass-strong: rgba(255, 255, 255, 0.14);
+  --glass-1: var(--md-surface-container);
+  --glass-2: var(--md-surface-high);
+  --border-glass: rgba(255, 176, 207, 0.09);
+  --border-glass-strong: var(--md-outline-variant);
   --glass-blur: 16px;
-  --shadow-glass: 0 6px 16px rgba(0, 0, 0, 0.16);
-  /* Tirai gelap di bawah kaca pill: meredam konten terang di belakangnya.
-     Tanpa backdrop-filter, tirai harus cukup pekat agar sampul di belakang
-     tidak ikut terbaca menembus pill. */
-  --pill-scrim: rgba(23, 18, 26, 0.96);
-  /* Hover di balik kaca: lapisan putih tipis agar tetap terlihat di atas hitam. */
-  --surface-hover: rgba(255, 255, 255, 0.07);
+  --shadow-glass: 0 8px 28px rgba(0, 0, 0, 0.52);
+  --pill-scrim: var(--md-surface-high);
+  --surface-hover: rgba(255, 176, 207, 0.08);
 
-  --np-seek-buffer: rgba(255, 255, 255, 0.24);
+  --np-seek-buffer: rgba(255, 176, 207, 0.24);
 
-  --radius-control: 6px;
-  --radius-tile: 10px;
-  --radius-bar: 12px;
-  --radius-panel: 14px;
+  --radius-control: 9999px;
+  --radius-tile: 14px;
+  --radius-bar: 28px;
+  --radius-panel: 28px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -149,85 +168,107 @@ html {
   --text-micro: 10px;
   --text-sm: 11px;
   --text-md: 12px;
-  --text-base: 13px;
-  --text-brand: 22px;
-  --leading: 1.4;
+  --text-base: 13.5px;
+  --text-brand: 20px;
+  --leading: 1.42;
 }
 
-/* Token tema terang hanya untuk root. Tanpa :root, blok ini ikut mengenai
-   elemen yang memakai atribut data-theme (mis. tombol pilihan tema di
-   Pengaturan) dan mewarisi token tema yang salah. */
+/* Token tema terang Material 3 Expressive + Denia ("Stagecraft" — Porcelain) */
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --bg-app: #f4f4f7;
-  --bg-sidebar: #eeeef3;
-  --bg-elevated: #ffffff;
-  --bg-elevated-2: #f0f0f3;
-  --bg-hover: rgba(0, 0, 0, 0.045);
-  --bg-hover-strong: rgba(0, 0, 0, 0.075);
-  --bg-active: rgba(0, 0, 0, 0.09);
-  --bg-input: rgba(0, 0, 0, 0.06);
-  --bg-input-hover: rgba(0, 0, 0, 0.09);
-  --bg-scrim: rgba(0, 0, 0, 0.35);
+  --md-surface: #fff7fa;
+  --md-surface-low: #fceef4;
+  --md-surface-container: #f7e4ec;
+  --md-surface-high: #f1d8e3;
+  --md-surface-highest: #ebd0dc;
 
-  --text: #1d1d1f;
-  --text-2: rgba(29, 29, 31, 0.64);
-  --text-3: rgba(29, 29, 31, 0.45);
+  --md-primary: #b8235b;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #ffd8e6;
+  --md-on-primary-container: #3e001d;
+
+  --md-secondary-container: #f5d6e3;
+  --md-on-secondary-container: #351422;
+
+  --md-tertiary: #6749d6;
+  --md-on-tertiary: #ffffff;
+  --md-tertiary-container: #eaddff;
+  --md-on-tertiary-container: #22005d;
+
+  --md-error: #c82d41;
+  --md-error-container: #ffdadc;
+
+  --md-on-surface: #20191c;
+  --md-on-surface-variant: #53424a;
+  --md-outline-variant: #dec7d0;
+
+  --bg-app: var(--md-surface);
+  --bg-sidebar: var(--md-surface-low);
+  --bg-elevated: #ffffff;
+  --bg-elevated-2: var(--md-surface-container);
+  --bg-hover: rgba(184, 35, 91, 0.06);
+  --bg-hover-strong: rgba(184, 35, 91, 0.11);
+  --bg-active: var(--md-secondary-container);
+  --bg-input: var(--md-surface-container);
+  --bg-input-hover: var(--md-surface-high);
+  --bg-scrim: rgba(32, 25, 28, 0.42);
+
+  --text: var(--md-on-surface);
+  --text-2: var(--md-on-surface-variant);
+  --text-3: rgba(83, 66, 74, 0.62);
   --text-inverse: #ffffff;
 
-  --border: rgba(0, 0, 0, 0.08);
-  --border-strong: rgba(0, 0, 0, 0.15);
-  --divider: rgba(0, 0, 0, 0.07);
+  --border: rgba(83, 66, 74, 0.1);
+  --border-strong: var(--md-outline-variant);
+  --divider: rgba(83, 66, 74, 0.1);
 
-  /* Aksen memakai pink palet Vinyl versi tema terang. */
-  --accent: #c92a68;
-  --accent-bright: #a81f55;
-  --accent-soft: rgba(201, 42, 104, 0.12);
-  --accent-text: #a81f55;
-  --on-accent: #ffffff;
+  --accent: var(--md-primary);
+  --accent-bright: #9c1a4b;
+  --accent-soft: var(--md-primary-container);
+  --accent-text: var(--md-primary);
+  --on-accent: var(--md-on-primary);
 
-  --player-bg: rgba(252, 252, 253, 0.92);
-  --player-border: rgba(0, 0, 0, 0.08);
-  --topbar-bg: rgba(255, 255, 255, 0.74);
+  --player-bg: var(--md-surface-container);
+  --player-border: transparent;
+  --topbar-bg: rgba(255, 247, 250, 0.9);
   --modal-bg: #ffffff;
-  --menu-bg: rgba(255, 255, 255, 0.99);
-  --toast-bg: rgba(20, 16, 22, 0.96);
+  --menu-bg: #ffffff;
+  --toast-bg: #2a1d24;
 
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.08);
-  --shadow-md: 0 16px 44px rgba(0, 0, 0, 0.14);
-  --shadow-lg: 0 30px 90px rgba(0, 0, 0, 0.2);
-  --art-shadow: 0 14px 34px rgba(0, 0, 0, 0.18);
+  --shadow-sm: 0 2px 10px rgba(62, 0, 29, 0.06);
+  --shadow-md: 0 12px 32px rgba(62, 0, 29, 0.1);
+  --shadow-lg: 0 24px 64px rgba(62, 0, 29, 0.16);
+  --art-shadow: 0 10px 26px rgba(62, 0, 29, 0.14);
 
-  --scrollbar-thumb: rgba(0, 0, 0, 0.18);
-  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.3);
+  --scrollbar-thumb: rgba(184, 35, 91, 0.22);
+  --scrollbar-thumb-hover: rgba(184, 35, 91, 0.38);
 
-  --hero-fade: #f4f4f7;
-  --glass: rgba(255, 255, 255, 0.16);
-  --glass-border: rgba(255, 255, 255, 0.28);
+  --hero-fade: var(--md-surface);
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(83, 66, 74, 0.1);
   --toast-text: #ffffff;
 
-  /* Token "Vinyl" untuk tema terang (kontras disesuaikan). */
-  --ink: #1d1d1f;
-  --ink-2: rgba(29, 29, 31, 0.64);
-  --ink-3: rgba(29, 29, 31, 0.4);
-  --pink: #c92a68;
-  --pink-soft: rgba(242, 155, 187, 0.32);
-  --pink-tint: rgba(242, 160, 190, 0.24);
-  --pink-tile: rgba(242, 155, 187, 0.24);
-  --icy: #2f6f9e;
-  --icy-tint: rgba(169, 211, 240, 0.3);
-  --surface: #f4f4f7;
+  --ink: var(--md-on-surface);
+  --ink-2: var(--md-on-surface-variant);
+  --ink-3: rgba(83, 66, 74, 0.62);
+  --pink: var(--md-primary);
+  --pink-soft: var(--md-primary-container);
+  --pink-tint: transparent;
+  --pink-tile: var(--md-primary-container);
+  --icy: var(--md-tertiary);
+  --icy-tint: transparent;
+  --surface: var(--md-surface);
   --surface-deep: #ffffff;
-  --glass-1: rgba(255, 255, 255, 0.62);
-  --glass-2: rgba(255, 255, 255, 0.8);
-  --border-glass: rgba(0, 0, 0, 0.07);
-  --border-glass-strong: rgba(0, 0, 0, 0.11);
-  --shadow-glass: 0 6px 16px rgba(0, 0, 0, 0.08);
-  --pill-scrim: rgba(255, 255, 255, 0.35);
-  --surface-hover: rgba(0, 0, 0, 0.08);
+  --glass-1: var(--md-surface-container);
+  --glass-2: var(--md-surface-high);
+  --border-glass: rgba(83, 66, 74, 0.08);
+  --border-glass-strong: var(--md-outline-variant);
+  --shadow-glass: 0 6px 24px rgba(62, 0, 29, 0.1);
+  --pill-scrim: var(--md-surface-container);
+  --surface-hover: rgba(184, 35, 91, 0.07);
 
-  --np-seek-buffer: rgba(0, 0, 0, 0.18);
+  --np-seek-buffer: rgba(184, 35, 91, 0.18);
 }
 
 html,
@@ -409,19 +450,21 @@ a {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 38px;
-  padding: 0 18px;
+  height: 40px;
+  padding: 0 20px;
   border-radius: var(--radius-pill);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
   letter-spacing: -0.01em;
   white-space: nowrap;
-  transition: background var(--speed) var(--ease), transform var(--speed) var(--ease),
-    opacity var(--speed) var(--ease), color var(--speed) var(--ease);
+  transition: background var(--speed) var(--ease), transform var(--speed) var(--ease-out),
+    border-radius var(--speed) var(--ease), opacity var(--speed) var(--ease),
+    color var(--speed) var(--ease);
 }
 
 .btn:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
+  border-radius: 14px;
 }
 
 .btn .icon {
@@ -430,8 +473,8 @@ a {
 }
 
 .btn--primary {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--md-primary);
+  color: var(--md-on-primary);
 }
 
 .btn--primary:hover {
@@ -439,28 +482,29 @@ a {
 }
 
 .btn--secondary {
-  background: var(--bg-hover-strong);
-  color: var(--text);
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
 }
 
 .btn--secondary:hover {
-  background: var(--bg-active);
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
 }
 
 .btn--ghost {
   background: transparent;
-  color: var(--text-2);
-  border: 1px solid var(--border-strong);
+  color: var(--md-on-surface-variant);
+  border: 1px solid var(--md-outline-variant);
 }
 
 .btn--ghost:hover {
   background: var(--bg-hover);
-  color: var(--text);
+  color: var(--md-on-surface);
 }
 
 .btn--small {
-  height: 32px;
-  padding: 0 14px;
+  height: 36px;
+  padding: 0 16px;
   font-size: 13px;
 }
 
@@ -710,6 +754,54 @@ mark {
 @keyframes pop-in {
   from { opacity: 0; transform: translateY(6px) scale(0.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes m3-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes m3-section-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Transisi Dark <-> Light mode mulus via GPU View Transitions API */
+html.is-theme-vt *,
+html.is-theme-vt *::before,
+html.is-theme-vt *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 360ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Fallback browser tanpa View Transitions API */
+html.is-theme-switching,
+html.is-theme-switching *,
+html.is-theme-switching *::before,
+html.is-theme-switching *::after {
+  transition:
+    background-color 320ms var(--md-spring),
+    color 320ms var(--md-spring),
+    border-color 320ms var(--md-spring),
+    fill 320ms var(--md-spring),
+    stroke 320ms var(--md-spring) !important;
 }
 
 @keyframes spin {

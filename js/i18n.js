@@ -493,8 +493,8 @@
     "Tambahkan Vinyl ke layar utama. Terbuka layar penuh dan tetap ringan dipakai di ponsel.":
       "Add Vinyl to your home screen. It opens full screen and stays light on phones.",
     "Pasang": "Install",
-    "Pemutar musik streaming bergaya semi-Apple Music di browser. Tanpa akun, lengkap dengan FLAC lossless dan unduhan langsung dari browser.":
-      "A semi-Apple Music style streaming player in the browser. No account, complete with lossless FLAC and direct downloads from the browser.",
+    "Pemutar musik streaming bergaya Material 3 Expressive di browser. Tanpa akun, lengkap dengan FLAC lossless dan unduhan langsung dari browser.":
+      "A Material 3 Expressive streaming music player in the browser. No account, complete with lossless FLAC and direct downloads from the browser.",
     "Pintasan": "Shortcuts",
     "Dibuat dengan HTML, CSS, dan JavaScript murni, ditambah fungsi serverless untuk pencarian dan streaming.":
       "Built with plain HTML, CSS, and JavaScript, plus serverless functions for search and streaming.",
@@ -1016,6 +1016,19 @@
       "The link you opened may no longer exist, or the album/playlist was deleted.",
     "Kembali ke Beranda": "Back to Home",
     "Belum ada apa-apa di sini": "Nothing here yet",
+
+    /* Akun, Impor Playlist & Quick Start */
+    "Akun & Impor Playlist": "Account & Playlist Import",
+    "Impor playlist YouTube, Spotify, Apple Music, dan akun YouTube opsional.":
+      "Import YouTube, Spotify, and Apple Music playlists, plus an optional YouTube account.",
+    "Impor playlist eksternal": "Import external playlist",
+    "Akun YouTube": "YouTube Account",
+    "Terhubung": "Connected",
+    "Rekomendasi harian": "Daily Mix",
+    "Akustik santai": "Chill Acoustic",
+    "Nostalgia 80–90an": "80s–90s Nostalgia",
+    "J-Pop & Anime": "J-Pop & Anime",
+    "Pop internasional": "International Pop",
   };
 
   /* ------------------------------------------------------------------------

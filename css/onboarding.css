@@ -9,29 +9,30 @@ html.has-onboarding body {
 }
 
 .onboarding {
-  --ob-bg: #120d11;
-  --ob-ink: #f6eef1;
-  --ob-ink-2: rgba(246, 238, 241, 0.62);
-  --ob-pink: #f29bbb;
-  --ob-accent-hover: #f7bed3;
-  --ob-on-accent: #120d11;
-  --ob-card: rgba(255, 255, 255, 0.08);
-  --ob-stroke: rgba(255, 255, 255, 0.14);
-  --ob-soft: rgba(255, 255, 255, 0.12);
-  --ob-hover: rgba(255, 255, 255, 0.08);
-  --ob-line: rgba(255, 255, 255, 0.07);
-  --ob-bubble-bg: rgba(255, 255, 255, 0.12);
-  --ob-bubble-stroke: rgba(246, 238, 241, 0.2);
-  --ob-bubble-stroke-strong: rgba(246, 238, 241, 0.28);
-  --ob-dot: rgba(246, 238, 241, 0.38);
-  --ob-field-border: rgba(255, 255, 255, 0.14);
-  --ob-field-bg: rgba(255, 255, 255, 0.12);
-  --ob-field-hover: rgba(255, 255, 255, 0.14);
-  --ob-field-focus: rgba(255, 255, 255, 0.16);
-  --ob-ring: rgba(242, 155, 187, 0.18);
-  --ob-ring-danger: rgba(255, 159, 176, 0.2);
-  --ob-danger: #ff9fb0;
-  --ob-opening-glow: rgba(242, 155, 187, 0.22);
+  /* Material 3 Expressive + Denia ("Breakdown" — Pure AMOLED #000000) */
+  --ob-bg: #000000;
+  --ob-ink: #f4ebf0;
+  --ob-ink-2: #c8b4bd;
+  --ob-pink: #ffb0cf;
+  --ob-accent-hover: #ffd8e6;
+  --ob-on-accent: #5c0f31;
+  --ob-card: #151016;
+  --ob-stroke: rgba(255, 176, 207, 0.1);
+  --ob-soft: #1f1821;
+  --ob-hover: rgba(255, 176, 207, 0.1);
+  --ob-line: rgba(255, 176, 207, 0.09);
+  --ob-bubble-bg: #1f1821;
+  --ob-bubble-stroke: rgba(255, 176, 207, 0.18);
+  --ob-bubble-stroke-strong: rgba(208, 188, 255, 0.28);
+  --ob-dot: #382b33;
+  --ob-field-border: transparent;
+  --ob-field-bg: #1f1821;
+  --ob-field-hover: #2a212c;
+  --ob-field-focus: #2a212c;
+  --ob-ring: rgba(255, 176, 207, 0.28);
+  --ob-ring-danger: rgba(255, 137, 156, 0.28);
+  --ob-danger: #ff899c;
+  --ob-opening-glow: rgba(255, 176, 207, 0.16);
 
   position: fixed;
   inset: 0;
@@ -42,40 +43,38 @@ html.has-onboarding body {
   overflow-y: auto;
   overscroll-behavior: contain;
   background-color: var(--ob-bg);
-  background-image:
-    radial-gradient(120% 80% at 50% -10%, rgba(242, 155, 187, 0.08), transparent 58%),
-    radial-gradient(90% 70% at 100% 100%, rgba(169, 211, 240, 0.05), transparent 62%);
+  background-image: none;
   color: var(--ob-ink);
-  font-family: var(--font-inter);
+  font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   animation: ob-fade-in 300ms var(--ease-out) both;
 }
 
-/* Tema terang menyala mengikuti pilihan di langkah tampilan. */
+/* Tema terang Material 3 Expressive + Denia ("Stagecraft" — Porcelain) */
 .onboarding.is-light {
-  --ob-bg: #f4f4f7;
-  --ob-ink: #1d1d1f;
-  --ob-ink-2: rgba(29, 29, 31, 0.62);
-  --ob-pink: #c92a68;
-  --ob-accent-hover: #a81f55;
+  --ob-bg: #fff7fa;
+  --ob-ink: #20191c;
+  --ob-ink-2: #53424a;
+  --ob-pink: #b8235b;
+  --ob-accent-hover: #9c1a4b;
   --ob-on-accent: #ffffff;
-  --ob-card: rgba(255, 255, 255, 0.76);
-  --ob-stroke: rgba(0, 0, 0, 0.09);
-  --ob-soft: rgba(0, 0, 0, 0.05);
-  --ob-hover: rgba(0, 0, 0, 0.05);
-  --ob-line: rgba(0, 0, 0, 0.08);
-  --ob-bubble-bg: rgba(255, 255, 255, 0.72);
-  --ob-bubble-stroke: rgba(29, 29, 31, 0.14);
-  --ob-bubble-stroke-strong: rgba(29, 29, 31, 0.22);
-  --ob-dot: rgba(29, 29, 31, 0.28);
-  --ob-field-border: rgba(0, 0, 0, 0.12);
-  --ob-field-bg: rgba(255, 255, 255, 0.8);
-  --ob-field-hover: #ffffff;
+  --ob-card: #ffffff;
+  --ob-stroke: rgba(83, 66, 74, 0.08);
+  --ob-soft: #f7e4ec;
+  --ob-hover: rgba(184, 35, 91, 0.08);
+  --ob-line: rgba(83, 66, 74, 0.1);
+  --ob-bubble-bg: #f7e4ec;
+  --ob-bubble-stroke: rgba(184, 35, 91, 0.14);
+  --ob-bubble-stroke-strong: rgba(103, 73, 214, 0.22);
+  --ob-dot: #dec7d0;
+  --ob-field-border: transparent;
+  --ob-field-bg: #f7e4ec;
+  --ob-field-hover: #f1d8e3;
   --ob-field-focus: #ffffff;
-  --ob-ring: rgba(201, 42, 104, 0.16);
-  --ob-ring-danger: rgba(192, 57, 43, 0.16);
-  --ob-danger: #c0392b;
-  --ob-opening-glow: rgba(201, 42, 104, 0.16);
+  --ob-ring: rgba(184, 35, 91, 0.22);
+  --ob-ring-danger: rgba(200, 45, 65, 0.2);
+  --ob-danger: #c82d41;
+  --ob-opening-glow: rgba(184, 35, 91, 0.12);
 }
 
 
@@ -185,18 +184,19 @@ html.has-onboarding body {
   justify-content: center;
   padding: 0 28px;
   border: 0;
-  border-radius: 8px;
-  font-family: var(--font-inter);
-  font-size: 16px;
-  font-weight: 600;
+  border-radius: 9999px;
+  font-family: var(--font-ui);
+  font-size: 15.5px;
+  font-weight: 700;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   transition:
     background var(--speed) var(--ease),
     color var(--speed) var(--ease),
+    border-radius 220ms var(--md-spring-expressive),
     opacity var(--speed) var(--ease),
-    transform var(--speed) var(--ease);
+    transform var(--speed) var(--ease-out);
 }
 
 .ob-btn--primary {
@@ -210,7 +210,8 @@ html.has-onboarding body {
 }
 
 .ob-btn--primary:active {
-  transform: scale(0.985);
+  transform: scale(0.96);
+  border-radius: 18px;
 }
 
 .ob-btn--primary:disabled {
@@ -221,8 +222,8 @@ html.has-onboarding body {
 
 .ob-btn--text {
   height: 48px;
-  padding: 0 20px;
-  background: transparent;
+  padding: 0 22px;
+  background: var(--ob-soft);
   color: var(--ob-ink);
 }
 
@@ -233,19 +234,20 @@ html.has-onboarding body {
 .ob-dots {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
   height: 24px;
 }
 
 .ob-dot {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: 9999px;
   background: var(--ob-dot);
-  transition: background var(--speed) var(--ease);
+  transition: width 260ms var(--md-spring-expressive), background var(--speed) var(--ease);
 }
 
 .ob-dot.is-active {
+  width: 28px;
   background: var(--ob-pink);
 }
 
@@ -282,35 +284,36 @@ html.has-onboarding body {
   left: 20px;
   z-index: 2;
   display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--ob-hover);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: var(--ob-soft);
 }
 
 .onboarding__lang-btn {
-  min-width: 42px;
+  min-width: 44px;
   height: 34px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9999px;
   background: transparent;
-  color: var(--ob-ink);
-  font-family: var(--font-inter);
+  color: var(--ob-ink-2);
+  font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.02em;
   cursor: pointer;
-  transition: background 160ms ease, color 160ms ease;
+  transition: background 180ms var(--ease), color 180ms var(--ease);
 }
 
 .onboarding__lang-btn:hover {
   background: var(--ob-hover);
+  color: var(--ob-ink);
 }
 
 .onboarding__lang-btn.is-active {
-  background: var(--ob-ink);
-  color: var(--ob-bg);
+  background: var(--ob-pink);
+  color: var(--ob-on-accent);
 }
 
 /* --------------------------------------------------------------------------
@@ -423,11 +426,11 @@ html.has-onboarding body {
 
 .ob-card {
   background: var(--ob-card);
-  border: 1px solid var(--ob-stroke);
-  border-radius: 0.583em;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  border: 0;
+  border-radius: 28px;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .ob-bubble--corner-1 {
@@ -463,8 +466,8 @@ html.has-onboarding body {
   align-items: center;
   gap: 0.667em;
   height: 3em;
-  padding: 0 1em;
-  border-radius: 0.333em;
+  padding: 0 1.15em;
+  border-radius: 9999px;
   background: var(--ob-soft);
   color: var(--ob-ink-2);
   font-size: 1em;
@@ -824,18 +827,18 @@ html.has-onboarding body {
   display: flex;
   flex-direction: column;
   gap: 0.75em;
-  padding: 0.75em;
-  border: 1px solid var(--ob-stroke);
-  border-radius: 0.5em;
+  padding: 0.85em;
+  border: 2px solid transparent;
+  border-radius: 24px;
   background: var(--ob-card);
-  font-family: var(--font-inter);
+  font-family: var(--font-ui);
   text-align: left;
   cursor: pointer;
   transition:
     border-color var(--speed) var(--ease),
     background var(--speed) var(--ease),
-    box-shadow var(--speed) var(--ease),
-    transform var(--speed) var(--ease);
+    border-radius 220ms var(--md-spring-expressive),
+    transform var(--speed) var(--ease-out);
 }
 
 .ob-theme:hover {
@@ -843,12 +846,12 @@ html.has-onboarding body {
 }
 
 .ob-theme:active {
-  transform: scale(0.99);
+  transform: scale(0.98);
 }
 
 .ob-theme.is-active {
   border-color: var(--ob-pink);
-  box-shadow: 0 0 0 1px var(--ob-pink);
+  box-shadow: none;
 }
 
 .ob-theme__preview {
@@ -856,17 +859,17 @@ html.has-onboarding body {
   flex-direction: column;
   gap: 0.625em;
   padding: 0.9em;
-  border-radius: 0.375em;
+  border-radius: 16px;
 }
 
 .ob-theme__preview--dark {
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: #08070a;
+  border: 1px solid rgba(255, 176, 207, 0.14);
+  background: #000000;
 }
 
 .ob-theme__preview--light {
-  border: 1px solid rgba(23, 18, 26, 0.08);
-  background: #f4f4f7;
+  border: 1px solid rgba(184, 35, 91, 0.12);
+  background: #fff7fa;
 }
 
 .ob-theme__bar {
@@ -973,16 +976,16 @@ html.has-onboarding body {
 
 .ob-name__input {
   width: 100%;
-  height: 64px;
-  padding: 0 24px;
-  border: 1px solid var(--ob-field-border);
-  border-radius: 8px;
+  height: 62px;
+  padding: 0 28px;
+  border: 2px solid transparent;
+  border-radius: 9999px;
   background: var(--ob-field-bg);
   color: var(--ob-ink);
-  font-family: var(--font-inter);
-  font-size: 24px;
-  font-weight: 400;
-  line-height: 1.42;
+  font-family: var(--font-ui);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.4;
   transition:
     border-color var(--speed) var(--ease),
     background var(--speed) var(--ease),

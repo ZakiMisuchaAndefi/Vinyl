@@ -465,19 +465,49 @@
      Tema
      ------------------------------------------------------------------------ */
 
+  let themeSwitchTimer = 0;
+
   function applyTheme(theme, persist) {
     const value = theme === "light" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", value);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", value === "light" ? "#f4f4f7" : "#000000");
-    if (els.themeToggle) {
-      U.setIconIn(els.themeToggle, value === "light" ? "sun" : "moon");
-      const label = value === "light" ? "Ganti ke tema gelap" : "Ganti ke tema terang";
-      els.themeToggle.setAttribute("title", label);
-      els.themeToggle.setAttribute("aria-label", label);
+    const root = document.documentElement;
+    const prev = root.getAttribute("data-theme");
+    const commit = function () {
+      root.setAttribute("data-theme", value);
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", value === "light" ? "#fff7fa" : "#000000");
+      if (els.themeToggle) {
+        U.setIconIn(els.themeToggle, value === "light" ? "sun" : "moon");
+        const label = value === "light" ? "Ganti ke tema gelap" : "Ganti ke tema terang";
+        els.themeToggle.setAttribute("title", label);
+        els.themeToggle.setAttribute("aria-label", label);
+      }
+      if (persist) L.setSetting("theme", value);
+      syncSettingsControls();
+    };
+
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (persist && prev && prev !== value && !reduceMotion) {
+      if (typeof document.startViewTransition === "function") {
+        root.classList.add("is-theme-vt");
+        const vt = document.startViewTransition(commit);
+        vt.finished.finally(function () {
+          root.classList.remove("is-theme-vt");
+        });
+        return;
+      }
+      root.classList.add("is-theme-switching");
+      clearTimeout(themeSwitchTimer);
+      commit();
+      themeSwitchTimer = setTimeout(function () {
+        root.classList.remove("is-theme-switching");
+      }, 360);
+      return;
     }
-    if (persist) L.setSetting("theme", value);
-    syncSettingsControls();
+
+    commit();
   }
 
   function toggleTheme() {
@@ -1502,19 +1532,21 @@
     const online = !!(track && track.online);
     const providerLabel = online ? track.providerLabel || O.providerLabel(track.provider) : "";
 
+    const tr = AM.I18n && typeof AM.I18n.t === "function" ? AM.I18n.t : function (v) { return v; };
+
     if (els.playerTitle) {
-      els.playerTitle.textContent = track ? track.title : "Tidak ada yang diputar";
+      els.playerTitle.textContent = track ? track.title : tr("Tidak ada yang diputar");
       els.playerTitle.disabled = !hasTrack;
-      els.playerTitle.title = track ? "Buka pemutar" : "Buka album";
+      els.playerTitle.title = track ? tr("Buka pemutar") : tr("Buka album");
     }
     if (els.playerArtist) {
-      els.playerArtist.textContent = track ? track.artist : "Pilih lagu dari perpustakaanmu";
+      els.playerArtist.textContent = track ? track.artist : tr("Pilih lagu dari perpustakaanmu");
       els.playerArtist.disabled = !hasTrack;
       els.playerArtist.title = track
         ? online
-          ? "Cari " + track.artist + " di " + providerLabel
-          : "Buka artis " + track.artist
-        : "Buka artis";
+          ? tr("Cari " + track.artist + " di " + providerLabel)
+          : tr("Buka artis " + track.artist)
+        : tr("Buka artis");
     }
     if (els.playerFormat) {
       const format = s.format || null;
@@ -1685,7 +1717,13 @@
       if (els.npBackdrop.getAttribute("src") !== art) els.npBackdrop.src = art;
       els.npBackdrop.alt = "";
     }
-    if (els.npTitle) els.npTitle.textContent = track ? track.title : "Tidak ada yang diputar";
+    if (els.npTitle) {
+      els.npTitle.textContent = track
+        ? track.title
+        : AM.I18n && typeof AM.I18n.t === "function"
+          ? AM.I18n.t("Tidak ada yang diputar")
+          : "Tidak ada yang diputar";
+    }
     if (els.npArtist) {
       const album = track && track.album && track.album !== track.title ? track.album : "";
       els.npArtist.textContent = track
@@ -5513,7 +5551,7 @@
   function settingsAboutHTML() {
     const version = isDesktopApp() && window.vinylDesktop.version ? window.vinylDesktop.version : "1.3.0";
     return (
-      '<div class="settings-row" data-setting="shortcuts"><div class="settings-row__text"><div class="settings-row__title">Vinyl</div><div class="settings-row__sub">Pemutar musik streaming bergaya semi-Apple Music di browser. Tanpa akun, lengkap dengan FLAC lossless dan unduhan langsung dari browser.</div></div>' +
+      '<div class="settings-row" data-setting="shortcuts"><div class="settings-row__text"><div class="settings-row__title">Vinyl</div><div class="settings-row__sub">Pemutar musik streaming bergaya Material 3 Expressive di browser. Tanpa akun, lengkap dengan FLAC lossless dan unduhan langsung dari browser.</div></div>' +
       '<div class="settings-row__action"><button class="text-btn" type="button" data-action="settings-shortcuts">Pintasan</button></div></div>' +
       settingsInstallRow() +
       '<p class="about-line">Dibuat dengan HTML, CSS, dan JavaScript murni, ditambah fungsi serverless untuk pencarian dan streaming. <strong>Space</strong> putar/jeda · <strong>←/→</strong> geser 5 detik · <strong>⌘K/Ctrl K</strong> cari · <strong>M</strong> bisukan · <strong>Q</strong> antrean.</p>' +
