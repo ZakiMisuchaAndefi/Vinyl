@@ -229,13 +229,13 @@
   }
 
   .view {
-    padding: calc(var(--topbar-height) + 14px) 16px 46px;
+    padding: calc(var(--topbar-height) + 12px) 16px calc(var(--player-height) + 24px);
     scrollbar-gutter: auto;
   }
 
-  /* Panel kaca dilepas di ponsel: konten memakai lebar penuh dan tidak
-     terjepit dua lapis padding. */
-  .page--panel {
+  /* Panel dilepas di ponsel: konten memakai lebar penuh di atas latar AMOLED/Porcelain. */
+  .page--panel,
+  html:not([data-theme="light"]) .page--panel {
     padding: 0;
     border: 0;
     border-radius: 0;
