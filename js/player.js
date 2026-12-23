@@ -2651,14 +2651,12 @@
         if (typeof AM.Youtube.formatFor === "function") {
           setFormat(AM.Youtube.formatFor(nextCandidate), trackId);
         }
+        track.audioRetrying = false;
         try {
           await audio.play();
         } catch (error) {
           if (state.loadToken !== token || state.currentId !== trackId) return;
           reportPlayFailure(track, error);
-        }
-        if (state.loadToken === token && state.currentId === trackId) {
-          track.audioRetrying = false;
         }
         return;
       }

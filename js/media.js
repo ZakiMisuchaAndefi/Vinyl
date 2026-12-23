@@ -76,11 +76,11 @@
       host = document.createElement("div");
       host.id = HOST_ID;
       host.setAttribute("aria-hidden", "true");
-      // Tetap punya ukuran nyata agar pemutar YouTube mau berjalan, tetapi
-      // tidak terlihat dan tidak menangkap klik.
+      // Tetap berada di dalam viewport dengan opacity nyaris nol agar Chromium/Edge
+      // tidak memblokir atau men-throttle pemutar iframe yang berada di luar layar.
       host.style.cssText =
-        "position:fixed;left:-10000px;top:0;width:320px;height:180px;" +
-        "overflow:hidden;pointer-events:none;border:0;";
+        "position:fixed;left:0;bottom:0;width:200px;height:112px;" +
+        "opacity:0.001;overflow:hidden;pointer-events:none;border:0;z-index:-1;";
       document.body.appendChild(host);
     }
 
@@ -387,7 +387,11 @@
         .then(() => {
           if (this.loadToken !== token) return;
           this.applyVolume();
-          this.player.cueVideoById({ videoId: id });
+          if (this.pendingPlay && typeof this.player.loadVideoById === "function") {
+            this.player.loadVideoById({ videoId: id });
+          } else {
+            this.player.cueVideoById({ videoId: id });
+          }
           this.afterReady();
           this.schedulePlayRetry(token);
         })
@@ -585,6 +589,9 @@
         /* Abaikan; tetap laporkan error pemutar. */
       }
       this.stopTicker();
+      this.pendingPlay = false;
+      window.clearTimeout(this.playRetryTimer);
+      this.flushPlayWaiters();
       const code = event && event.data;
       const messages = {
         2: "ID video YouTube tidak valid",
