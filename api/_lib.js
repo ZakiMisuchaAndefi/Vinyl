@@ -375,7 +375,7 @@ async function probe(url, userAgent) {
   }
 }
 
-async function resolveWithVisionOs(videoId, mode) {
+async function resolveWithVisionOs(videoId, mode, force) {
   const failures = [];
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -384,7 +384,10 @@ async function resolveWithVisionOs(videoId, mode) {
     }
     let boot = null;
     try {
-      boot = await bootstrap(attempt > 0);
+      // Saat diminta penyegaran paksa (mis. setelah Google Video menjawab 403),
+      // segera ambil sesi visitorData baru alih-alih memakai cache 30 menit
+      // yang mungkin sudah ditandai oleh CDN.
+      boot = await bootstrap(Boolean(force) || attempt > 0);
     } catch (error) {
       failures.push("sesi: " + (error && error.message ? error.message : error));
       continue;
@@ -462,7 +465,7 @@ async function getAudioUrl(id, quality, force) {
   const inflightKey = force ? key + "|force" : key;
   if (audioInflight.has(inflightKey)) return audioInflight.get(inflightKey);
 
-  const task = resolveWithVisionOs(id, mode)
+  const task = resolveWithVisionOs(id, mode, Boolean(force))
     .then((entry) => {
       audioCache.set(key, entry);
       trimAudioCache();

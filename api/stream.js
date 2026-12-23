@@ -47,7 +47,13 @@ module.exports = async (req, res) => {
 
   const target = String(req.query.u || "");
   const videoId = String(req.query.id || "");
-  const forced = req.query.force === "1";
+  const rangeHeader = String(req.headers.range || "").trim();
+  const isInitialRange = !rangeHeader || /^bytes=0-/.test(rangeHeader);
+  // `?force=1` hanya menyegarkan cache pada permintaan potongan awal (byte 0).
+  // Elemen <audio> tetap mengirim `?force=1` di setiap potongan 1 MB berikutnya;
+  // tanpa penjagaan ini setiap potongan akan memukul InnerTube berulang kali
+  // dan memicu 403 dari Google Video.
+  const forced = req.query.force === "1" && isInitialRange;
   const quality = lib.qualityOf(req.query.quality);
   let entry = null;
 
@@ -83,25 +89,36 @@ module.exports = async (req, res) => {
       firstFailure = error;
     }
 
-    // URL cache bisa ditolak lebih awal oleh Google Video (403/404/reset) saat
-    // jaringan atau sesi CDN berubah. Segarkan URL sekali secara transparan.
-    const needsRefresh =
-      videoId &&
-      !forced &&
-      (firstFailure ||
-        (opened &&
-          !opened.invalidRange &&
-          opened.upstream &&
-          !opened.upstream.ok &&
-          opened.upstream.status !== 416));
+    // URL cache bisa ditolak oleh Google Video (403/404/reset) saat sesi
+    // visitorData masuk bucket pembatasan ~1 MB atau jaringan berubah.
+    // Segarkan URL hingga 2 kali secara transparan dengan sesi baru sebelum
+    // mengembalikan error ke pemutar.
+    const isUpstreamError = (state, err) =>
+      Boolean(
+        err ||
+          (state &&
+            !state.invalidRange &&
+            state.upstream &&
+            !state.upstream.ok &&
+            state.upstream.status !== 416)
+      );
 
-    if (needsRefresh) {
-      if (opened && opened.upstream) {
-        await opened.upstream.body?.cancel().catch(() => {});
+    if (videoId && isUpstreamError(opened, firstFailure)) {
+      const maxRefreshes = forced ? 1 : 2;
+      for (let attempt = 0; attempt < maxRefreshes; attempt += 1) {
+        if (opened && opened.upstream) {
+          await opened.upstream.body?.cancel().catch(() => {});
+        }
+        try {
+          entry = await lib.getAudioUrl(videoId, quality, true);
+          opened = await openEntry(entry);
+          firstFailure = null;
+        } catch (error) {
+          firstFailure = error;
+          opened = null;
+        }
+        if (!isUpstreamError(opened, firstFailure)) break;
       }
-      entry = await lib.getAudioUrl(videoId, quality, true);
-      opened = await openEntry(entry);
-      firstFailure = null;
     }
 
     if (firstFailure) throw firstFailure;
