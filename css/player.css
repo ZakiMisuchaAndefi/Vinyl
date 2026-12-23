@@ -1842,6 +1842,7 @@ html:not([data-theme="light"]) .now-playing__lyrics {
 
   .now-playing__head-btn#npLyrics {
     position: absolute;
+    z-index: 20;
     left: 16px;
     right: 16px;
     bottom: max(16px, env(safe-area-inset-bottom));
@@ -1851,6 +1852,7 @@ html:not([data-theme="light"]) .now-playing__lyrics {
     border-radius: 9999px;
     background: var(--md-surface-container);
     color: var(--md-on-surface);
+    pointer-events: auto;
   }
 
   .now-playing__head-btn#npLyrics[aria-pressed="true"] {
@@ -1976,64 +1978,31 @@ html:not([data-theme="light"]) .now-playing__lyrics {
     border-radius: 18px;
   }
 
-  /* Lirik di ponsel: pemutar kompak di atas, lirik penuh di bawahnya. */
+  /* Lirik di ponsel: sembunyikan kartu pemutar di atas, tampilkan lirik penuh. */
   .now-playing--lyrics .now-playing__stage {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    row-gap: 12px;
+    grid-template-rows: minmax(0, 1fr);
+    row-gap: 0;
     column-gap: 0;
     align-items: stretch;
     justify-items: stretch;
-    padding: 0 0 64px;
+    padding: 0 0 68px;
     overflow: hidden;
   }
 
   .now-playing--lyrics .now-playing__main {
-    display: grid;
-    grid-template-columns: 76px minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    column-gap: 14px;
-    row-gap: 10px;
-    align-items: center;
-    width: 100%;
-    max-width: none;
-    height: auto;
-    padding: 14px 16px;
-    border-radius: 24px;
-    transform: none;
-  }
-
-  .now-playing--lyrics .now-playing__art {
-    grid-row: 1 / 3;
-    width: 76px;
-    height: 76px;
-    border-radius: 16px;
-  }
-
-  .now-playing--lyrics .now-playing__details {
-    grid-column: 2;
-    width: 100%;
-    min-height: 0;
-    margin-top: 0;
-    text-align: left;
-  }
-
-  .now-playing--lyrics .now-playing__title {
-    font-size: 16px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: none;
   }
 
   .now-playing--lyrics .now-playing__lyrics {
     display: flex;
-    padding: 14px 18px;
+    padding: 16px 20px;
     border-radius: 24px;
     transform: none;
   }
 
   .now-playing--lyrics .now-playing__lyrics .lyrics-line {
-    font-size: 20px;
+    font-size: 22px;
     padding: 10px 14px;
   }
 
