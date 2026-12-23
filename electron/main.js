@@ -13,7 +13,7 @@
 "use strict";
 
 const path = require("path");
-const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain } = require("electron");
+const { app, BrowserWindow, Menu, shell, dialog, session, ipcMain, nativeTheme } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const { startServer } = require("./server");
 const diagnostics = require("./diagnostics");
@@ -29,6 +29,17 @@ const APP_ID = "id.vinyl.desktop";
 const DISCORD_CLIENT_ID = "1582732290868379781";
 // Beberapa perilaku memang harus berbeda di macOS (menu, tutup jendela).
 const isMac = process.platform === "darwin";
+const TITLEBAR_HEIGHT = 32;
+const TITLEBAR_THEMES = {
+  dark: {
+    backgroundColor: "#000000",
+    overlay: { color: "#000000", symbolColor: "#f4ebf0", height: TITLEBAR_HEIGHT }
+  },
+  light: {
+    backgroundColor: "#fff7fa",
+    overlay: { color: "#fff7fa", symbolColor: "#20191c", height: TITLEBAR_HEIGHT }
+  }
+};
 
 app.setAppUserModelId(APP_ID);
 
@@ -37,10 +48,31 @@ let localServer = null;
 let presence = null;
 let quitting = false;
 let updateReady = false;
+let currentTheme = "dark";
+
+function applyWindowTheme(theme) {
+  const mode = theme === "light" ? "light" : "dark";
+  currentTheme = mode;
+  nativeTheme.themeSource = mode;
+  const spec = TITLEBAR_THEMES[mode];
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.setBackgroundColor(spec.backgroundColor);
+  if (!isMac && typeof mainWindow.setTitleBarOverlay === "function") {
+    try {
+      mainWindow.setTitleBarOverlay(spec.overlay);
+    } catch (error) {
+      /* platform tidak mendukung setTitleBarOverlay */
+    }
+  }
+}
 
 // Versi dibaca preload secara sinkron saat halaman mulai dimuat.
 ipcMain.on("vinyl:info", function (event) {
   event.returnValue = { version: app.getVersion(), platform: process.platform };
+});
+
+ipcMain.on("vinyl:set-theme", function (event, theme) {
+  applyWindowTheme(theme);
 });
 
 // Hanya satu jendela aplikasi. Membuka EXE lagi akan memfokuskan jendela lama.
@@ -126,13 +158,19 @@ function installMenu() {
    -------------------------------------------------------------------------- */
 
 function createWindow() {
+  const themeSpec = TITLEBAR_THEMES[currentTheme] || TITLEBAR_THEMES.dark;
+  nativeTheme.themeSource = currentTheme;
+
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 850,
     minWidth: 960,
     minHeight: 640,
     title: "Vinyl",
-    backgroundColor: "#0b0b0d",
+    backgroundColor: themeSpec.backgroundColor,
+    titleBarStyle: isMac ? "hiddenInset" : "hidden",
+    titleBarOverlay: isMac ? undefined : themeSpec.overlay,
+    trafficLightPosition: isMac ? { x: 12, y: 10 } : undefined,
     show: false,
     autoHideMenuBar: true,
     // Ikon jendela hanya dipakai Windows/Linux; macOS memakai ikon bundel.
@@ -148,6 +186,24 @@ function createWindow() {
   });
 
   installMenu();
+
+  function notifyFullscreen(active) {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send("vinyl:fullscreen-change", !!active);
+  }
+
+  mainWindow.on("enter-full-screen", function () {
+    notifyFullscreen(true);
+  });
+  mainWindow.on("leave-full-screen", function () {
+    notifyFullscreen(false);
+  });
+  mainWindow.on("enter-html-full-screen", function () {
+    notifyFullscreen(true);
+  });
+  mainWindow.on("leave-html-full-screen", function () {
+    notifyFullscreen(false);
+  });
 
   mainWindow.once("ready-to-show", function () {
     if (!mainWindow || mainWindow.isDestroyed()) return;

@@ -277,6 +277,8 @@
     els.menuBtn = $("#menuBtn");
     els.backBtn = $("#backBtn");
     els.forwardBtn = $("#forwardBtn");
+    els.desktopTitlebar = $("#desktopTitlebar");
+    els.desktopTitlebarTitle = $("#desktopTitlebarTitle");
     els.topbar = $(".topbar");
     els.topbarTitle = $("#topbarTitle");
     els.topbarSearch = $("#topbarSearch");
@@ -403,6 +405,7 @@
       });
     }
 
+    initDesktopTitlebar();
     applyTheme(L.getSetting("theme", "dark"), false);
     P.init();
     if (AM.Lossless && typeof AM.Lossless.warm === "function") {
@@ -475,6 +478,9 @@
       root.setAttribute("data-theme", value);
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute("content", value === "light" ? "#fff7fa" : "#000000");
+      if (isDesktopApp() && typeof window.vinylDesktop.setTheme === "function") {
+        window.vinylDesktop.setTheme(value);
+      }
       if (els.themeToggle) {
         U.setIconIn(els.themeToggle, value === "light" ? "sun" : "moon");
         const label = value === "light" ? "Ganti ke tema gelap" : "Ganti ke tema terang";
@@ -533,6 +539,27 @@
   // Aplikasi desktop menyediakan jembatan terbatas lewat electron/preload.js.
   function isDesktopApp() {
     return !!(window.vinylDesktop && window.vinylDesktop.isDesktop);
+  }
+
+  function initDesktopTitlebar() {
+    if (!isDesktopApp()) return;
+    const root = document.documentElement;
+    root.classList.add("is-desktop");
+    if (window.vinylDesktop.platform === "darwin") {
+      root.classList.add("is-desktop-mac");
+    }
+    if (els.desktopTitlebar) {
+      els.desktopTitlebar.hidden = false;
+    }
+    const syncFullscreen = function (active) {
+      root.classList.toggle("is-fullscreen", !!active);
+    };
+    if (typeof window.vinylDesktop.onFullscreenChange === "function") {
+      window.vinylDesktop.onFullscreenChange(syncFullscreen);
+    }
+    document.addEventListener("fullscreenchange", function () {
+      syncFullscreen(!!document.fullscreenElement);
+    });
   }
 
   function desktopPlatformName() {
@@ -1085,6 +1112,9 @@
     const track = P.currentTrack();
     if (track) document.title = track.title + " — " + track.artist + " · Vinyl";
     else document.title = (viewTitleIsUserContent() ? state.viewTitle : T(state.viewTitle)) + " · Vinyl";
+    if (els.desktopTitlebarTitle) {
+      els.desktopTitlebarTitle.textContent = document.title;
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -5549,7 +5579,7 @@
   }
 
   function settingsAboutHTML() {
-    const version = isDesktopApp() && window.vinylDesktop.version ? window.vinylDesktop.version : "1.4.1";
+    const version = isDesktopApp() && window.vinylDesktop.version ? window.vinylDesktop.version : "1.4.2";
     return (
       '<div class="settings-row" data-setting="shortcuts"><div class="settings-row__text"><div class="settings-row__title">Vinyl</div><div class="settings-row__sub">Pemutar musik streaming bergaya Material 3 Expressive di browser. Tanpa akun, lengkap dengan FLAC lossless dan unduhan langsung dari browser.</div></div>' +
       '<div class="settings-row__action"><button class="text-btn" type="button" data-action="settings-shortcuts">Pintasan</button></div></div>' +

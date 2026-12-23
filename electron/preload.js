@@ -25,6 +25,20 @@ contextBridge.exposeInMainWorld("vinylDesktop", {
   version: String(info.version || ""),
   platform: String(info.platform || ""),
 
+  setTheme: function (theme) {
+    ipcRenderer.send("vinyl:set-theme", theme === "light" ? "light" : "dark");
+  },
+  onFullscreenChange: function (callback) {
+    if (typeof callback !== "function") return function () {};
+    const listener = function (event, active) {
+      callback(!!active);
+    };
+    ipcRenderer.on("vinyl:fullscreen-change", listener);
+    return function () {
+      ipcRenderer.removeListener("vinyl:fullscreen-change", listener);
+    };
+  },
+
   checkForUpdates: function () {
     return ipcRenderer.invoke("vinyl:update-check");
   },

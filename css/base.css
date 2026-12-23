@@ -115,6 +115,7 @@ html {
   --sidebar-width: 268px;
   --player-height: 92px;
   --topbar-height: 64px;
+  --titlebar-height: 0px;
   --content-max: 1480px;
 
   --ease: var(--md-spring);
