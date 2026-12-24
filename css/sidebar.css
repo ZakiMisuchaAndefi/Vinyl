@@ -472,8 +472,7 @@
 @media (min-width: 901px) {
   .sidebar {
     align-self: stretch;
-    height: 100vh;
-    height: 100dvh;
+    height: 100%;
     margin: 0;
     border-radius: 0;
   }
@@ -492,7 +491,7 @@
 
 .sidebar-scrim {
   position: fixed;
-  inset: 0;
+  inset: var(--titlebar-height) 0 0 0;
   z-index: 45;
   background: var(--bg-scrim);
   -webkit-backdrop-filter: blur(2px);

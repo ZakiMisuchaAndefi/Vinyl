@@ -103,7 +103,7 @@ html.has-onboarding body {
   gap: clamp(32px, 4vw, 64px);
   width: 100%;
   max-width: 1920px;
-  min-height: 100dvh;
+  min-height: calc(100dvh - var(--titlebar-height));
   padding: clamp(28px, 5.5vh, 120px) clamp(28px, 6.25vw, 120px);
 }
 
@@ -1316,7 +1316,7 @@ html.has-onboarding body {
     justify-content: space-between;
     align-items: stretch;
     gap: 24px;
-    min-height: 100dvh;
+    min-height: calc(100dvh - var(--titlebar-height));
     padding: 24px 24px 32px;
   }
 

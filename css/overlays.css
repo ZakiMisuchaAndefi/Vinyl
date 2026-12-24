@@ -494,7 +494,7 @@
 
 .drop-overlay {
   position: fixed;
-  inset: 0;
+  inset: var(--titlebar-height) 0 0 0;
   z-index: 700;
   display: grid;
   place-items: center;
