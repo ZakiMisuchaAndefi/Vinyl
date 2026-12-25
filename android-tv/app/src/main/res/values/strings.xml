@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vinyl</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_search">Cari</string>
+    <string name="nav_now_playing">Diputar</string>
+    <string name="nav_favorites">Favorit</string>
+    <string name="nav_queue">Antrean</string>
+
+    <string name="home_title">Beranda</string>
+    <string name="home_subtitle">Streaming musik ringan tanpa iklan · FLAC &amp; YouTube</string>
+    <string name="home_recent">Baru Diputar</string>
+    <string name="home_quick_picks">Coba Cari Cepat</string>
+    <string name="home_empty_hint">Belum ada riwayat putar. Pilih saran cepat di atas atau buka menu Cari.</string>
+
+    <string name="search_hint">Ketik judul lagu atau artis…</string>
+    <string name="search_go">Cari</string>
+    <string name="search_voice">Suara</string>
+    <string name="search_empty">Masukkan kata kunci atau tekan Suara di remote untuk mencari lagu.</string>
+    <string name="search_loading">Mencari lagu…</string>
+    <string name="search_no_result">Tidak ada hasil untuk kata kunci tersebut.</string>
+
+    <string name="favorites_title">Favorit</string>
+    <string name="favorites_empty">Belum ada lagu favorit. Tekan tombol Favorit di layar Diputar untuk menyimpan.</string>
+
+    <string name="queue_title">Antrean &amp; Radio</string>
+    <string name="queue_empty">Antrean masih kosong. Putar lagu untuk memulai.</string>
+    <string name="queue_start_radio">Isi Radio Otomatis</string>
+
+    <string name="now_playing_empty">Belum ada lagu yang diputar</string>
+    <string name="lyrics_title">Lirik</string>
+    <string name="lyrics_loading">Mencari lirik di LRCLIB…</string>
+    <string name="lyrics_unavailable">Lirik tidak tersedia untuk lagu ini.</string>
+    <string name="radio_on">Radio: Aktif</string>
+    <string name="radio_off">Radio: Mati</string>
+    <string name="press_back_again">Tekan Kembali sekali lagi untuk keluar</string>
+</resources>

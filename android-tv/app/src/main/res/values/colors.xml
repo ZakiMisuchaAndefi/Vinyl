@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 Expressive + Denia Palette (Pure AMOLED #000000) -->
+    <color name="md_surface">#000000</color>
+    <color name="md_surface_low">#0C090D</color>
+    <color name="md_surface_container">#151016</color>
+    <color name="md_surface_high">#1F1821</color>
+    <color name="md_surface_highest">#2A212C</color>
+
+    <color name="md_primary">#FFB0CF</color>
+    <color name="md_on_primary">#5C0F31</color>
+    <color name="md_primary_container">#7C1E47</color>
+    <color name="md_on_primary_container">#FFD8E6</color>
+
+    <color name="md_secondary_container">#492A38</color>
+    <color name="md_tertiary">#D0BCFF</color>
+    <color name="md_tertiary_container">#473282</color>
+
+    <color name="md_on_surface">#F4EBF0</color>
+    <color name="md_on_surface_variant">#C8B4BD</color>
+    <color name="md_text_muted">#8F7B84</color>
+    <color name="md_outline_variant">#382B33</color>
+</resources>

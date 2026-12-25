@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Pure AMOLED background -->
+    <path
+        android:fillColor="#0C090D"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Subtle accent bar -->
+    <path
+        android:fillColor="#FFB0CF"
+        android:pathData="M0,174h320v6h-320z" />
+    <!-- Vinyl disc icon on left -->
+    <path
+        android:fillColor="#1F1821"
+        android:pathData="M96,42a48,48 0 1,0 0,96a48,48 0 1,0 0,-96z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#382B33"
+        android:strokeWidth="2"
+        android:pathData="M96,54a36,36 0 1,0 0,72a36,36 0 1,0 0,-72z" />
+    <path
+        android:fillColor="#FFB0CF"
+        android:pathData="M96,72a18,18 0 1,0 0,36a18,18 0 1,0 0,-36z" />
+    <path
+        android:fillColor="#0C090D"
+        android:pathData="M96,84a6,6 0 1,0 0,12a6,6 0 1,0 0,-12z" />
+    <!-- Stylized "VINYL" wordmark bars on right -->
+    <path
+        android:fillColor="#F4EBF0"
+        android:pathData="M168,72h8l10,28l10,-28h8l-14,38h-8z" />
+    <path
+        android:fillColor="#F4EBF0"
+        android:pathData="M210,72h8v38h-8z" />
+    <path
+        android:fillColor="#F4EBF0"
+        android:pathData="M226,72h8l16,24v-24h8v38h-8l-16,-24v24h-8z" />
+    <path
+        android:fillColor="#D0BCFF"
+        android:pathData="M266,72h8v30h16v8h-24z" />
+</vector>
