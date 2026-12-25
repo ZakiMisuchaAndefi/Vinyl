@@ -35,7 +35,12 @@ object ImageLoader {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
     }
 
-    fun load(imageView: ImageView, url: String?, targetPx: Int = 256) {
+    fun load(
+        imageView: ImageView,
+        url: String?,
+        targetPx: Int = 256,
+        onLoaded: ((Bitmap) -> Unit)? = null
+    ) {
         activeJobs.remove(imageView)?.cancel()
         if (url.isNullOrBlank()) {
             imageView.setImageResource(R.drawable.ic_vinyl_placeholder)
@@ -46,6 +51,7 @@ object ImageLoader {
         cache.get(cacheKey)?.let { cached ->
             if (!cached.isRecycled) {
                 imageView.setImageBitmap(cached)
+                onLoaded?.invoke(cached)
                 return
             }
         }
@@ -60,6 +66,7 @@ object ImageLoader {
                 withContext(Dispatchers.Main) {
                     if (imageView.tag == cacheKey) {
                         imageView.setImageBitmap(bitmap)
+                        onLoaded?.invoke(bitmap)
                     }
                 }
             }

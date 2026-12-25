@@ -3,213 +3,376 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/md_surface"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:orientation="horizontal"
     android:padding="20dp">
 
-    <!-- Left Navigation Rail (D-Pad friendly) -->
+    <!-- Material 3 Expressive Floating Navigation Rail -->
     <LinearLayout
         android:id="@+id/navRail"
-        android:layout_width="184dp"
+        android:layout_width="214dp"
         android:layout_height="match_parent"
-        android:background="@color/md_surface_low"
+        android:background="@drawable/bg_m3_panel"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:padding="16dp">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <!-- Brand Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginBottom="4dp"
-            android:text="@string/app_name"
-            android:textColor="@color/md_primary"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            android:layout_marginStart="4dp"
+            android:layout_marginBottom="22dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginBottom="20dp"
-            android:text="Android TV"
-            android:textColor="@color/md_text_muted"
-            android:textSize="12sp" />
+            <ImageView
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_launcher_vinyl" />
 
-        <TextView
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/app_name"
+                    android:textColor="@color/md_on_surface"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Material 3 · TV"
+                    android:textColor="@color/md_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Nav Item: Beranda -->
+        <LinearLayout
             android:id="@+id/navHome"
             android:layout_width="match_parent"
             android:layout_height="46dp"
             android:layout_marginBottom="6dp"
-            android:background="@drawable/bg_nav_item"
+            android:background="@drawable/bg_m3_nav_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/nav_home"
-            android:textColor="@color/pill_text_color"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:paddingEnd="14dp">
 
-        <TextView
+            <ImageView
+                android:id="@+id/icNavHome"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_m3_home" />
+
+            <TextView
+                android:id="@+id/txtNavHome"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="@string/nav_home"
+                android:textColor="@color/pill_text_color"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Nav Item: Cari -->
+        <LinearLayout
             android:id="@+id/navSearch"
             android:layout_width="match_parent"
             android:layout_height="46dp"
             android:layout_marginBottom="6dp"
-            android:background="@drawable/bg_nav_item"
+            android:background="@drawable/bg_m3_nav_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/nav_search"
-            android:textColor="@color/pill_text_color"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:paddingEnd="14dp">
 
-        <TextView
+            <ImageView
+                android:id="@+id/icNavSearch"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_m3_search" />
+
+            <TextView
+                android:id="@+id/txtNavSearch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="@string/nav_search"
+                android:textColor="@color/pill_text_color"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Nav Item: Diputar -->
+        <LinearLayout
             android:id="@+id/navNowPlaying"
             android:layout_width="match_parent"
             android:layout_height="46dp"
             android:layout_marginBottom="6dp"
-            android:background="@drawable/bg_nav_item"
+            android:background="@drawable/bg_m3_nav_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/nav_now_playing"
-            android:textColor="@color/pill_text_color"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:paddingEnd="14dp">
 
-        <TextView
+            <ImageView
+                android:id="@+id/icNavPlaying"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_m3_music" />
+
+            <TextView
+                android:id="@+id/txtNavPlaying"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="@string/nav_now_playing"
+                android:textColor="@color/pill_text_color"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Nav Item: Favorit -->
+        <LinearLayout
             android:id="@+id/navFavorites"
             android:layout_width="match_parent"
             android:layout_height="46dp"
             android:layout_marginBottom="6dp"
-            android:background="@drawable/bg_nav_item"
+            android:background="@drawable/bg_m3_nav_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/nav_favorites"
-            android:textColor="@color/pill_text_color"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:paddingEnd="14dp">
 
-        <TextView
+            <ImageView
+                android:id="@+id/icNavFav"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_m3_heart" />
+
+            <TextView
+                android:id="@+id/txtNavFav"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="@string/nav_favorites"
+                android:textColor="@color/pill_text_color"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Nav Item: Antrean -->
+        <LinearLayout
             android:id="@+id/navQueue"
             android:layout_width="match_parent"
             android:layout_height="46dp"
-            android:background="@drawable/bg_nav_item"
+            android:background="@drawable/bg_m3_nav_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:text="@string/nav_queue"
-            android:textColor="@color/pill_text_color"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+            android:paddingEnd="14dp">
+
+            <ImageView
+                android:id="@+id/icNavQueue"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_m3_queue" />
+
+            <TextView
+                android:id="@+id/txtNavQueue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:text="@string/nav_queue"
+                android:textColor="@color/pill_text_color"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <View
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />
 
-        <TextView
+        <!-- Audio Quality Toggle Pill -->
+        <LinearLayout
             android:id="@+id/btnNavQuality"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="42dp"
             android:background="@drawable/bg_focus_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:padding="10dp"
-            android:text="FLAC"
-            android:textColor="@color/pill_text_color"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp">
+
+            <ImageView
+                android:id="@+id/icNavQuality"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_m3_quality" />
+
+            <TextView
+                android:id="@+id/txtNavQuality"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="FLAC"
+                android:textColor="@color/pill_text_color"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Main Right Area -->
+    <!-- Main Content Area -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_marginStart="20dp"
         android:layout_weight="1"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical">
 
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1">
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false">
 
-            <!-- PANEL 1: HOME -->
+            <!-- PANEL 1: HOME (Material 3 Expressive Denia) -->
             <LinearLayout
                 android:id="@+id/panelHome"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:orientation="vertical">
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:orientation="vertical"
+                android:paddingTop="4dp">
+
+                <!-- Greeting Header + Made for you pill -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/txtHomeGreeting"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:letterSpacing="-0.02"
+                            android:text="Selamat malam."
+                            android:textColor="@color/md_on_surface"
+                            android:textSize="32sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/home_subtitle"
+                            android:textColor="@color/md_on_surface_variant"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_m3_badge_amethyst"
+                        android:paddingStart="14dp"
+                        android:paddingTop="7dp"
+                        android:paddingEnd="14dp"
+                        android:paddingBottom="7dp"
+                        android:text="♫  Made for you"
+                        android:textColor="@color/md_tertiary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/home_title"
+                    android:layout_marginBottom="6dp"
+                    android:text="Quick start"
                     android:textColor="@color/md_on_surface"
-                    android:textSize="28sp"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginBottom="16dp"
-                    android:text="@string/home_subtitle"
-                    android:textColor="@color/md_on_surface_variant"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="8dp"
-                    android:text="@string/home_quick_picks"
-                    android:textColor="@color/md_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
+                <!-- 3x2 Tonal Quick Start Grid -->
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/rvQuickPicks"
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginBottom="18dp"
-                    android:clipToPadding="false" />
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never" />
 
+                <!-- Recommended / Recent Album Carousel -->
                 <TextView
+                    android:id="@+id/txtHomeSectionTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="8dp"
-                    android:text="@string/home_recent"
+                    android:text="Rekomendasi untukmu"
                     android:textColor="@color/md_on_surface"
-                    android:textSize="18sp"
+                    android:textSize="17sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/txtHomeEmpty"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/home_empty_hint"
+                    android:layout_marginTop="8dp"
+                    android:text="Memuat rekomendasi musik..."
                     android:textColor="@color/md_text_muted"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:visibility="gone" />
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/rvHomeRecent"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1" />
+                    android:layout_weight="1"
+                    android:clipChildren="false"
+                    android:clipToPadding="false" />
             </LinearLayout>
 
             <!-- PANEL 2: SEARCH -->
@@ -219,6 +382,16 @@
                 android:layout_height="match_parent"
                 android:orientation="vertical"
                 android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:letterSpacing="-0.02"
+                    android:text="@string/nav_search"
+                    android:textColor="@color/md_on_surface"
+                    android:textSize="28sp"
+                    android:textStyle="bold" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -230,50 +403,46 @@
                     <EditText
                         android:id="@+id/edtSearch"
                         android:layout_width="0dp"
-                        android:layout_height="48dp"
+                        android:layout_height="50dp"
                         android:layout_weight="1"
-                        android:background="@drawable/bg_focus_card"
+                        android:background="@drawable/bg_m3_search_bar"
                         android:hint="@string/search_hint"
                         android:imeOptions="actionSearch"
                         android:inputType="text"
                         android:maxLines="1"
-                        android:paddingStart="16dp"
-                        android:paddingEnd="16dp"
+                        android:paddingStart="20dp"
+                        android:paddingEnd="20dp"
                         android:textColor="@color/md_on_surface"
                         android:textColorHint="@color/md_text_muted"
-                        android:textSize="16sp" />
+                        android:textSize="15sp" />
 
                     <TextView
                         android:id="@+id/btnSearchGo"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
+                        android:layout_height="50dp"
                         android:layout_marginStart="10dp"
                         android:background="@drawable/bg_focus_pill"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
-                        android:paddingStart="22dp"
-                        android:paddingEnd="22dp"
+                        android:paddingStart="24dp"
+                        android:paddingEnd="24dp"
                         android:text="@string/search_go"
                         android:textColor="@color/pill_text_color"
                         android:textSize="15sp"
                         android:textStyle="bold" />
 
-                    <TextView
+                    <ImageView
                         android:id="@+id/btnVoiceSearch"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
+                        android:layout_width="50dp"
+                        android:layout_height="50dp"
                         android:layout_marginStart="10dp"
-                        android:background="@drawable/bg_focus_pill"
+                        android:background="@drawable/bg_m3_icon_btn"
                         android:clickable="true"
+                        android:contentDescription="@string/search_voice"
                         android:focusable="true"
-                        android:gravity="center"
-                        android:paddingStart="20dp"
-                        android:paddingEnd="20dp"
-                        android:text="@string/search_voice"
-                        android:textColor="@color/pill_text_color"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
+                        android:padding="13dp"
+                        android:src="@drawable/ic_m3_mic" />
                 </LinearLayout>
 
                 <TextView
@@ -283,7 +452,7 @@
                     android:layout_marginBottom="10dp"
                     android:text="@string/search_empty"
                     android:textColor="@color/md_text_muted"
-                    android:textSize="15sp" />
+                    android:textSize="14sp" />
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/rvSearchResults"
@@ -292,87 +461,129 @@
                     android:layout_weight="1" />
             </LinearLayout>
 
-            <!-- PANEL 3: NOW PLAYING + SYNCED LYRICS -->
+            <!-- PANEL 3: NOW PLAYING + SYNCED LYRICS (Material 3 Expressive + Dynamic Color) -->
             <LinearLayout
                 android:id="@+id/panelNowPlaying"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:orientation="horizontal"
                 android:visibility="gone">
 
-                <!-- Left column: Art, Metadata, Seek, Controls -->
+                <!-- Left Expressive Player Card (Dynamic Ambient Tint) -->
                 <LinearLayout
+                    android:id="@+id/cardNowPlayer"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_weight="1"
+                    android:layout_marginEnd="16dp"
+                    android:layout_weight="0.95"
+                    android:background="@drawable/bg_m3_panel"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
-                    android:paddingEnd="24dp">
+                    android:padding="24dp">
 
                     <ImageView
                         android:id="@+id/imgNowArt"
-                        android:layout_width="220dp"
-                        android:layout_height="220dp"
-                        android:layout_marginTop="8dp"
+                        android:layout_width="228dp"
+                        android:layout_height="228dp"
+                        android:layout_marginTop="4dp"
                         android:contentDescription="@null"
                         android:scaleType="centerCrop"
                         android:src="@drawable/ic_vinyl_placeholder" />
 
-                    <TextView
-                        android:id="@+id/txtNowTitle"
+                    <!-- Title + Artist + Favorite Icon Row -->
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:ellipsize="end"
-                        android:gravity="center"
-                        android:maxLines="2"
-                        android:text="@string/now_playing_empty"
-                        android:textColor="@color/md_on_surface"
-                        android:textSize="22sp"
-                        android:textStyle="bold" />
+                        android:layout_marginTop="20dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                    <TextView
-                        android:id="@+id/txtNowArtist"
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/txtNowTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/now_playing_empty"
+                                android:textColor="@color/md_on_surface"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/txtNowArtist"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:textColor="@color/md_on_surface_variant"
+                                android:textSize="14sp" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:id="@+id/btnFavorite"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="10dp"
+                            android:background="@drawable/bg_m3_icon_btn"
+                            android:clickable="true"
+                            android:contentDescription="@string/nav_favorites"
+                            android:focusable="true"
+                            android:padding="11dp"
+                            android:src="@drawable/ic_m3_heart" />
+                    </LinearLayout>
+
+                    <!-- Amethyst Quality Badge + Status -->
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:ellipsize="end"
-                        android:gravity="center"
-                        android:maxLines="1"
-                        android:textColor="@color/md_on_surface_variant"
-                        android:textSize="15sp" />
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                    <TextView
-                        android:id="@+id/txtNowBadge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:background="@drawable/bg_badge_quality"
-                        android:paddingStart="12dp"
-                        android:paddingTop="4dp"
-                        android:paddingEnd="12dp"
-                        android:paddingBottom="4dp"
-                        android:textColor="@color/md_on_primary_container"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:visibility="invisible" />
+                        <TextView
+                            android:id="@+id/txtNowBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_m3_badge_amethyst"
+                            android:paddingStart="12dp"
+                            android:paddingTop="4dp"
+                            android:paddingEnd="12dp"
+                            android:paddingBottom="4dp"
+                            android:textColor="@color/md_tertiary"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:visibility="invisible" />
 
-                    <TextView
-                        android:id="@+id/txtNowStatus"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center"
-                        android:textColor="@color/md_tertiary"
-                        android:textSize="13sp"
-                        android:visibility="gone" />
+                        <TextView
+                            android:id="@+id/txtNowStatus"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@color/md_primary"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
 
-                    <!-- Progress Bar -->
+                    <!-- Expressive Progress Bar -->
                     <ProgressBar
                         android:id="@+id/progressNow"
                         style="?android:attr/progressBarStyleHorizontal"
                         android:layout_width="match_parent"
-                        android:layout_height="8dp"
+                        android:layout_height="6dp"
                         android:layout_marginTop="16dp"
                         android:max="1000"
                         android:progressDrawable="@drawable/bg_progress_bar" />
@@ -380,7 +591,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="6dp"
                         android:orientation="horizontal">
 
                         <TextView
@@ -390,7 +601,7 @@
                             android:layout_weight="1"
                             android:text="0:00"
                             android:textColor="@color/md_text_muted"
-                            android:textSize="13sp" />
+                            android:textSize="12sp" />
 
                         <TextView
                             android:id="@+id/txtTimeDur"
@@ -398,36 +609,116 @@
                             android:layout_height="wrap_content"
                             android:text="0:00"
                             android:textColor="@color/md_text_muted"
-                            android:textSize="13sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
-                    <!-- Transport Row -->
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+
+                    <!-- Material 3 Expressive Transport Controls (Squircle Play FAB) -->
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
                         android:gravity="center"
                         android:orientation="horizontal">
 
-                        <TextView
+                        <ImageView
+                            android:id="@+id/btnRadioToggle"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_m3_icon_btn"
+                            android:clickable="true"
+                            android:contentDescription="@string/radio_on"
+                            android:focusable="true"
+                            android:padding="11dp"
+                            android:src="@drawable/ic_m3_radio" />
+
+                        <ImageView
                             android:id="@+id/btnPrev"
-                            android:layout_width="wrap_content"
+                            android:layout_width="46dp"
                             android:layout_height="46dp"
-                            android:background="@drawable/bg_focus_pill"
+                            android:layout_marginStart="12dp"
+                            android:background="@drawable/bg_m3_icon_btn"
+                            android:clickable="true"
+                            android:contentDescription="Sebelumnya"
+                            android:focusable="true"
+                            android:padding="11dp"
+                            android:src="@drawable/ic_m3_prev" />
+
+                        <ImageView
+                            android:id="@+id/btnPlayPause"
+                            android:layout_width="64dp"
+                            android:layout_height="64dp"
+                            android:layout_marginStart="16dp"
+                            android:layout_marginEnd="16dp"
+                            android:background="@drawable/bg_m3_fab_play"
+                            android:clickable="true"
+                            android:contentDescription="Putar atau Jeda"
+                            android:focusable="true"
+                            android:padding="16dp"
+                            android:src="@drawable/ic_m3_play"
+                            android:tint="@color/md_on_primary" />
+
+                        <ImageView
+                            android:id="@+id/btnNext"
+                            android:layout_width="46dp"
+                            android:layout_height="46dp"
+                            android:layout_marginEnd="12dp"
+                            android:background="@drawable/bg_m3_icon_btn"
+                            android:clickable="true"
+                            android:contentDescription="Berikutnya"
+                            android:focusable="true"
+                            android:padding="11dp"
+                            android:src="@drawable/ic_m3_next" />
+
+                        <TextView
+                            android:id="@+id/btnFwd"
+                            android:layout_width="44dp"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_m3_icon_btn"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:paddingStart="18dp"
-                            android:paddingEnd="18dp"
-                            android:text="⏮"
+                            android:text="+10"
                             android:textColor="@color/pill_text_color"
-                            android:textSize="18sp" />
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Right Expressive Synced Lyrics Card -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1.25"
+                    android:background="@drawable/bg_m3_panel"
+                    android:orientation="vertical"
+                    android:padding="24dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="♫  Lirik Sinkron"
+                            android:textColor="@color/md_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/btnRew"
                             android:layout_width="wrap_content"
-                            android:layout_height="46dp"
-                            android:layout_marginStart="8dp"
+                            android:layout_height="34dp"
                             android:background="@drawable/bg_focus_pill"
                             android:clickable="true"
                             android:focusable="true"
@@ -436,125 +727,19 @@
                             android:paddingEnd="14dp"
                             android:text="-10s"
                             android:textColor="@color/pill_text_color"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnPlayPause"
-                            android:layout_width="wrap_content"
-                            android:layout_height="52dp"
-                            android:layout_marginStart="10dp"
-                            android:layout_marginEnd="10dp"
-                            android:background="@drawable/bg_focus_pill"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:minWidth="104dp"
-                            android:paddingStart="24dp"
-                            android:paddingEnd="24dp"
-                            android:text="Putar"
-                            android:textColor="@color/pill_text_color"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnFwd"
-                            android:layout_width="wrap_content"
-                            android:layout_height="46dp"
-                            android:layout_marginEnd="8dp"
-                            android:background="@drawable/bg_focus_pill"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingStart="14dp"
-                            android:paddingEnd="14dp"
-                            android:text="+10s"
-                            android:textColor="@color/pill_text_color"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnNext"
-                            android:layout_width="wrap_content"
-                            android:layout_height="46dp"
-                            android:background="@drawable/bg_focus_pill"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingStart="18dp"
-                            android:paddingEnd="18dp"
-                            android:text="⏭"
-                            android:textColor="@color/pill_text_color"
-                            android:textSize="18sp" />
-                    </LinearLayout>
-
-                    <!-- Secondary Actions Row -->
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:gravity="center"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/btnFavorite"
-                            android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:background="@drawable/bg_focus_pill"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
-                            android:text="♡ Favorit"
-                            android:textColor="@color/pill_text_color"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/btnRadioToggle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:layout_marginStart="10dp"
-                            android:background="@drawable/bg_focus_pill"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center"
-                            android:paddingStart="16dp"
-                            android:paddingEnd="16dp"
-                            android:text="@string/radio_on"
-                            android:textColor="@color/pill_text_color"
-                            android:textSize="14sp"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-                </LinearLayout>
-
-                <!-- Right column: Synced Lyrics Panel (Zero blur, pure AMOLED contrast) -->
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1.15"
-                    android:background="@color/md_surface_low"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="10dp"
-                        android:text="@string/lyrics_title"
-                        android:textColor="@color/md_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/txtLyricsEmpty"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="24dp"
+                        android:layout_marginTop="40dp"
+                        android:gravity="center"
                         android:text="@string/lyrics_unavailable"
                         android:textColor="@color/md_text_muted"
-                        android:textSize="17sp"
+                        android:textSize="18sp"
                         android:visibility="gone" />
 
                     <androidx.recyclerview.widget.RecyclerView
@@ -563,8 +748,10 @@
                         android:layout_height="0dp"
                         android:layout_weight="1"
                         android:clipToPadding="false"
-                        android:paddingTop="32dp"
-                        android:paddingBottom="120dp" />
+                        android:fadingEdgeLength="56dp"
+                        android:paddingTop="40dp"
+                        android:paddingBottom="140dp"
+                        android:requiresFadingEdge="vertical" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -579,7 +766,8 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
+                    android:layout_marginBottom="14dp"
+                    android:letterSpacing="-0.02"
                     android:text="@string/favorites_title"
                     android:textColor="@color/md_on_surface"
                     android:textSize="28sp"
@@ -612,7 +800,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp"
+                    android:layout_marginBottom="14dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -620,6 +808,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:letterSpacing="-0.02"
                         android:text="@string/queue_title"
                         android:textColor="@color/md_on_surface"
                         android:textSize="28sp"
@@ -628,13 +817,13 @@
                     <TextView
                         android:id="@+id/btnQueueRadio"
                         android:layout_width="wrap_content"
-                        android:layout_height="42dp"
+                        android:layout_height="44dp"
                         android:background="@drawable/bg_focus_pill"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
-                        android:paddingStart="18dp"
-                        android:paddingEnd="18dp"
+                        android:paddingStart="20dp"
+                        android:paddingEnd="20dp"
                         android:text="@string/queue_start_radio"
                         android:textColor="@color/pill_text_color"
                         android:textSize="14sp"
@@ -658,19 +847,19 @@
             </LinearLayout>
         </FrameLayout>
 
-        <!-- Persistent Mini Player Bar (shown when browsing other tabs while playing) -->
+        <!-- Floating Material 3 Pill Mini Player -->
         <LinearLayout
             android:id="@+id/miniPlayer"
             android:layout_width="match_parent"
             android:layout_height="68dp"
             android:layout_marginTop="12dp"
-            android:background="@drawable/bg_focus_card"
+            android:background="@drawable/bg_m3_mini_player"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="12dp"
-            android:paddingEnd="16dp"
+            android:paddingEnd="18dp"
             android:visibility="gone">
 
             <ImageView
@@ -684,8 +873,8 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="12dp"
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="14dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -706,15 +895,20 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:textColor="@color/md_on_surface_variant"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <TextView
                 android:id="@+id/txtMiniState"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/md_primary"
-                android:textSize="13sp"
+                android:background="@drawable/bg_m3_badge_amethyst"
+                android:paddingStart="12dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="5dp"
+                android:textColor="@color/md_tertiary"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>

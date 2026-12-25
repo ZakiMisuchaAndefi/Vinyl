@@ -1,17 +1,23 @@
 package id.vinyl.tv
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import id.vinyl.tv.data.ImageLoader
 import id.vinyl.tv.databinding.ActivityMainBinding
@@ -19,11 +25,14 @@ import id.vinyl.tv.model.LyricsResult
 import id.vinyl.tv.model.Track
 import id.vinyl.tv.network.InnerTubeClient
 import id.vinyl.tv.player.PlaybackUiState
+import id.vinyl.tv.ui.AlbumCardAdapter
 import id.vinyl.tv.ui.LyricsAdapter
+import id.vinyl.tv.ui.M3Style
 import id.vinyl.tv.ui.QuickChipAdapter
 import id.vinyl.tv.ui.TrackAdapter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
 class MainActivity : AppCompatActivity() {
 
@@ -40,10 +49,11 @@ class MainActivity : AppCompatActivity() {
 
     private var searchJob: Job? = null
     private var currentSearchResults: List<Track> = emptyList()
+    private var homeCarouselTracks: List<Track> = emptyList()
     private var lastArtTrackId: String? = null
     private var lastLyricsRef: LyricsResult? = null
 
-    private lateinit var recentAdapter: TrackAdapter
+    private lateinit var homeAlbumAdapter: AlbumCardAdapter
     private lateinit var searchAdapter: TrackAdapter
     private lateinit var favAdapter: TrackAdapter
     private lateinit var queueAdapter: TrackAdapter
@@ -66,6 +76,7 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        applyRoundedOutlines()
         setupNavRail()
         setupHomePanel()
         setupSearchPanel()
@@ -77,7 +88,24 @@ class MainActivity : AppCompatActivity() {
         binding.navHome.requestFocus()
     }
 
+    private fun applyRoundedOutlines() {
+        M3Style.clipRounded(binding.imgNowArt, 24f)
+        M3Style.clipRounded(binding.imgMiniArt, 12f)
+    }
+
     private fun setupNavRail() {
+        val navPairs = listOf(
+            Triple(binding.navHome, binding.icNavHome, binding.txtNavHome),
+            Triple(binding.navSearch, binding.icNavSearch, binding.txtNavSearch),
+            Triple(binding.navNowPlaying, binding.icNavPlaying, binding.txtNavPlaying),
+            Triple(binding.navFavorites, binding.icNavFav, binding.txtNavFav),
+            Triple(binding.navQueue, binding.icNavQueue, binding.txtNavQueue)
+        )
+        for ((container, icon, label) in navPairs) {
+            setupNavPillFocus(container, icon, label)
+        }
+        setupNavPillFocus(binding.btnNavQuality, binding.icNavQuality, binding.txtNavQuality)
+
         binding.navHome.setOnClickListener { selectTab(Tab.HOME) }
         binding.navSearch.setOnClickListener {
             selectTab(Tab.SEARCH)
@@ -95,33 +123,60 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Kualitas: ${next.label}", Toast.LENGTH_SHORT).show()
         }
 
+        M3Style.attachFocusScale(binding.miniPlayer, scale = 1.015f)
         binding.miniPlayer.setOnClickListener {
             selectTab(Tab.NOW_PLAYING)
             binding.btnPlayPause.requestFocus()
         }
     }
 
-    private fun setupHomePanel() {
-        val quickQueries = listOf(
-            "YOASOBI",
-            "Tulus",
-            "Hindia",
-            "NIKI",
-            "Bernadya",
-            "City Pop Japan",
-            "Lofi Chill"
+    private fun setupNavPillFocus(container: LinearLayout, icon: ImageView, label: TextView) {
+        fun syncColors(hasFocus: Boolean) {
+            val color = when {
+                hasFocus -> ContextCompat.getColor(this, R.color.md_on_primary)
+                container.isSelected -> ContextCompat.getColor(this, R.color.md_on_primary_container)
+                else -> ContextCompat.getColor(this, R.color.md_on_surface_variant)
+            }
+            icon.imageTintList = ColorStateList.valueOf(color)
+            label.setTextColor(color)
+        }
+        syncColors(container.hasFocus())
+        container.setOnFocusChangeListener { _, hasFocus -> syncColors(hasFocus) }
+    }
+
+    private fun refreshAllNavColors() {
+        val navPairs = listOf(
+            Triple(binding.navHome, binding.icNavHome, binding.txtNavHome),
+            Triple(binding.navSearch, binding.icNavSearch, binding.txtNavSearch),
+            Triple(binding.navNowPlaying, binding.icNavPlaying, binding.txtNavPlaying),
+            Triple(binding.navFavorites, binding.icNavFav, binding.txtNavFav),
+            Triple(binding.navQueue, binding.icNavQueue, binding.txtNavQueue),
+            Triple(binding.btnNavQuality, binding.icNavQuality, binding.txtNavQuality)
         )
-        binding.rvQuickPicks.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        binding.rvQuickPicks.adapter = QuickChipAdapter(quickQueries) { q ->
+        for ((container, icon, label) in navPairs) {
+            val color = when {
+                container.hasFocus() -> ContextCompat.getColor(this, R.color.md_on_primary)
+                container.isSelected -> ContextCompat.getColor(this, R.color.md_on_primary_container)
+                else -> ContextCompat.getColor(this, R.color.md_on_surface_variant)
+            }
+            icon.imageTintList = ColorStateList.valueOf(color)
+            label.setTextColor(color)
+        }
+    }
+
+    private fun setupHomePanel() {
+        binding.txtHomeGreeting.text = greetingForNow()
+
+        binding.rvQuickPicks.layoutManager = GridLayoutManager(this, 3)
+        binding.rvQuickPicks.adapter = QuickChipAdapter(QuickChipAdapter.defaults()) { item ->
             selectTab(Tab.SEARCH)
-            binding.edtSearch.setText(q)
-            performSearch(q)
+            binding.edtSearch.setText(item.title)
+            performSearch(item.query)
         }
 
-        recentAdapter = TrackAdapter(
+        homeAlbumAdapter = AlbumCardAdapter(
             onClick = { track, _ ->
-                playback.playTrack(track, store.getHistory())
+                playback.playTrack(track, homeCarouselTracks)
                 selectTab(Tab.NOW_PLAYING)
                 binding.btnPlayPause.requestFocus()
             },
@@ -130,9 +185,48 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Ditambahkan ke antrean", Toast.LENGTH_SHORT).show()
             }
         )
-        binding.rvHomeRecent.layoutManager = LinearLayoutManager(this)
-        binding.rvHomeRecent.adapter = recentAdapter
-        refreshHomeRecent()
+        binding.rvHomeRecent.layoutManager =
+            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+        binding.rvHomeRecent.adapter = homeAlbumAdapter
+        refreshHomeCarousel()
+    }
+
+    private fun greetingForNow(): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return when (hour) {
+            in 4..10 -> "Selamat pagi."
+            in 11..14 -> "Selamat siang."
+            in 15..18 -> "Selamat sore."
+            else -> "Selamat malam."
+        }
+    }
+
+    private fun refreshHomeCarousel() {
+        val recent = store.getHistory()
+        if (recent.isNotEmpty()) {
+            binding.txtHomeSectionTitle.text = "Baru diputar"
+            binding.txtHomeEmpty.visibility = View.GONE
+            homeCarouselTracks = recent
+            homeAlbumAdapter.submitList(recent, playback.state.value.currentTrack?.id)
+            return
+        }
+
+        binding.txtHomeSectionTitle.text = "Rekomendasi untukmu"
+        if (homeCarouselTracks.isNotEmpty()) return
+
+        binding.txtHomeEmpty.text = "Memuat rekomendasi musik..."
+        binding.txtHomeEmpty.visibility = View.VISIBLE
+        lifecycleScope.launch {
+            val recs = InnerTubeClient.search("lagu pop indonesia populer", limit = 12)
+            if (store.getHistory().isEmpty()) {
+                homeCarouselTracks = recs
+                homeAlbumAdapter.submitList(recs, playback.state.value.currentTrack?.id)
+                binding.txtHomeEmpty.visibility = if (recs.isEmpty()) View.VISIBLE else View.GONE
+                if (recs.isEmpty()) {
+                    binding.txtHomeEmpty.text = getString(R.string.home_empty_hint)
+                }
+            }
+        }
     }
 
     private fun setupSearchPanel() {
@@ -149,6 +243,9 @@ class MainActivity : AppCompatActivity() {
         )
         binding.rvSearchResults.layoutManager = LinearLayoutManager(this)
         binding.rvSearchResults.adapter = searchAdapter
+
+        M3Style.attachFocusScale(binding.btnSearchGo, scale = 1.05f)
+        M3Style.attachIconButtonFocus(binding.btnVoiceSearch)
 
         binding.btnSearchGo.setOnClickListener {
             performSearch(binding.edtSearch.text?.toString().orEmpty())
@@ -169,8 +266,16 @@ class MainActivity : AppCompatActivity() {
     private fun setupNowPlayingPanel() {
         lyricsAdapter = LyricsAdapter()
         binding.rvLyrics.layoutManager = LinearLayoutManager(this)
-        binding.rvLyrics.itemAnimator = null // hindari animasi berat di TV spek rendah
+        binding.rvLyrics.itemAnimator = null
         binding.rvLyrics.adapter = lyricsAdapter
+
+        M3Style.attachFocusScale(binding.btnPlayPause, scale = 1.09f)
+        M3Style.attachIconButtonFocus(binding.btnPrev)
+        M3Style.attachIconButtonFocus(binding.btnNext)
+        M3Style.attachIconButtonFocus(binding.btnFavorite)
+        M3Style.attachIconButtonFocus(binding.btnRadioToggle)
+        M3Style.attachFocusScale(binding.btnFwd, scale = 1.08f)
+        M3Style.attachFocusScale(binding.btnRew, scale = 1.06f)
 
         binding.btnPlayPause.setOnClickListener { playback.togglePlayPause() }
         binding.btnPrev.setOnClickListener { playback.previous() }
@@ -192,6 +297,8 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnRadioToggle.setOnClickListener {
             val enabled = playback.toggleRadio()
+            binding.btnRadioToggle.isSelected = enabled
+            M3Style.refreshIconTint(binding.btnRadioToggle)
             Toast.makeText(
                 this,
                 if (enabled) "Radio otomatis aktif" else "Radio otomatis dimatikan",
@@ -225,6 +332,7 @@ class MainActivity : AppCompatActivity() {
         binding.rvQueue.layoutManager = LinearLayoutManager(this)
         binding.rvQueue.adapter = queueAdapter
 
+        M3Style.attachFocusScale(binding.btnQueueRadio, scale = 1.05f)
         binding.btnQueueRadio.setOnClickListener {
             playback.startRadioNow()
             Toast.makeText(this, "Memuat rekomendasi radio...", Toast.LENGTH_SHORT).show()
@@ -242,12 +350,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderPlaybackState(st: PlaybackUiState) {
-        binding.btnNavQuality.text = st.quality.name
-        binding.btnRadioToggle.text = getString(if (st.radioEnabled) R.string.radio_on else R.string.radio_off)
+        binding.txtNavQuality.text = st.quality.name
+        binding.btnRadioToggle.isSelected = st.radioEnabled
+        M3Style.refreshIconTint(binding.btnRadioToggle)
 
         val track = st.currentTrack
         val activeId = track?.id
-        recentAdapter.setActiveTrackId(activeId)
+        homeAlbumAdapter.setActiveTrackId(activeId)
         searchAdapter.setActiveTrackId(activeId)
         favAdapter.setActiveTrackId(activeId)
         queueAdapter.submitList(st.queue, activeId)
@@ -258,28 +367,24 @@ class MainActivity : AppCompatActivity() {
             binding.txtNowTitle.text = getString(R.string.now_playing_empty)
             binding.txtNowArtist.text = ""
             binding.txtNowBadge.visibility = View.INVISIBLE
-            binding.btnPlayPause.text = "Putar"
+            binding.btnPlayPause.setImageResource(R.drawable.ic_m3_play)
             return
         }
 
-        // Update mini player visibility
         binding.miniPlayer.visibility = if (activeTab == Tab.NOW_PLAYING) View.GONE else View.VISIBLE
         binding.txtMiniTitle.text = track.title
         binding.txtMiniArtist.text = track.artist.ifBlank { "YouTube" }
         binding.txtMiniState.text = when {
             st.isLoading -> "Memuat..."
-            st.isPlaying -> "▶ Diputar"
-            else -> "⏸ Jeda"
+            st.isPlaying -> st.streamInfo?.badgeText()?.let { "▶  $it" } ?: "▶  Diputar"
+            else -> "⏸  Jeda"
         }
 
-        // Update Now Playing panel
         binding.txtNowTitle.text = track.title
         binding.txtNowArtist.text = track.artist.ifBlank { "YouTube" }
-        binding.btnPlayPause.text = when {
-            st.isLoading -> "Memuat…"
-            st.isPlaying -> "Jeda"
-            else -> "Putar"
-        }
+        binding.btnPlayPause.setImageResource(
+            if (st.isPlaying) R.drawable.ic_m3_pause else R.drawable.ic_m3_play
+        )
 
         if (st.streamInfo != null) {
             binding.txtNowBadge.text = st.streamInfo.badgeText()
@@ -297,20 +402,23 @@ class MainActivity : AppCompatActivity() {
 
         if (lastArtTrackId != track.id) {
             lastArtTrackId = track.id
-            ImageLoader.load(binding.imgNowArt, track.thumbnailUrl, targetPx = 320)
+            ImageLoader.load(binding.imgNowArt, track.thumbnailUrl, targetPx = 320) { bmp ->
+                // Dynamic ambient tint dari warna cover art (ala Mochy & Material You)
+                val accent = M3Style.extractAccentColor(bmp)
+                binding.cardNowPlayer.background =
+                    M3Style.createAmbientCardDrawable(binding.cardNowPlayer, accent)
+            }
             ImageLoader.load(binding.imgMiniArt, track.thumbnailUrl, targetPx = 128)
             updateFavoriteButton(track.id)
-            refreshHomeRecent()
+            refreshHomeCarousel()
         }
 
-        // Progress bar
         val dur = st.durationMs.coerceAtLeast(1L)
         val pos = st.positionMs.coerceIn(0L, dur)
         binding.progressNow.progress = ((pos * 1000L) / dur).toInt()
         binding.txtTimePos.text = formatMs(pos)
         binding.txtTimeDur.text = formatMs(st.durationMs)
 
-        // Lyrics
         when {
             st.lyricsLoading -> {
                 if (lastLyricsRef != null) {
@@ -337,7 +445,7 @@ class MainActivity : AppCompatActivity() {
                 val newIdx = lyricsAdapter.updatePosition(pos)
                 if (newIdx >= 0 && activeTab == Tab.NOW_PLAYING) {
                     val lm = binding.rvLyrics.layoutManager as? LinearLayoutManager
-                    val offset = binding.rvLyrics.height / 3
+                    val offset = (binding.rvLyrics.height * 0.34f).toInt()
                     lm?.scrollToPositionWithOffset(newIdx, offset)
                 }
             }
@@ -359,18 +467,13 @@ class MainActivity : AppCompatActivity() {
         binding.navNowPlaying.isSelected = tab == Tab.NOW_PLAYING
         binding.navFavorites.isSelected = tab == Tab.FAVORITES
         binding.navQueue.isSelected = tab == Tab.QUEUE
+        refreshAllNavColors()
 
         val hasTrack = playback.state.value.currentTrack != null
         binding.miniPlayer.visibility = if (hasTrack && tab != Tab.NOW_PLAYING) View.VISIBLE else View.GONE
 
-        if (tab == Tab.HOME) refreshHomeRecent()
+        if (tab == Tab.HOME) refreshHomeCarousel()
         if (tab == Tab.FAVORITES) refreshFavorites()
-    }
-
-    private fun refreshHomeRecent() {
-        val recent = store.getHistory()
-        recentAdapter.submitList(recent, playback.state.value.currentTrack?.id)
-        binding.txtHomeEmpty.visibility = if (recent.isEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun refreshFavorites() {
@@ -381,8 +484,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateFavoriteButton(trackId: String) {
         val isFav = store.isFavorite(trackId)
-        binding.btnFavorite.text = if (isFav) "♥ Favorit" else "♡ Favorit"
+        binding.btnFavorite.setImageResource(
+            if (isFav) R.drawable.ic_m3_heart_filled else R.drawable.ic_m3_heart
+        )
         binding.btnFavorite.isSelected = isFav
+        M3Style.refreshIconTint(binding.btnFavorite)
     }
 
     private fun performSearch(rawQuery: String) {

@@ -11,8 +11,8 @@ android {
         applicationId = "id.vinyl.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.4.3-tv1"
+        versionCode = 2
+        versionName = "1.4.3-tv2"
 
         // Fokus ke ABI Android TV (ARM 32/64-bit & x86_64 emulator) agar APK tetap kecil.
         ndk {

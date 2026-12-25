@@ -10,8 +10,9 @@ import id.vinyl.tv.databinding.ItemLyricLineBinding
 import id.vinyl.tv.model.LyricLine
 
 /**
- * Adapter lirik sinkron hemat CPU:
- * Hanya memperbarui 2 baris (baris lama & baris baru) saat lirik berpindah.
+ * Adapter lirik sinkron Material 3 Expressive:
+ * - Baris aktif tampil di dalam soft rounded pill (bg_m3_lyric_active) dengan warna Denia Rose (#FFB0CF).
+ * - Hanya memperbarui 2 baris saat lirik berpindah agar tetap enteng di TV spek rendah.
  */
 class LyricsAdapter : RecyclerView.Adapter<LyricsAdapter.Holder>() {
 
@@ -67,24 +68,32 @@ class LyricsAdapter : RecyclerView.Adapter<LyricsAdapter.Holder>() {
             binding.txtLyric.text = text
             when {
                 isActive -> {
+                    binding.txtLyric.setBackgroundResource(R.drawable.bg_m3_lyric_active)
                     binding.txtLyric.textSize = 24f
                     binding.txtLyric.setTypeface(null, Typeface.BOLD)
                     binding.txtLyric.setTextColor(ContextCompat.getColor(ctx, R.color.md_primary))
+                    binding.txtLyric.alpha = 1f
                 }
                 !synced -> {
+                    binding.txtLyric.background = null
                     binding.txtLyric.textSize = 18f
                     binding.txtLyric.setTypeface(null, Typeface.NORMAL)
                     binding.txtLyric.setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface))
+                    binding.txtLyric.alpha = 0.92f
                 }
                 isPast -> {
+                    binding.txtLyric.background = null
                     binding.txtLyric.textSize = 18f
                     binding.txtLyric.setTypeface(null, Typeface.NORMAL)
                     binding.txtLyric.setTextColor(ContextCompat.getColor(ctx, R.color.md_text_muted))
+                    binding.txtLyric.alpha = 0.55f
                 }
                 else -> {
+                    binding.txtLyric.background = null
                     binding.txtLyric.textSize = 19f
                     binding.txtLyric.setTypeface(null, Typeface.NORMAL)
                     binding.txtLyric.setTextColor(ContextCompat.getColor(ctx, R.color.md_on_surface_variant))
+                    binding.txtLyric.alpha = 0.78f
                 }
             }
         }

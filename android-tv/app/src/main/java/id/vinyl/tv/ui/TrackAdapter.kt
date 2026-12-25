@@ -34,6 +34,8 @@ class TrackAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val binding = ItemTrackBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        M3Style.clipRounded(binding.imgCover, 12f)
+        M3Style.attachFocusScale(binding.root, scale = 1.02f)
         return Holder(binding)
     }
 
