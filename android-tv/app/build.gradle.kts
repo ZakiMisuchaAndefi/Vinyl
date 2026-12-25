@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
@@ -11,10 +12,9 @@ android {
         applicationId = "id.vinyl.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.4.3-tv2"
+        versionCode = 3
+        versionName = "1.4.3-tv3"
 
-        // Fokus ke ABI Android TV (ARM 32/64-bit & x86_64 emulator) agar APK tetap kecil.
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
         }
@@ -32,13 +32,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Gunakan debug signing jika belum ada keystore rilis agar APK sideload tetap bisa dipasang.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
 
     buildFeatures {
-        viewBinding = true
+        compose = true
         buildConfig = true
     }
 
@@ -64,14 +63,22 @@ android {
 }
 
 dependencies {
-    // Inti AndroidX & XML Views (sangat ringan di Android TV RAM 1-2 GB)
     implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.recyclerview:recyclerview:1.3.2")
-    implementation("androidx.constraintlayout:constraintlayout:2.2.0")
+    implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
-    // Coroutines untuk jaringan & pemrosesan background tanpa blokir UI thread
+    // Jetpack Compose + Material 3 Expressive (100% native GPU-accelerated)
+    val composeBom = platform("androidx.compose:compose-bom:2025.02.00")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+
+    // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // Media3 ExoPlayer (decoding FLAC, Opus, AAC native + kontrol remote TV)
@@ -80,6 +87,6 @@ dependencies {
     implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
 
-    // OkHttp ringan untuk InnerTube, Tracks FLAC, LRCLIB, dan unduh cover art
+    // OkHttp
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

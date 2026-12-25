@@ -74,6 +74,19 @@ object ImageLoader {
         activeJobs[imageView] = job
     }
 
+    suspend fun loadBitmap(url: String?, targetPx: Int = 256): Bitmap? {
+        if (url.isNullOrBlank()) return null
+        val cacheKey = "$url@$targetPx"
+        cache.get(cacheKey)?.let { cached ->
+            if (!cached.isRecycled) return cached
+        }
+        return withContext(Dispatchers.IO) {
+            fetchDecodedBitmap(url, targetPx)?.also { bmp ->
+                cache.put(cacheKey, bmp)
+            }
+        }
+    }
+
     fun clearMemory() {
         cache.evictAll()
     }

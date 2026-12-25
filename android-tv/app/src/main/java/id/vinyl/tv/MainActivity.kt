@@ -1,63 +1,113 @@
 package id.vinyl.tv
 
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.view.KeyEvent
-import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
-import id.vinyl.tv.data.ImageLoader
-import id.vinyl.tv.databinding.ActivityMainBinding
-import id.vinyl.tv.model.LyricsResult
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import id.vinyl.tv.model.Track
 import id.vinyl.tv.network.InnerTubeClient
 import id.vinyl.tv.player.PlaybackUiState
-import id.vinyl.tv.ui.AlbumCardAdapter
-import id.vinyl.tv.ui.LyricsAdapter
-import id.vinyl.tv.ui.M3Style
-import id.vinyl.tv.ui.QuickChipAdapter
-import id.vinyl.tv.ui.TrackAdapter
+import id.vinyl.tv.ui.components.AlbumArtwork
+import id.vinyl.tv.ui.components.MiniEqualizerBars
+import id.vinyl.tv.ui.screens.FavoritesScreen
+import id.vinyl.tv.ui.screens.HomeScreen
+import id.vinyl.tv.ui.screens.NowPlayingScreen
+import id.vinyl.tv.ui.screens.QueueScreen
+import id.vinyl.tv.ui.screens.SearchScreen
+import id.vinyl.tv.ui.theme.VinylColors
+import id.vinyl.tv.ui.theme.VinylTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.util.Calendar
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
-    private enum class Tab { HOME, SEARCH, NOW_PLAYING, FAVORITES, QUEUE }
+    private enum class TvTab(val label: String, val icon: ImageVector) {
+        HOME("Beranda", Icons.Rounded.Home),
+        SEARCH("Cari", Icons.Rounded.Search),
+        NOW_PLAYING("Diputar", Icons.Rounded.MusicNote),
+        FAVORITES("Favorit", Icons.Rounded.Favorite),
+        QUEUE("Antrean", Icons.Rounded.QueueMusic)
+    }
 
-    private lateinit var binding: ActivityMainBinding
     private val app get() = application as VinylTvApp
     private val playback get() = app.playback
     private val store get() = app.store
 
-    private var activeTab: Tab = Tab.HOME
-    private var lastNonPlayerTab: Tab = Tab.HOME
+    private var activeTabState = mutableStateOf(TvTab.HOME)
+    private var lastNonPlayerTab: TvTab = TvTab.HOME
     private var lastBackPressedMs: Long = 0L
 
+    private var searchQueryState = mutableStateOf("")
+    private var searchResultsState = mutableStateOf<List<Track>>(emptyList())
+    private var searchLoadingState = mutableStateOf(false)
+    private var hasSearchedState = mutableStateOf(false)
     private var searchJob: Job? = null
-    private var currentSearchResults: List<Track> = emptyList()
-    private var homeCarouselTracks: List<Track> = emptyList()
-    private var lastArtTrackId: String? = null
-    private var lastLyricsRef: LyricsResult? = null
-
-    private lateinit var homeAlbumAdapter: AlbumCardAdapter
-    private lateinit var searchAdapter: TrackAdapter
-    private lateinit var favAdapter: TrackAdapter
-    private lateinit var queueAdapter: TrackAdapter
-    private lateinit var lyricsAdapter: LyricsAdapter
 
     private val voiceSearchLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -66,450 +116,31 @@ class MainActivity : AppCompatActivity() {
                 ?.firstOrNull()
                 ?.trim()
             if (!spoken.isNullOrEmpty()) {
-                binding.edtSearch.setText(spoken)
-                performSearch(spoken)
+                activeTabState.value = TvTab.SEARCH
+                searchQueryState.value = spoken
+                triggerSearch(spoken)
             }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
-        applyRoundedOutlines()
-        setupNavRail()
-        setupHomePanel()
-        setupSearchPanel()
-        setupNowPlayingPanel()
-        setupFavoritesAndQueue()
-        observePlayback()
-
-        selectTab(Tab.HOME)
-        binding.navHome.requestFocus()
-    }
-
-    private fun applyRoundedOutlines() {
-        M3Style.clipRounded(binding.imgNowArt, 24f)
-        M3Style.clipRounded(binding.imgMiniArt, 12f)
-    }
-
-    private fun setupNavRail() {
-        val navPairs = listOf(
-            Triple(binding.navHome, binding.icNavHome, binding.txtNavHome),
-            Triple(binding.navSearch, binding.icNavSearch, binding.txtNavSearch),
-            Triple(binding.navNowPlaying, binding.icNavPlaying, binding.txtNavPlaying),
-            Triple(binding.navFavorites, binding.icNavFav, binding.txtNavFav),
-            Triple(binding.navQueue, binding.icNavQueue, binding.txtNavQueue)
-        )
-        for ((container, icon, label) in navPairs) {
-            setupNavPillFocus(container, icon, label)
-        }
-        setupNavPillFocus(binding.btnNavQuality, binding.icNavQuality, binding.txtNavQuality)
-
-        binding.navHome.setOnClickListener { selectTab(Tab.HOME) }
-        binding.navSearch.setOnClickListener {
-            selectTab(Tab.SEARCH)
-            binding.edtSearch.requestFocus()
-        }
-        binding.navNowPlaying.setOnClickListener {
-            selectTab(Tab.NOW_PLAYING)
-            binding.btnPlayPause.requestFocus()
-        }
-        binding.navFavorites.setOnClickListener { selectTab(Tab.FAVORITES) }
-        binding.navQueue.setOnClickListener { selectTab(Tab.QUEUE) }
-
-        binding.btnNavQuality.setOnClickListener {
-            val next = playback.cycleQuality()
-            Toast.makeText(this, "Kualitas: ${next.label}", Toast.LENGTH_SHORT).show()
-        }
-
-        M3Style.attachFocusScale(binding.miniPlayer, scale = 1.015f)
-        binding.miniPlayer.setOnClickListener {
-            selectTab(Tab.NOW_PLAYING)
-            binding.btnPlayPause.requestFocus()
-        }
-    }
-
-    private fun setupNavPillFocus(container: LinearLayout, icon: ImageView, label: TextView) {
-        fun syncColors(hasFocus: Boolean) {
-            val color = when {
-                hasFocus -> ContextCompat.getColor(this, R.color.md_on_primary)
-                container.isSelected -> ContextCompat.getColor(this, R.color.md_on_primary_container)
-                else -> ContextCompat.getColor(this, R.color.md_on_surface_variant)
-            }
-            icon.imageTintList = ColorStateList.valueOf(color)
-            label.setTextColor(color)
-        }
-        syncColors(container.hasFocus())
-        container.setOnFocusChangeListener { _, hasFocus -> syncColors(hasFocus) }
-    }
-
-    private fun refreshAllNavColors() {
-        val navPairs = listOf(
-            Triple(binding.navHome, binding.icNavHome, binding.txtNavHome),
-            Triple(binding.navSearch, binding.icNavSearch, binding.txtNavSearch),
-            Triple(binding.navNowPlaying, binding.icNavPlaying, binding.txtNavPlaying),
-            Triple(binding.navFavorites, binding.icNavFav, binding.txtNavFav),
-            Triple(binding.navQueue, binding.icNavQueue, binding.txtNavQueue),
-            Triple(binding.btnNavQuality, binding.icNavQuality, binding.txtNavQuality)
-        )
-        for ((container, icon, label) in navPairs) {
-            val color = when {
-                container.hasFocus() -> ContextCompat.getColor(this, R.color.md_on_primary)
-                container.isSelected -> ContextCompat.getColor(this, R.color.md_on_primary_container)
-                else -> ContextCompat.getColor(this, R.color.md_on_surface_variant)
-            }
-            icon.imageTintList = ColorStateList.valueOf(color)
-            label.setTextColor(color)
-        }
-    }
-
-    private fun setupHomePanel() {
-        binding.txtHomeGreeting.text = greetingForNow()
-
-        binding.rvQuickPicks.layoutManager = GridLayoutManager(this, 3)
-        binding.rvQuickPicks.adapter = QuickChipAdapter(QuickChipAdapter.defaults()) { item ->
-            selectTab(Tab.SEARCH)
-            binding.edtSearch.setText(item.title)
-            performSearch(item.query)
-        }
-
-        homeAlbumAdapter = AlbumCardAdapter(
-            onClick = { track, _ ->
-                playback.playTrack(track, homeCarouselTracks)
-                selectTab(Tab.NOW_PLAYING)
-                binding.btnPlayPause.requestFocus()
-            },
-            onLongClick = { track ->
-                playback.enqueue(track)
-                Toast.makeText(this, "Ditambahkan ke antrean", Toast.LENGTH_SHORT).show()
-            }
-        )
-        binding.rvHomeRecent.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        binding.rvHomeRecent.adapter = homeAlbumAdapter
-        refreshHomeCarousel()
-    }
-
-    private fun greetingForNow(): String {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        return when (hour) {
-            in 4..10 -> "Selamat pagi."
-            in 11..14 -> "Selamat siang."
-            in 15..18 -> "Selamat sore."
-            else -> "Selamat malam."
-        }
-    }
-
-    private fun refreshHomeCarousel() {
-        val recent = store.getHistory()
-        if (recent.isNotEmpty()) {
-            binding.txtHomeSectionTitle.text = "Baru diputar"
-            binding.txtHomeEmpty.visibility = View.GONE
-            homeCarouselTracks = recent
-            homeAlbumAdapter.submitList(recent, playback.state.value.currentTrack?.id)
-            return
-        }
-
-        binding.txtHomeSectionTitle.text = "Rekomendasi untukmu"
-        if (homeCarouselTracks.isNotEmpty()) return
-
-        binding.txtHomeEmpty.text = "Memuat rekomendasi musik..."
-        binding.txtHomeEmpty.visibility = View.VISIBLE
-        lifecycleScope.launch {
-            val recs = InnerTubeClient.search("lagu pop indonesia populer", limit = 12)
-            if (store.getHistory().isEmpty()) {
-                homeCarouselTracks = recs
-                homeAlbumAdapter.submitList(recs, playback.state.value.currentTrack?.id)
-                binding.txtHomeEmpty.visibility = if (recs.isEmpty()) View.VISIBLE else View.GONE
-                if (recs.isEmpty()) {
-                    binding.txtHomeEmpty.text = getString(R.string.home_empty_hint)
-                }
+        setContent {
+            VinylTheme {
+                VinylTvAppRoot()
             }
         }
     }
 
-    private fun setupSearchPanel() {
-        searchAdapter = TrackAdapter(
-            onClick = { track, _ ->
-                playback.playTrack(track, currentSearchResults)
-                selectTab(Tab.NOW_PLAYING)
-                binding.btnPlayPause.requestFocus()
-            },
-            onLongClick = { track ->
-                playback.enqueue(track)
-                Toast.makeText(this, "Ditambahkan ke antrean", Toast.LENGTH_SHORT).show()
-            }
-        )
-        binding.rvSearchResults.layoutManager = LinearLayoutManager(this)
-        binding.rvSearchResults.adapter = searchAdapter
-
-        M3Style.attachFocusScale(binding.btnSearchGo, scale = 1.05f)
-        M3Style.attachIconButtonFocus(binding.btnVoiceSearch)
-
-        binding.btnSearchGo.setOnClickListener {
-            performSearch(binding.edtSearch.text?.toString().orEmpty())
-        }
-        binding.edtSearch.setOnEditorActionListener { _, actionId, event ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH ||
-                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
-            ) {
-                performSearch(binding.edtSearch.text?.toString().orEmpty())
-                true
-            } else {
-                false
-            }
-        }
-        binding.btnVoiceSearch.setOnClickListener { launchVoiceSearch() }
-    }
-
-    private fun setupNowPlayingPanel() {
-        lyricsAdapter = LyricsAdapter()
-        binding.rvLyrics.layoutManager = LinearLayoutManager(this)
-        binding.rvLyrics.itemAnimator = null
-        binding.rvLyrics.adapter = lyricsAdapter
-
-        M3Style.attachFocusScale(binding.btnPlayPause, scale = 1.09f)
-        M3Style.attachIconButtonFocus(binding.btnPrev)
-        M3Style.attachIconButtonFocus(binding.btnNext)
-        M3Style.attachIconButtonFocus(binding.btnFavorite)
-        M3Style.attachIconButtonFocus(binding.btnRadioToggle)
-        M3Style.attachFocusScale(binding.btnFwd, scale = 1.08f)
-        M3Style.attachFocusScale(binding.btnRew, scale = 1.06f)
-
-        binding.btnPlayPause.setOnClickListener { playback.togglePlayPause() }
-        binding.btnPrev.setOnClickListener { playback.previous() }
-        binding.btnNext.setOnClickListener { playback.next() }
-        binding.btnRew.setOnClickListener { playback.seekBy(-10_000L) }
-        binding.btnFwd.setOnClickListener { playback.seekBy(10_000L) }
-
-        binding.btnFavorite.setOnClickListener {
-            val track = playback.state.value.currentTrack ?: return@setOnClickListener
-            val fav = store.toggleFavorite(track)
-            updateFavoriteButton(track.id)
-            refreshFavorites()
-            Toast.makeText(
-                this,
-                if (fav) "Disimpan ke Favorit" else "Dihapus dari Favorit",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-
-        binding.btnRadioToggle.setOnClickListener {
-            val enabled = playback.toggleRadio()
-            binding.btnRadioToggle.isSelected = enabled
-            M3Style.refreshIconTint(binding.btnRadioToggle)
-            Toast.makeText(
-                this,
-                if (enabled) "Radio otomatis aktif" else "Radio otomatis dimatikan",
-                Toast.LENGTH_SHORT
-            ).show()
-        }
-    }
-
-    private fun setupFavoritesAndQueue() {
-        favAdapter = TrackAdapter(
-            onClick = { track, _ ->
-                playback.playTrack(track, store.getFavorites())
-                selectTab(Tab.NOW_PLAYING)
-                binding.btnPlayPause.requestFocus()
-            },
-            onLongClick = { track ->
-                playback.enqueue(track)
-                Toast.makeText(this, "Ditambahkan ke antrean", Toast.LENGTH_SHORT).show()
-            }
-        )
-        binding.rvFavorites.layoutManager = LinearLayoutManager(this)
-        binding.rvFavorites.adapter = favAdapter
-
-        queueAdapter = TrackAdapter(
-            onClick = { _, index ->
-                playback.playFromQueue(index)
-                selectTab(Tab.NOW_PLAYING)
-                binding.btnPlayPause.requestFocus()
-            }
-        )
-        binding.rvQueue.layoutManager = LinearLayoutManager(this)
-        binding.rvQueue.adapter = queueAdapter
-
-        M3Style.attachFocusScale(binding.btnQueueRadio, scale = 1.05f)
-        binding.btnQueueRadio.setOnClickListener {
-            playback.startRadioNow()
-            Toast.makeText(this, "Memuat rekomendasi radio...", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun observePlayback() {
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                playback.state.collect { st ->
-                    renderPlaybackState(st)
-                }
-            }
-        }
-    }
-
-    private fun renderPlaybackState(st: PlaybackUiState) {
-        binding.txtNavQuality.text = st.quality.name
-        binding.btnRadioToggle.isSelected = st.radioEnabled
-        M3Style.refreshIconTint(binding.btnRadioToggle)
-
-        val track = st.currentTrack
-        val activeId = track?.id
-        homeAlbumAdapter.setActiveTrackId(activeId)
-        searchAdapter.setActiveTrackId(activeId)
-        favAdapter.setActiveTrackId(activeId)
-        queueAdapter.submitList(st.queue, activeId)
-        binding.txtQueueEmpty.visibility = if (st.queue.isEmpty()) View.VISIBLE else View.GONE
-
-        if (track == null) {
-            binding.miniPlayer.visibility = View.GONE
-            binding.txtNowTitle.text = getString(R.string.now_playing_empty)
-            binding.txtNowArtist.text = ""
-            binding.txtNowBadge.visibility = View.INVISIBLE
-            binding.btnPlayPause.setImageResource(R.drawable.ic_m3_play)
-            return
-        }
-
-        binding.miniPlayer.visibility = if (activeTab == Tab.NOW_PLAYING) View.GONE else View.VISIBLE
-        binding.txtMiniTitle.text = track.title
-        binding.txtMiniArtist.text = track.artist.ifBlank { "YouTube" }
-        binding.txtMiniState.text = when {
-            st.isLoading -> "Memuat..."
-            st.isPlaying -> st.streamInfo?.badgeText()?.let { "▶  $it" } ?: "▶  Diputar"
-            else -> "⏸  Jeda"
-        }
-
-        binding.txtNowTitle.text = track.title
-        binding.txtNowArtist.text = track.artist.ifBlank { "YouTube" }
-        binding.btnPlayPause.setImageResource(
-            if (st.isPlaying) R.drawable.ic_m3_pause else R.drawable.ic_m3_play
-        )
-
-        if (st.streamInfo != null) {
-            binding.txtNowBadge.text = st.streamInfo.badgeText()
-            binding.txtNowBadge.visibility = View.VISIBLE
-        } else {
-            binding.txtNowBadge.visibility = View.INVISIBLE
-        }
-
-        if (!st.statusMessage.isNullOrBlank()) {
-            binding.txtNowStatus.text = st.statusMessage
-            binding.txtNowStatus.visibility = View.VISIBLE
-        } else {
-            binding.txtNowStatus.visibility = View.GONE
-        }
-
-        if (lastArtTrackId != track.id) {
-            lastArtTrackId = track.id
-            ImageLoader.load(binding.imgNowArt, track.thumbnailUrl, targetPx = 320) { bmp ->
-                // Dynamic ambient tint dari warna cover art (ala Mochy & Material You)
-                val accent = M3Style.extractAccentColor(bmp)
-                binding.cardNowPlayer.background =
-                    M3Style.createAmbientCardDrawable(binding.cardNowPlayer, accent)
-            }
-            ImageLoader.load(binding.imgMiniArt, track.thumbnailUrl, targetPx = 128)
-            updateFavoriteButton(track.id)
-            refreshHomeCarousel()
-        }
-
-        val dur = st.durationMs.coerceAtLeast(1L)
-        val pos = st.positionMs.coerceIn(0L, dur)
-        binding.progressNow.progress = ((pos * 1000L) / dur).toInt()
-        binding.txtTimePos.text = formatMs(pos)
-        binding.txtTimeDur.text = formatMs(st.durationMs)
-
-        when {
-            st.lyricsLoading -> {
-                if (lastLyricsRef != null) {
-                    lastLyricsRef = null
-                    lyricsAdapter.submit(emptyList(), false)
-                }
-                binding.txtLyricsEmpty.text = getString(R.string.lyrics_loading)
-                binding.txtLyricsEmpty.visibility = View.VISIBLE
-            }
-            st.lyrics == null || st.lyrics.lines.isEmpty() -> {
-                if (lastLyricsRef != null) {
-                    lastLyricsRef = null
-                    lyricsAdapter.submit(emptyList(), false)
-                }
-                binding.txtLyricsEmpty.text = getString(R.string.lyrics_unavailable)
-                binding.txtLyricsEmpty.visibility = View.VISIBLE
-            }
-            else -> {
-                binding.txtLyricsEmpty.visibility = View.GONE
-                if (lastLyricsRef !== st.lyrics) {
-                    lastLyricsRef = st.lyrics
-                    lyricsAdapter.submit(st.lyrics.lines, st.lyrics.synced)
-                }
-                val newIdx = lyricsAdapter.updatePosition(pos)
-                if (newIdx >= 0 && activeTab == Tab.NOW_PLAYING) {
-                    val lm = binding.rvLyrics.layoutManager as? LinearLayoutManager
-                    val offset = (binding.rvLyrics.height * 0.34f).toInt()
-                    lm?.scrollToPositionWithOffset(newIdx, offset)
-                }
-            }
-        }
-    }
-
-    private fun selectTab(tab: Tab) {
-        activeTab = tab
-        if (tab != Tab.NOW_PLAYING) lastNonPlayerTab = tab
-
-        binding.panelHome.visibility = if (tab == Tab.HOME) View.VISIBLE else View.GONE
-        binding.panelSearch.visibility = if (tab == Tab.SEARCH) View.VISIBLE else View.GONE
-        binding.panelNowPlaying.visibility = if (tab == Tab.NOW_PLAYING) View.VISIBLE else View.GONE
-        binding.panelFavorites.visibility = if (tab == Tab.FAVORITES) View.VISIBLE else View.GONE
-        binding.panelQueue.visibility = if (tab == Tab.QUEUE) View.VISIBLE else View.GONE
-
-        binding.navHome.isSelected = tab == Tab.HOME
-        binding.navSearch.isSelected = tab == Tab.SEARCH
-        binding.navNowPlaying.isSelected = tab == Tab.NOW_PLAYING
-        binding.navFavorites.isSelected = tab == Tab.FAVORITES
-        binding.navQueue.isSelected = tab == Tab.QUEUE
-        refreshAllNavColors()
-
-        val hasTrack = playback.state.value.currentTrack != null
-        binding.miniPlayer.visibility = if (hasTrack && tab != Tab.NOW_PLAYING) View.VISIBLE else View.GONE
-
-        if (tab == Tab.HOME) refreshHomeCarousel()
-        if (tab == Tab.FAVORITES) refreshFavorites()
-    }
-
-    private fun refreshFavorites() {
-        val favs = store.getFavorites()
-        favAdapter.submitList(favs, playback.state.value.currentTrack?.id)
-        binding.txtFavEmpty.visibility = if (favs.isEmpty()) View.VISIBLE else View.GONE
-    }
-
-    private fun updateFavoriteButton(trackId: String) {
-        val isFav = store.isFavorite(trackId)
-        binding.btnFavorite.setImageResource(
-            if (isFav) R.drawable.ic_m3_heart_filled else R.drawable.ic_m3_heart
-        )
-        binding.btnFavorite.isSelected = isFav
-        M3Style.refreshIconTint(binding.btnFavorite)
-    }
-
-    private fun performSearch(rawQuery: String) {
-        val q = rawQuery.trim()
+    private fun triggerSearch(raw: String) {
+        val q = raw.trim()
         if (q.isEmpty()) return
         searchJob?.cancel()
-        binding.txtSearchStatus.text = getString(R.string.search_loading)
-        binding.txtSearchStatus.visibility = View.VISIBLE
-        searchJob = lifecycleScope.launch {
-            val results = InnerTubeClient.search(q, limit = 25)
-            currentSearchResults = results
-            searchAdapter.submitList(results, playback.state.value.currentTrack?.id)
-            if (results.isEmpty()) {
-                binding.txtSearchStatus.text = getString(R.string.search_no_result)
-                binding.txtSearchStatus.visibility = View.VISIBLE
-            } else {
-                binding.txtSearchStatus.visibility = View.GONE
-                binding.rvSearchResults.post {
-                    binding.rvSearchResults.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
-                }
-            }
+        searchLoadingState.value = true
+        hasSearchedState.value = true
+        searchJob = kotlinx.coroutines.MainScope().launch {
+            val res = InnerTubeClient.search(q, limit = 25)
+            searchResultsState.value = res
+            searchLoadingState.value = false
         }
     }
 
@@ -520,6 +151,415 @@ class MainActivity : AppCompatActivity() {
         }
         runCatching { voiceSearchLauncher.launch(intent) }.onFailure {
             Toast.makeText(this, "Pencarian suara tidak tersedia di TV ini", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Composable
+    private fun VinylTvAppRoot() {
+        val scope = rememberCoroutineScope()
+        val playbackState by playback.state.collectAsState()
+        val activeTab by activeTabState
+
+        var ambientColor by remember { mutableStateOf(VinylColors.RoseContainer) }
+        var storeTick by remember { mutableIntStateOf(0) }
+        var homeRecs by remember { mutableStateOf<List<Track>>(emptyList()) }
+        var homeLoadingRecs by remember { mutableStateOf(false) }
+
+        val history = remember(storeTick, playbackState.currentTrack?.id) { store.getHistory() }
+        val favorites = remember(storeTick) { store.getFavorites() }
+        val isCurrentFav = remember(storeTick, playbackState.currentTrack?.id) {
+            playbackState.currentTrack?.id?.let { store.isFavorite(it) } ?: false
+        }
+
+        // Otomatis isi rekomendasi di Beranda bila riwayat masih kosong
+        LaunchedEffect(history.isEmpty()) {
+            if (history.isEmpty() && homeRecs.isEmpty() && !homeLoadingRecs) {
+                homeLoadingRecs = true
+                homeRecs = InnerTubeClient.search("lagu pop indonesia populer", limit = 12)
+                homeLoadingRecs = false
+            }
+        }
+
+        fun openTab(tab: TvTab) {
+            if (tab != TvTab.NOW_PLAYING) lastNonPlayerTab = tab
+            activeTabState.value = tab
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(VinylColors.PureBlack)
+                .padding(20.dp)
+        ) {
+            // Left Floating Material 3 Expressive Navigation Rail
+            NavigationRailPane(
+                activeTab = activeTab,
+                qualityLabel = playbackState.quality.name,
+                onSelectTab = ::openTab,
+                onCycleQuality = {
+                    val next = playback.cycleQuality()
+                    Toast.makeText(this@MainActivity, "Kualitas: ${next.label}", Toast.LENGTH_SHORT).show()
+                }
+            )
+
+            Spacer(Modifier.width(20.dp))
+
+            // Right Main Stage + Floating Animated Mini Player
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    AnimatedContent(
+                        targetState = activeTab,
+                        transitionSpec = {
+                            fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+                        },
+                        label = "tab_content"
+                    ) { tab ->
+                        when (tab) {
+                            TvTab.HOME -> {
+                                val tracks = if (history.isNotEmpty()) history else homeRecs
+                                HomeScreen(
+                                    sectionTitle = if (history.isNotEmpty()) "Baru diputar" else "Rekomendasi untukmu",
+                                    tracks = tracks,
+                                    activeTrackId = playbackState.currentTrack?.id,
+                                    isPlaying = playbackState.isPlaying,
+                                    isLoadingRecs = homeLoadingRecs,
+                                    onQuickStartClick = { preset ->
+                                        openTab(TvTab.SEARCH)
+                                        searchQueryState.value = preset.title
+                                        triggerSearch(preset.query)
+                                    },
+                                    onTrackClick = { track ->
+                                        playback.playTrack(track, tracks)
+                                        storeTick++
+                                        openTab(TvTab.NOW_PLAYING)
+                                    }
+                                )
+                            }
+
+                            TvTab.SEARCH -> {
+                                SearchScreen(
+                                    query = searchQueryState.value,
+                                    onQueryChange = { searchQueryState.value = it },
+                                    onSearchSubmit = { triggerSearch(searchQueryState.value) },
+                                    onVoiceSearch = ::launchVoiceSearch,
+                                    isLoading = searchLoadingState.value,
+                                    results = searchResultsState.value,
+                                    hasSearched = hasSearchedState.value,
+                                    activeTrackId = playbackState.currentTrack?.id,
+                                    isPlaying = playbackState.isPlaying,
+                                    onTrackClick = { track ->
+                                        playback.playTrack(track, searchResultsState.value)
+                                        storeTick++
+                                        openTab(TvTab.NOW_PLAYING)
+                                    }
+                                )
+                            }
+
+                            TvTab.NOW_PLAYING -> {
+                                NowPlayingScreen(
+                                    state = playbackState,
+                                    isFavorite = isCurrentFav,
+                                    ambientColor = ambientColor,
+                                    onAccentExtracted = { ambientColor = it },
+                                    onTogglePlayPause = { playback.togglePlayPause() },
+                                    onPrevious = { playback.previous() },
+                                    onNext = { playback.next() },
+                                    onSeekBy = { playback.seekBy(it) },
+                                    onToggleFavorite = {
+                                        val cur = playbackState.currentTrack ?: return@NowPlayingScreen
+                                        val nowFav = store.toggleFavorite(cur)
+                                        storeTick++
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            if (nowFav) "Disimpan ke Favorit" else "Dihapus dari Favorit",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    onToggleRadio = {
+                                        val on = playback.toggleRadio()
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            if (on) "Radio otomatis aktif" else "Radio otomatis dimatikan",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                            }
+
+                            TvTab.FAVORITES -> {
+                                FavoritesScreen(
+                                    favorites = favorites,
+                                    activeTrackId = playbackState.currentTrack?.id,
+                                    isPlaying = playbackState.isPlaying,
+                                    onTrackClick = { track ->
+                                        playback.playTrack(track, favorites)
+                                        openTab(TvTab.NOW_PLAYING)
+                                    }
+                                )
+                            }
+
+                            TvTab.QUEUE -> {
+                                QueueScreen(
+                                    queue = playbackState.queue,
+                                    activeTrackId = playbackState.currentTrack?.id,
+                                    isPlaying = playbackState.isPlaying,
+                                    onQueueItemClick = { idx ->
+                                        playback.playFromQueue(idx)
+                                        openTab(TvTab.NOW_PLAYING)
+                                    },
+                                    onStartRadio = {
+                                        scope.launch { playback.startRadioNow() }
+                                        Toast.makeText(this@MainActivity, "Memuat radio otomatis…", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Floating Animated Mini Player Pill
+                AnimatedVisibility(
+                    visible = playbackState.currentTrack != null && activeTab != TvTab.NOW_PLAYING,
+                    enter = fadeIn(tween(240)) + slideInVertically { it / 2 },
+                    exit = fadeOut(tween(180)) + slideOutVertically { it / 2 }
+                ) {
+                    FloatingMiniPlayer(
+                        state = playbackState,
+                        onClick = { openTab(TvTab.NOW_PLAYING) }
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun NavigationRailPane(
+        activeTab: TvTab,
+        qualityLabel: String,
+        onSelectTab: (TvTab) -> Unit,
+        onCycleQuality: () -> Unit
+    ) {
+        Column(
+            modifier = Modifier
+                .width(214.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(28.dp))
+                .background(VinylColors.SurfaceLow)
+                .border(1.dp, VinylColors.DeniaRose.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
+                .padding(16.dp)
+        ) {
+            // Brand Header
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 4.dp, bottom = 22.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(VinylColors.RoseContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Album,
+                        contentDescription = null,
+                        tint = VinylColors.DeniaRose,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Vinyl",
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+                        color = VinylColors.OnSurface
+                    )
+                    Text(
+                        text = "Material 3 · TV",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VinylColors.DeniaRose
+                    )
+                }
+            }
+
+            TvTab.entries.forEach { tab ->
+                NavRailPill(
+                    label = tab.label,
+                    icon = tab.icon,
+                    selected = tab == activeTab,
+                    onClick = { onSelectTab(tab) }
+                )
+                Spacer(Modifier.height(6.dp))
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            NavRailPill(
+                label = qualityLabel,
+                icon = Icons.Rounded.Headphones,
+                selected = false,
+                tonalIdle = true,
+                onClick = onCycleQuality
+            )
+        }
+    }
+
+    @Composable
+    private fun NavRailPill(
+        label: String,
+        icon: ImageVector,
+        selected: Boolean,
+        tonalIdle: Boolean = false,
+        onClick: () -> Unit
+    ) {
+        val interactionSource = remember { MutableInteractionSource() }
+        val focused by interactionSource.collectIsFocusedAsState()
+
+        val scale by animateFloatAsState(
+            targetValue = if (focused) 1.05f else 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            ),
+            label = "nav_scale"
+        )
+        val bg by animateColorAsState(
+            targetValue = when {
+                focused -> VinylColors.DeniaRose
+                selected -> VinylColors.SecondaryContainer
+                tonalIdle -> VinylColors.SurfaceHigh
+                else -> Color.Transparent
+            },
+            animationSpec = tween(180),
+            label = "nav_bg"
+        )
+        val fg by animateColorAsState(
+            targetValue = when {
+                focused -> VinylColors.OnRose
+                selected -> VinylColors.OnRoseContainer
+                else -> VinylColors.OnSurfaceVariant
+            },
+            animationSpec = tween(180),
+            label = "nav_fg"
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .scale(scale)
+                .clip(CircleShape)
+                .background(bg)
+                .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+                .focusable(interactionSource = interactionSource)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 15.sp,
+                fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+
+    @Composable
+    private fun FloatingMiniPlayer(
+        state: PlaybackUiState,
+        onClick: () -> Unit
+    ) {
+        val track = state.currentTrack ?: return
+        val interactionSource = remember { MutableInteractionSource() }
+        val focused by interactionSource.collectIsFocusedAsState()
+
+        val scale by animateFloatAsState(
+            targetValue = if (focused) 1.02f else 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            ),
+            label = "mini_scale"
+        )
+        val border by animateColorAsState(
+            targetValue = if (focused) VinylColors.DeniaRose else VinylColors.DeniaRose.copy(alpha = 0.18f),
+            animationSpec = tween(180),
+            label = "mini_border"
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .height(68.dp)
+                .scale(scale)
+                .clip(RoundedCornerShape(28.dp))
+                .background(if (focused) VinylColors.SurfaceHighest else VinylColors.SurfaceContainer)
+                .border(if (focused) 2.dp else 1.dp, border, RoundedCornerShape(28.dp))
+                .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+                .focusable(interactionSource = interactionSource)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AlbumArtwork(
+                url = track.thumbnailUrl,
+                cornerRadius = 14.dp,
+                targetPx = 128,
+                modifier = Modifier.size(46.dp)
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = VinylColors.OnSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = track.artist.ifBlank { "YouTube" },
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                    color = VinylColors.OnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            MiniEqualizerBars(
+                isPlaying = state.isPlaying,
+                color = VinylColors.DeniaRose,
+                modifier = Modifier.padding(end = 12.dp)
+            )
+            Text(
+                text = when {
+                    state.isLoading -> "Memuat…"
+                    state.streamInfo != null -> state.streamInfo.badgeText()
+                    state.isPlaying -> "Diputar"
+                    else -> "Jeda"
+                },
+                color = VinylColors.OnAmethystContainer,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(VinylColors.AmethystContainer)
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            )
         }
     }
 
@@ -546,52 +586,26 @@ class MainActivity : AppCompatActivity() {
                 true
             }
             KeyEvent.KEYCODE_SEARCH -> {
-                selectTab(Tab.SEARCH)
+                activeTabState.value = TvTab.SEARCH
                 launchVoiceSearch()
                 true
             }
             KeyEvent.KEYCODE_BACK -> {
-                handleBackNavigation()
-                true
+                if (activeTabState.value == TvTab.NOW_PLAYING) {
+                    activeTabState.value = lastNonPlayerTab
+                    true
+                } else {
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackPressedMs < 2000L) {
+                        finish()
+                    } else {
+                        lastBackPressedMs = now
+                        Toast.makeText(this, getString(R.string.press_back_again), Toast.LENGTH_SHORT).show()
+                    }
+                    true
+                }
             }
             else -> super.onKeyDown(keyCode, event)
         }
-    }
-
-    private fun handleBackNavigation() {
-        if (activeTab == Tab.NOW_PLAYING) {
-            selectTab(lastNonPlayerTab)
-            focusNavForTab(lastNonPlayerTab)
-            return
-        }
-        val focusedInRail = currentFocus?.let { binding.navRail.indexOfChild(it) >= 0 } == true
-        if (!focusedInRail) {
-            focusNavForTab(activeTab)
-            return
-        }
-        val now = System.currentTimeMillis()
-        if (now - lastBackPressedMs < 2000L) {
-            finish()
-        } else {
-            lastBackPressedMs = now
-            Toast.makeText(this, getString(R.string.press_back_again), Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun focusNavForTab(tab: Tab) {
-        when (tab) {
-            Tab.HOME -> binding.navHome.requestFocus()
-            Tab.SEARCH -> binding.navSearch.requestFocus()
-            Tab.NOW_PLAYING -> binding.navNowPlaying.requestFocus()
-            Tab.FAVORITES -> binding.navFavorites.requestFocus()
-            Tab.QUEUE -> binding.navQueue.requestFocus()
-        }
-    }
-
-    private fun formatMs(ms: Long): String {
-        val totalSec = (ms / 1000L).coerceAtLeast(0L)
-        val m = totalSec / 60L
-        val s = totalSec % 60L
-        return "%d:%02d".format(m, s)
     }
 }
