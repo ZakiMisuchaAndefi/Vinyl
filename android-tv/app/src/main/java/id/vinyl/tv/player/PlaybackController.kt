@@ -215,6 +215,14 @@ class PlaybackController(
         _state.update { it.copy(positionMs = target) }
     }
 
+    fun seekTo(positionMs: Long) {
+        val p = activePlayer() ?: return
+        val dur = p.duration.takeIf { it > 0 } ?: _state.value.durationMs
+        val target = positionMs.coerceIn(0L, dur.coerceAtLeast(0L))
+        p.seekTo(target)
+        _state.update { it.copy(positionMs = target) }
+    }
+
     fun next(autoAdvance: Boolean = false) {
         val st = _state.value
         val nextIdx = st.currentIndex + 1

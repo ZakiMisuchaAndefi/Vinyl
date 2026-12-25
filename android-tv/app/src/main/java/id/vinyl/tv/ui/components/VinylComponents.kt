@@ -223,7 +223,7 @@ fun TvAlbumCard(
     val focused by interactionSource.collectIsFocusedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.07f else 1f,
+        targetValue = if (focused) 1.05f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -251,47 +251,47 @@ fun TvAlbumCard(
 
     Column(
         modifier = modifier
-            .width(172.dp)
+            .width(146.dp)
             .scale(scale)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(containerColor)
-            .border(if (focused) 2.5.dp else 1.dp, borderColor, RoundedCornerShape(22.dp))
+            .border(if (focused) 2.dp else 1.dp, borderColor, RoundedCornerShape(18.dp))
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .focusable(interactionSource = interactionSource)
-            .padding(10.dp)
+            .padding(8.dp)
     ) {
         Box {
             AlbumArtwork(
                 url = track.thumbnailUrl,
-                cornerRadius = 16.dp,
-                targetPx = 240,
-                modifier = Modifier.size(152.dp)
+                cornerRadius = 14.dp,
+                targetPx = 220,
+                modifier = Modifier.size(130.dp)
             )
             if (isActive) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(8.dp)
+                        .padding(6.dp)
                         .clip(CircleShape)
-                        .background(VinylColors.PureBlack.copy(alpha = 0.78f))
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .background(VinylColors.PureBlack.copy(alpha = 0.80f))
+                        .padding(horizontal = 7.dp, vertical = 5.dp)
                 ) {
                     MiniEqualizerBars(isPlaying = isPlaying, color = VinylColors.DeniaRose)
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
             text = track.title,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
             color = if (isActive || focused) VinylColors.DeniaRose else VinylColors.OnSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(1.dp))
         Text(
             text = track.artist.ifBlank { "YouTube" },
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
             color = VinylColors.OnSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -311,7 +311,7 @@ fun TvTrackRow(
     val focused by interactionSource.collectIsFocusedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (focused) 1.022f else 1f,
+        targetValue = if (focused) 1.015f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -351,23 +351,23 @@ fun TvTrackRow(
     ) {
         AlbumArtwork(
             url = track.thumbnailUrl,
-            cornerRadius = 12.dp,
+            cornerRadius = 10.dp,
             targetPx = 128,
-            modifier = Modifier.size(52.dp)
+            modifier = Modifier.size(44.dp)
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
                 color = if (isActive) VinylColors.DeniaRose else VinylColors.OnSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(1.dp))
             Text(
                 text = track.artist.ifBlank { "YouTube" },
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                 color = VinylColors.OnSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

@@ -12,8 +12,8 @@ android {
         applicationId = "id.vinyl.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.4.3-tv3"
+        versionCode = 4
+        versionName = "1.4.3-tv4"
 
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
