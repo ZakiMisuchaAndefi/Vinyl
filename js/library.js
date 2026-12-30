@@ -259,6 +259,7 @@
         source: cleanPlaylistSource(playlist.source, playlist.description),
         externalId: cleanPlaylistExternalId(playlist.externalId),
         externalUrl: cleanPlaylistExternalUrl(playlist.externalUrl),
+        cover: cleanPlaylistCover(playlist.cover),
         trackIds: Array.isArray(playlist.trackIds)
           ? playlist.trackIds.filter((id) => state.trackById.has(id) || state.onlineTracks.has(id))
           : [],
@@ -775,22 +776,45 @@
 
   function albumArt(album) {
     if (!album) return U.generatedArt("album", { label: "Album" });
+    if (album.coverId) {
+      const url = coverURL(album.coverId);
+      if (url) return url;
+    }
+    if (typeof album.art === "string" && /^https?:\/\//i.test(album.art) && !/no_thumbnail/i.test(album.art)) {
+      return album.art;
+    }
     return artFor(album.key, album.coverId, album.name);
   }
 
   function artistArt(artist) {
     if (!artist) return U.generatedArt("artis", { label: "Artis" });
+    if (artist.coverId) {
+      const url = coverURL(artist.coverId);
+      if (url) return url;
+    }
+    if (typeof artist.art === "string" && /^https?:\/\//i.test(artist.art) && !/no_thumbnail/i.test(artist.art)) {
+      return artist.art;
+    }
     return artFor(artist.key, artist.coverId, artist.name);
   }
 
   function playlistArt(playlist) {
+    if (playlist) {
+      const cover = cleanPlaylistCover(playlist.cover);
+      if (cover) return cover;
+    }
     const tracks = playlistTracks(playlist);
     for (const track of tracks) {
       if (track.coverId) {
         const url = coverURL(track.coverId);
         if (url) return url;
       }
-      if (!track.coverId && typeof track.art === "string" && /^https?:\/\//i.test(track.art)) {
+      if (
+        !track.coverId &&
+        typeof track.art === "string" &&
+        /^https?:\/\//i.test(track.art) &&
+        !/no_thumbnail/i.test(track.art)
+      ) {
         return track.art;
       }
     }
@@ -1385,6 +1409,13 @@
     return /^https?:\/\//i.test(text) && text.length <= 2048 ? text : "";
   }
 
+  function cleanPlaylistCover(value) {
+    const text = typeof value === "string" ? value.trim() : "";
+    if (!/^https?:\/\//i.test(text) || text.length > 2048) return "";
+    if (/no_thumbnail/i.test(text)) return "";
+    return text;
+  }
+
   function createPlaylist(name, trackIds, description, meta) {
     const cleanName = String(name || "").trim() || "Playlist baru";
     const cleanDesc = String(description || "").trim();
@@ -1397,6 +1428,7 @@
       source: cleanPlaylistSource(extra.source, cleanDesc),
       externalId: cleanPlaylistExternalId(extra.externalId),
       externalUrl: cleanPlaylistExternalUrl(extra.externalUrl),
+      cover: cleanPlaylistCover(extra.cover),
       trackIds: Array.from(new Set(trackIds || [])).filter(hasValidTrackId),
       createdAt: now,
       updatedAt: now
@@ -1425,6 +1457,9 @@
     }
     if (patch.externalUrl !== undefined) {
       playlist.externalUrl = cleanPlaylistExternalUrl(patch.externalUrl);
+    }
+    if (patch.cover !== undefined) {
+      playlist.cover = cleanPlaylistCover(patch.cover);
     }
     let removedOnline = [];
     if (Array.isArray(patch.trackIds)) {
@@ -1619,6 +1654,7 @@
         source: playlist.source || "",
         externalId: playlist.externalId || "",
         externalUrl: playlist.externalUrl || "",
+        cover: playlist.cover || "",
         trackIds: Array.isArray(playlist.trackIds) ? playlist.trackIds.slice() : [],
         createdAt: Number(playlist.createdAt) || 0,
         updatedAt: Number(playlist.updatedAt) || 0
@@ -1764,6 +1800,7 @@
         existing.source = existing.source || cleanPlaylistSource(raw.source, existing.description);
         existing.externalId = existing.externalId || cleanPlaylistExternalId(raw.externalId);
         existing.externalUrl = existing.externalUrl || cleanPlaylistExternalUrl(raw.externalUrl);
+        existing.cover = existing.cover || cleanPlaylistCover(raw.cover);
         existing.updatedAt = Math.max(
           Number(existing.updatedAt) || 0,
           Number(raw.updatedAt) || 0,
@@ -1781,6 +1818,7 @@
         source: cleanPlaylistSource(raw.source, desc),
         externalId: cleanPlaylistExternalId(raw.externalId),
         externalUrl: cleanPlaylistExternalUrl(raw.externalUrl),
+        cover: cleanPlaylistCover(raw.cover),
         trackIds: Array.from(new Set(ids)),
         createdAt: Number(raw.createdAt) || now,
         updatedAt: Number(raw.updatedAt) || now

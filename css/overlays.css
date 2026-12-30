@@ -1869,6 +1869,18 @@
   background: var(--bg-hover);
 }
 
+.account-playlist-row__art--placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--md-on-secondary-container);
+  background: var(--md-secondary-container);
+}
+
+.account-playlist-row__art--placeholder .icon {
+  width: 20px;
+  height: 20px;
+}
+
 .account-playlist-row__info {
   min-width: 0;
   flex: 1;

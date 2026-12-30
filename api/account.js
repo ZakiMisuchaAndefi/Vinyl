@@ -201,8 +201,18 @@ function parseIsoDuration(value) {
 
 function thumbFrom(snippet) {
   const thumbs = (snippet && snippet.thumbnails) || {};
-  const pick = thumbs.high || thumbs.medium || thumbs.default || thumbs.standard || null;
-  return pick && pick.url ? String(pick.url) : "";
+  const candidates = [
+    thumbs.maxres,
+    thumbs.standard,
+    thumbs.high,
+    thumbs.medium,
+    thumbs.default
+  ];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const url = candidates[i] && typeof candidates[i].url === "string" ? candidates[i].url.trim() : "";
+    if (url && !/no_thumbnail/i.test(url)) return url;
+  }
+  return "";
 }
 
 function dataError(result, fallback) {
@@ -347,17 +357,142 @@ async function refreshToken(refresh, authMode) {
 
 async function accountProfileFor(accessToken) {
   try {
-    const data = await dataGet("channels", { part: "snippet", mine: "true" }, accessToken);
+    const data = await dataGet("channels", { part: "snippet,contentDetails", mine: "true" }, accessToken);
     const first = Array.isArray(data.items) ? data.items[0] : null;
     const snippet = (first && first.snippet) || {};
+    const related = (first && first.contentDetails && first.contentDetails.relatedPlaylists) || {};
     return {
       name: String(snippet.title || ""),
-      avatar: thumbFrom(snippet)
+      avatar: thumbFrom(snippet),
+      likesPlaylistId: String(related.likes || "LL").trim() || "LL"
     };
   } catch (error) {
     if (error && error.status === 401) throw error;
-    return { name: "", avatar: "" };
+    return { name: "", avatar: "", likesPlaylistId: "LL" };
   }
+}
+
+async function probePlaylistItems(playlistId, accessToken) {
+  try {
+    const search = new URLSearchParams({
+      part: "snippet",
+      playlistId: String(playlistId || ""),
+      maxResults: "1"
+    });
+    const result = await requestJson(API_BASE + "playlistItems?" + search.toString(), {
+      method: "GET",
+      headers: authHeaders(accessToken)
+    });
+    if (!result.ok || !result.data) return null;
+    const items = Array.isArray(result.data.items) ? result.data.items : [];
+    const total = Number(result.data.pageInfo && result.data.pageInfo.totalResults) || 0;
+    const count = Math.max(items.length, total);
+    const cover = items[0] ? thumbFrom(items[0].snippet) : "";
+    return { count, cover };
+  } catch (error) {
+    return null;
+  }
+}
+
+async function probeLikedVideos(accessToken) {
+  try {
+    const search = new URLSearchParams({
+      part: "snippet",
+      myRating: "like",
+      maxResults: "25"
+    });
+    const result = await requestJson(API_BASE + "videos?" + search.toString(), {
+      method: "GET",
+      headers: authHeaders(accessToken)
+    });
+    if (!result.ok || !result.data) return null;
+    const items = Array.isArray(result.data.items) ? result.data.items : [];
+    let musicCount = 0;
+    let musicCover = "";
+    let cover = "";
+    for (let i = 0; i < items.length; i += 1) {
+      const snippet = (items[i] && items[i].snippet) || {};
+      const thumb = thumbFrom(snippet);
+      if (!cover && thumb) cover = thumb;
+      if (String(snippet.categoryId || "") === "10") {
+        musicCount += 1;
+        if (!musicCover && thumb) musicCover = thumb;
+      }
+    }
+    const total = Math.max(
+      items.length,
+      Number(result.data.pageInfo && result.data.pageInfo.totalResults) || 0
+    );
+    return { total, musicCount, musicCover, cover };
+  } catch (error) {
+    return null;
+  }
+}
+
+async function fetchLikedVideosRows(accessToken, options) {
+  const opts = options || {};
+  const musicOnly = Boolean(opts.musicOnly);
+  const maxPages = musicOnly ? 6 : 4;
+  const allRows = [];
+  const musicRows = [];
+  const seen = new Set();
+  let pageToken = "";
+  let pages = 0;
+
+  while (pages < maxPages && (musicOnly ? musicRows.length : allRows.length) < MAX_PLAYLIST_ITEMS) {
+    pages += 1;
+    // eslint-disable-next-line no-await-in-loop
+    const page = await dataGet(
+      "videos",
+      {
+        part: "snippet,contentDetails",
+        myRating: "like",
+        maxResults: "50",
+        pageToken: pageToken || null
+      },
+      accessToken
+    );
+    const items = Array.isArray(page.items) ? page.items : [];
+    items.forEach(function (item) {
+      const videoId = String((item && item.id) || "").trim();
+      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || seen.has(videoId)) return;
+      const itemSnippet = (item && item.snippet) || {};
+      const title = String(itemSnippet.title || "").trim();
+      if (!title || title === "Private video" || title === "Deleted video") return;
+      seen.add(videoId);
+      const row = {
+        videoId,
+        title,
+        artist: String(itemSnippet.channelTitle || "").trim(),
+        duration: parseIsoDuration(item.contentDetails && item.contentDetails.duration),
+        sourceId: videoId,
+        url: "https://www.youtube.com/watch?v=" + videoId,
+        art: thumbFrom(itemSnippet)
+      };
+      allRows.push(row);
+      if (String(itemSnippet.categoryId || "") === "10") {
+        musicRows.push(row);
+      }
+    });
+    pageToken = String(page.nextPageToken || "");
+    if (!pageToken) break;
+  }
+
+  const chosen = musicOnly && musicRows.length ? musicRows : allRows;
+  return chosen.slice(0, MAX_PLAYLIST_ITEMS);
+}
+
+function mapPlaylistSummary(item) {
+  const snippet = (item && item.snippet) || {};
+  const id = String((item && item.id) || "");
+  return {
+    id,
+    title: String(snippet.title || "Playlist YouTube"),
+    description: String(snippet.description || ""),
+    trackCount: Math.max(0, Number(item && item.contentDetails && item.contentDetails.itemCount) || 0),
+    cover: thumbFrom(snippet),
+    url: "https://www.youtube.com/playlist?list=" + id
+  };
 }
 
 async function listPlaylists(body) {
@@ -377,23 +512,94 @@ async function listPlaylists(body) {
     accountProfileFor(accessToken)
   ]);
   const data = results[0] || {};
-  const profile = results[1] || { name: "", avatar: "" };
-  const playlists = (Array.isArray(data.items) ? data.items : []).map(function (item) {
-    const snippet = item.snippet || {};
-    const id = String(item.id || "");
-    return {
-      id,
-      title: String(snippet.title || "Playlist YouTube"),
-      description: String(snippet.description || ""),
-      trackCount: Math.max(0, Number(item.contentDetails && item.contentDetails.itemCount) || 0),
-      cover: thumbFrom(snippet),
-      url: "https://www.youtube.com/playlist?list=" + id
-    };
-  });
+  const profile = results[1] || { name: "", avatar: "", likesPlaylistId: "LL" };
+  let playlists = (Array.isArray(data.items) ? data.items : []).map(mapPlaylistSummary);
+  let nextPageToken = String(data.nextPageToken || "");
+
+  if (!pageToken) {
+    const likesId = profile.likesPlaylistId || "LL";
+    const [lmProbe, likedProbe, llProbe] = await Promise.all([
+      probePlaylistItems("LM", accessToken),
+      probeLikedVideos(accessToken),
+      probePlaylistItems(likesId, accessToken)
+    ]);
+
+    let extraPages = 0;
+    while (nextPageToken && extraPages < 2) {
+      extraPages += 1;
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const more = await dataGet(
+          "playlists",
+          {
+            part: "snippet,contentDetails",
+            mine: "true",
+            maxResults: "50",
+            pageToken: nextPageToken
+          },
+          accessToken
+        );
+        playlists = playlists.concat(
+          (Array.isArray(more.items) ? more.items : []).map(mapPlaylistSummary)
+        );
+        nextPageToken = String(more.nextPageToken || "");
+      } catch (error) {
+        break;
+      }
+    }
+
+    const autoPlaylists = [];
+    let lmTrackCount = 0;
+    if (lmProbe && lmProbe.count > 0) {
+      lmTrackCount = lmProbe.count;
+      autoPlaylists.push({
+        id: "LM",
+        title: "Musik yang Disukai",
+        description: "Playlist otomatis YouTube Music",
+        trackCount: lmProbe.count,
+        cover: lmProbe.cover || "",
+        url: "https://music.youtube.com/playlist?list=LM",
+        auto: true
+      });
+    } else if (likedProbe && likedProbe.total > 0) {
+      lmTrackCount = likedProbe.musicCount > 0 ? likedProbe.musicCount : likedProbe.total;
+      autoPlaylists.push({
+        id: "LM",
+        title: "Musik yang Disukai",
+        description: "Playlist otomatis YouTube Music",
+        trackCount: lmTrackCount,
+        cover: likedProbe.musicCover || likedProbe.cover || "",
+        url: "https://music.youtube.com/playlist?list=LM",
+        auto: true
+      });
+    }
+
+    if (llProbe && llProbe.count > 0 && (!lmTrackCount || llProbe.count !== lmTrackCount)) {
+      autoPlaylists.push({
+        id: likesId,
+        title: "Video yang Disukai",
+        description: "Playlist otomatis YouTube",
+        trackCount: llProbe.count,
+        cover: llProbe.cover || "",
+        url: "https://www.youtube.com/playlist?list=" + likesId,
+        auto: true
+      });
+    }
+
+    const seen = new Set();
+    const merged = [];
+    autoPlaylists.concat(playlists).forEach(function (item) {
+      if (!item || !item.id || seen.has(item.id)) return;
+      seen.add(item.id);
+      merged.push(item);
+    });
+    playlists = merged;
+  }
+
   return {
     account: { name: profile.name, avatar: profile.avatar },
     playlists,
-    nextPageToken: String(data.nextPageToken || "")
+    nextPageToken
   };
 }
 
@@ -403,96 +609,147 @@ async function getPlaylist(body) {
   if (!/^(?:LL|LM|(?:PL|OLAK5uy_|UU|LL|FL|RD)[A-Za-z0-9_-]{8,})$/.test(id)) {
     throw httpError("ID playlist YouTube tidak valid.", 400);
   }
+  const isAuto = id === "LM" || id === "LL";
 
-  const [metaResult, firstItems] = await Promise.all([
-    requestJson(
-      API_BASE + "playlists?" + new URLSearchParams({ part: "snippet", id: id }).toString(),
-      { method: "GET", headers: authHeaders(accessToken) }
-    ),
-    dataGet(
+  const metaPromise = requestJson(
+    API_BASE + "playlists?" + new URLSearchParams({ part: "snippet", id: id }).toString(),
+    { method: "GET", headers: authHeaders(accessToken) }
+  ).then(
+    function (result) {
+      if (!result.ok) {
+        if (result.status === 401 || !isAuto) {
+          dataError(result, "Gagal mengambil playlist YouTube.");
+        }
+        return null;
+      }
+      return result.data && Array.isArray(result.data.items) ? result.data.items[0] || null : null;
+    },
+    function (error) {
+      if (isAuto && !(error && error.status === 401)) return null;
+      throw error;
+    }
+  );
+
+  const itemsPromise = (async function loadItems() {
+    const firstItems = await dataGet(
       "playlistItems",
       { part: "snippet,contentDetails", playlistId: id, maxResults: "50" },
       accessToken
-    )
-  ]);
-  if (!metaResult.ok) dataError(metaResult, "Gagal mengambil playlist YouTube.");
-  const meta = metaResult.data && Array.isArray(metaResult.data.items) ? metaResult.data.items[0] : null;
-  const snippet = (meta && meta.snippet) || {};
-
-  const pages = [firstItems];
-  let nextPageToken = String((firstItems && firstItems.nextPageToken) || "");
-  let collected = Array.isArray(firstItems.items) ? firstItems.items.length : 0;
-  while (nextPageToken && collected < MAX_PLAYLIST_ITEMS) {
-    // eslint-disable-next-line no-await-in-loop
-    const page = await dataGet(
-      "playlistItems",
-      {
-        part: "snippet,contentDetails",
-        playlistId: id,
-        maxResults: "50",
-        pageToken: nextPageToken
-      },
-      accessToken
     );
-    pages.push(page);
-    collected += Array.isArray(page.items) ? page.items.length : 0;
-    nextPageToken = String(page.nextPageToken || "");
-  }
-
-  const rows = [];
-  const seen = new Set();
-  pages.forEach(function (page) {
-    (Array.isArray(page.items) ? page.items : []).forEach(function (item) {
-      if (rows.length >= MAX_PLAYLIST_ITEMS) return;
-      const itemSnippet = (item && item.snippet) || {};
-      const videoId = String(
-        (item && item.contentDetails && item.contentDetails.videoId) ||
-          (itemSnippet.resourceId && itemSnippet.resourceId.videoId) ||
-          ""
+    const pages = [firstItems];
+    let nextPageToken = String((firstItems && firstItems.nextPageToken) || "");
+    let collected = Array.isArray(firstItems.items) ? firstItems.items.length : 0;
+    while (nextPageToken && collected < MAX_PLAYLIST_ITEMS) {
+      // eslint-disable-next-line no-await-in-loop
+      const page = await dataGet(
+        "playlistItems",
+        {
+          part: "snippet,contentDetails",
+          playlistId: id,
+          maxResults: "50",
+          pageToken: nextPageToken
+        },
+        accessToken
       );
-      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || seen.has(videoId)) return;
-      const title = String(itemSnippet.title || "").trim();
-      if (!title || title === "Private video" || title === "Deleted video") return;
-      seen.add(videoId);
-      rows.push({
-        videoId,
-        title,
-        artist: String(itemSnippet.videoOwnerChannelTitle || itemSnippet.channelTitle || "").trim(),
-        duration: 0,
-        sourceId: videoId,
-        url: "https://www.youtube.com/watch?v=" + videoId,
-        art: thumbFrom(itemSnippet)
+      pages.push(page);
+      collected += Array.isArray(page.items) ? page.items.length : 0;
+      nextPageToken = String(page.nextPageToken || "");
+    }
+
+    const parsed = [];
+    const seen = new Set();
+    pages.forEach(function (page) {
+      (Array.isArray(page.items) ? page.items : []).forEach(function (item) {
+        if (parsed.length >= MAX_PLAYLIST_ITEMS) return;
+        const itemSnippet = (item && item.snippet) || {};
+        const videoId = String(
+          (item && item.contentDetails && item.contentDetails.videoId) ||
+            (itemSnippet.resourceId && itemSnippet.resourceId.videoId) ||
+            ""
+        );
+        if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || seen.has(videoId)) return;
+        const title = String(itemSnippet.title || "").trim();
+        if (!title || title === "Private video" || title === "Deleted video") return;
+        seen.add(videoId);
+        parsed.push({
+          videoId,
+          title,
+          artist: String(itemSnippet.videoOwnerChannelTitle || itemSnippet.channelTitle || "").trim(),
+          duration: 0,
+          sourceId: videoId,
+          url: "https://www.youtube.com/watch?v=" + videoId,
+          art: thumbFrom(itemSnippet)
+        });
       });
     });
-  });
 
-  // Durasi diambil per 50 video.
-  for (let start = 0; start < rows.length; start += 50) {
-    const batch = rows.slice(start, start + 50);
-    // eslint-disable-next-line no-await-in-loop
-    const data = await dataGet(
-      "videos",
-      { part: "contentDetails", id: batch.map(function (row) { return row.videoId; }).join(",") },
-      accessToken
-    );
-    const durations = new Map();
-    (Array.isArray(data.items) ? data.items : []).forEach(function (item) {
-      if (!item || !item.id) return;
-      durations.set(String(item.id), parseIsoDuration(item.contentDetails && item.contentDetails.duration));
-    });
-    batch.forEach(function (row) {
-      row.duration = durations.get(row.videoId) || 0;
-    });
+    for (let start = 0; start < parsed.length; start += 50) {
+      const batch = parsed.slice(start, start + 50);
+      // eslint-disable-next-line no-await-in-loop
+      const data = await dataGet(
+        "videos",
+        { part: "contentDetails", id: batch.map(function (row) { return row.videoId; }).join(",") },
+        accessToken
+      );
+      const durations = new Map();
+      (Array.isArray(data.items) ? data.items : []).forEach(function (item) {
+        if (!item || !item.id) return;
+        durations.set(String(item.id), parseIsoDuration(item.contentDetails && item.contentDetails.duration));
+      });
+      batch.forEach(function (row) {
+        row.duration = durations.get(row.videoId) || 0;
+      });
+    }
+    return parsed;
+  })();
+
+  let meta = null;
+  let rows = [];
+  if (isAuto) {
+    const settled = await Promise.allSettled([metaPromise, itemsPromise]);
+    if (settled[0].status === "fulfilled") meta = settled[0].value;
+    else if (settled[0].reason && settled[0].reason.status === 401) throw settled[0].reason;
+
+    if (settled[1].status === "fulfilled") {
+      rows = settled[1].value;
+    } else if (settled[1].reason && settled[1].reason.status === 401) {
+      throw settled[1].reason;
+    }
+
+    if (!rows.length) {
+      rows = await fetchLikedVideosRows(accessToken, { musicOnly: id === "LM" });
+    }
+  } else {
+    const settled = await Promise.all([metaPromise, itemsPromise]);
+    meta = settled[0];
+    rows = settled[1];
   }
+
+  const snippet = (meta && meta.snippet) || {};
+  const defaultTitle =
+    id === "LM"
+      ? "Musik yang Disukai"
+      : id === "LL"
+        ? "Video yang Disukai"
+        : "Playlist YouTube";
+  const defaultDescription = isAuto
+    ? id === "LM"
+      ? "Playlist otomatis YouTube Music"
+      : "Playlist otomatis YouTube"
+    : "";
 
   return {
     source: "youtube",
     id,
-    url: "https://www.youtube.com/playlist?list=" + id,
-    title: String(snippet.title || "Playlist YouTube"),
-    description: String(snippet.description || ""),
+    url:
+      id === "LM"
+        ? "https://music.youtube.com/playlist?list=LM"
+        : "https://www.youtube.com/playlist?list=" + id,
+    title: String(snippet.title || defaultTitle),
+    description: String(snippet.description || defaultDescription),
     owner: String(snippet.channelTitle || ""),
     cover: thumbFrom(snippet),
+    auto: isAuto,
     tracks: rows,
     total: rows.length,
     imported: rows.length,

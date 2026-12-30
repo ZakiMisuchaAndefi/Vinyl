@@ -2979,6 +2979,11 @@
         return useOnlineSearch(actionEl.dataset.query || "");
       case "search-online-retry":
         return retrySearchOnline(actionEl.dataset.query || "");
+      case "search-scope":
+        if (AM.Online && typeof AM.Online.setScope === "function") {
+          return AM.Online.setScope(actionEl.dataset.scope || "all");
+        }
+        return;
       case "search-load-more":
         if (AM.Online && typeof AM.Online.loadMore === "function") {
           return AM.Online.loadMore();
@@ -3353,6 +3358,7 @@
       key: row.dataset.queueKey || "",
       query: row.dataset.query || "",
       provider: row.dataset.queueProvider || "",
+      scope: row.dataset.queueScope || "",
       label: row.dataset.queueLabel || "",
       playlistId: row.dataset.playlistId || ""
     };
@@ -3402,6 +3408,7 @@
     if (type === "online") {
       return O.idsForQueue({
         provider: queue && queue.provider ? queue.provider : "",
+        scope: queue && queue.scope ? queue.scope : "",
         query
       });
     }
@@ -5984,12 +5991,15 @@
               ">" +
               (item.cover
                 ? '<img class="account-playlist-row__art" src="' + U.esc(item.cover) + '" alt="" loading="lazy">'
-                : '<span class="account-playlist-row__art" aria-hidden="true"></span>') +
+                : '<span class="account-playlist-row__art account-playlist-row__art--placeholder" aria-hidden="true">' +
+                  icon(item.auto ? "heart-fill" : "playlist") +
+                  "</span>") +
               '<div class="account-playlist-row__info">' +
               '<div class="account-playlist-row__title">' +
               U.esc(item.title || "Playlist YouTube") +
               "</div>" +
               '<div class="account-playlist-row__meta">' +
+              (item.auto ? "Playlist otomatis · " : "") +
               Number(item.trackCount || 0) +
               " lagu</div>" +
               "</div>" +
@@ -6368,12 +6378,15 @@
             '<div class="account-playlist-row">' +
             (item.cover
               ? '<img class="account-playlist-row__art" src="' + U.esc(item.cover) + '" alt="" loading="lazy">'
-              : '<span class="account-playlist-row__art" aria-hidden="true"></span>') +
+              : '<span class="account-playlist-row__art account-playlist-row__art--placeholder" aria-hidden="true">' +
+                icon(item.auto ? "heart-fill" : "playlist") +
+                "</span>") +
             '<div class="account-playlist-row__info">' +
             '<div class="account-playlist-row__title">' +
             U.esc(item.title || "Playlist YouTube") +
             "</div>" +
             '<div class="account-playlist-row__meta">' +
+            (item.auto ? "Playlist otomatis · " : "") +
             Number(item.trackCount || 0) +
             " lagu</div>" +
             "</div>" +

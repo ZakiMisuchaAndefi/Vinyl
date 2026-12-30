@@ -751,6 +751,12 @@
         nextMap[id] = existingLocal.id;
         savePlaylistMap(nextMap);
       }
+      if (!existingLocal.cover && typeof L.updatePlaylist === "function") {
+        const cachedMeta = cachedPlaylists.find((item) => item && item.id === id);
+        if (cachedMeta && cachedMeta.cover) {
+          L.updatePlaylist(existingLocal.id, { cover: cachedMeta.cover }).catch(() => null);
+        }
+      }
       return { playlist: existingLocal, fromCache: true };
     }
 
@@ -833,16 +839,19 @@
     const meta = {
       source: String((payload && payload.source) || "youtube"),
       externalId: String((payload && payload.id) || ""),
-      externalUrl: String((payload && payload.url) || "")
+      externalUrl: String((payload && payload.url) || ""),
+      cover: String((payload && payload.cover) || "")
     };
 
     if (opts.playlistId && L.getPlaylist(opts.playlistId)) {
       if (opts.replaceTracks && typeof L.updatePlaylist === "function") {
+        const current = L.getPlaylist(opts.playlistId);
         await L.updatePlaylist(opts.playlistId, {
-          name: String(opts.name || (payload && payload.title) || L.getPlaylist(opts.playlistId).name).trim().slice(0, 120),
+          name: String(opts.name || (payload && payload.title) || current.name).trim().slice(0, 120),
           source: meta.source,
           externalId: meta.externalId,
           externalUrl: meta.externalUrl,
+          cover: meta.cover || (current && current.cover) || "",
           trackIds
         });
         return {

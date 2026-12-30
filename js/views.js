@@ -128,6 +128,7 @@
     if (q.key != null) attrs += ' data-queue-key="' + esc(q.key) + '"';
     if (q.query != null) attrs += ' data-query="' + esc(q.query) + '"';
     if (q.provider != null) attrs += ' data-queue-provider="' + esc(q.provider) + '"';
+    if (q.scope != null) attrs += ' data-queue-scope="' + esc(q.scope) + '"';
     if (q.label != null) attrs += ' data-queue-label="' + esc(q.label) + '"';
     return attrs;
   }
@@ -217,9 +218,7 @@
       esc(playlist.name) +
       '">' +
       '<div class="card__art">' +
-      '<img src="' +
-      esc(L.playlistArt(playlist)) +
-      '" alt="" loading="lazy" draggable="false">' +
+      playlistCoverMarkup(playlist, tracks) +
       '<button class="card__play" type="button" data-action="play-playlist" data-key="' +
       esc(playlist.id) +
       '" title="Putar playlist" aria-label="Putar ' +
@@ -557,6 +556,12 @@
      ------------------------------------------------------------------------ */
 
   function onlineBadge(track) {
+    if (track && track.kind === "song") {
+      return (
+        '<span class="online-badge online-badge--song" title="Lagu dari katalog YouTube Music">' +
+        "Lagu</span>"
+      );
+    }
     return (
       '<span class="online-badge online-badge--youtube" title="Video streaming dari YouTube">' +
       "Video</span>"
@@ -621,7 +626,12 @@
       '<div class="track-row__album">' +
       onlineBadge(track) +
       '<span class="online-badge__label">' +
-      esc(track.providerLabel || "YouTube") +
+      esc(
+        track.source === "ytmusic" &&
+          (!track.providerLabel || track.providerLabel === "YouTube")
+          ? "YouTube Music"
+          : track.providerLabel || "YouTube"
+      ) +
       "</span></div>" +
       '<div class="track-row__time">' +
       trackTime(track) +
@@ -695,16 +705,56 @@
      Hero & detail
      ------------------------------------------------------------------------ */
 
+  function trackCoverUrl(track) {
+    if (!track) return "";
+    if (track.coverId && typeof L.coverURL === "function") {
+      const url = L.coverURL(track.coverId);
+      if (url) return url;
+    }
+    if (
+      typeof track.art === "string" &&
+      /^https?:\/\//i.test(track.art) &&
+      !/no_thumbnail/i.test(track.art)
+    ) {
+      return track.art;
+    }
+    return "";
+  }
+
+  function uniqueTrackCovers(tracks, limit) {
+    const max = Math.max(1, Number(limit) || 4);
+    const seen = new Set();
+    const out = [];
+    const list = Array.isArray(tracks) ? tracks : [];
+    for (let i = 0; i < list.length; i += 1) {
+      const url = trackCoverUrl(list[i]);
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      out.push(url);
+      if (out.length >= max) break;
+    }
+    return out;
+  }
+
+  function isCustomPlaylistCover(url) {
+    if (typeof url !== "string") return false;
+    const trimmed = url.trim();
+    if (!/^https?:\/\//i.test(trimmed)) return false;
+    if (/no_thumbnail/i.test(trimmed)) return false;
+    if (/^https?:\/\/i\.ytimg\.com\/vi\//i.test(trimmed)) return false;
+    return true;
+  }
+
   function mosaicArt(tracks, fallbackSeed, label) {
-    const covers = (tracks || []).filter((track) => track.coverId).slice(0, 4);
+    const covers = uniqueTrackCovers(tracks, 4);
     if (!covers.length) {
       return '<img src="' + esc(U.generatedArt(fallbackSeed, { label: label })) + '" alt="" draggable="false">';
     }
     if (covers.length === 1) {
       return (
         '<div class="mosaic mosaic--1"><img src="' +
-        esc(L.coverURL(covers[0].coverId)) +
-        '" alt="" draggable="false"></div>'
+        esc(covers[0]) +
+        '" alt="" loading="lazy" draggable="false"></div>'
       );
     }
     return (
@@ -712,9 +762,28 @@
       Math.min(covers.length, 4) +
       '">' +
       covers
-        .map((track) => '<img src="' + esc(L.coverURL(track.coverId)) + '" alt="" draggable="false">')
+        .map((url) => '<img src="' + esc(url) + '" alt="" loading="lazy" draggable="false">')
         .join("") +
       "</div>"
+    );
+  }
+
+  function playlistCoverMarkup(playlist, tracks) {
+    const cover = playlist && typeof playlist.cover === "string" ? playlist.cover.trim() : "";
+    if (isCustomPlaylistCover(cover)) {
+      return '<img src="' + esc(cover) + '" alt="" loading="lazy" draggable="false">';
+    }
+    const trackCovers = uniqueTrackCovers(tracks, 4);
+    if (trackCovers.length) {
+      return mosaicArt(tracks, playlist ? playlist.id : "playlist", playlist ? playlist.name : "Playlist");
+    }
+    if (cover && /^https?:\/\//i.test(cover) && !/no_thumbnail/i.test(cover)) {
+      return '<img src="' + esc(cover) + '" alt="" loading="lazy" draggable="false">';
+    }
+    return (
+      '<img src="' +
+      esc(U.generatedArt(playlist ? playlist.id : "playlist", { label: playlist ? playlist.name : "Playlist" })) +
+      '" alt="" draggable="false">'
     );
   }
 
@@ -839,7 +908,7 @@
       '<div class="detail-hero__bg"></div><div class="detail-hero__scrim"></div>' +
       '<div class="detail-hero__inner">' +
       '<div class="detail-hero__art">' +
-      mosaicArt(tracks, playlist.id, playlist.name) +
+      playlistCoverMarkup(playlist, tracks) +
       "</div>" +
       '<div class="detail-hero__info">' +
       '<p class="detail-hero__type eyebrow">Playlist' +
@@ -2588,7 +2657,7 @@
   }
 
   function onlineSearchState(value) {
-    const idle = { active: false, status: "idle", results: [], error: "" };
+    const idle = { active: false, status: "idle", results: [], error: "", scope: "all" };
     if (!AM.Online || typeof AM.Online.snapshot !== "function") return idle;
     const snapshot = AM.Online.snapshot();
     if (!snapshot) return idle;
@@ -2598,17 +2667,56 @@
       status: active ? snapshot.status : "idle",
       results: active && Array.isArray(snapshot.results) ? snapshot.results : [],
       error: active ? snapshot.error || "" : "",
+      scope: snapshot.scope === "music" || snapshot.scope === "video" ? snapshot.scope : "all",
       hasMore: active && !!snapshot.hasMore,
       loadingMore: active && !!snapshot.loadingMore
     };
   }
 
+  function searchScopeBar(scope) {
+    const current = scope === "music" || scope === "video" ? scope : "all";
+    const tabs = [
+      { id: "all", label: "Semua" },
+      { id: "music", label: "Lagu" },
+      { id: "video", label: "Video" }
+    ];
+    return (
+      '<div class="search-scope" role="tablist" aria-label="Filter hasil YouTube">' +
+      tabs
+        .map((tab) => {
+          const active = tab.id === current;
+          return (
+            '<button class="search-scope__btn' +
+            (active ? " is-active" : "") +
+            '" type="button" role="tab" aria-selected="' +
+            (active ? "true" : "false") +
+            '" data-action="search-scope" data-scope="' +
+            esc(tab.id) +
+            '">' +
+            esc(tab.label) +
+            "</button>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
   function searchYouTubeSection(value, online) {
+    const scope =
+      online.scope === "music" || online.scope === "video" ? online.scope : "all";
+    const isDirectLink = !!(
+      AM.Youtube &&
+      typeof AM.Youtube.extractVideoId === "function" &&
+      AM.Youtube.extractVideoId(value)
+    );
+    const scopeBar = isDirectLink ? "" : searchScopeBar(scope);
     const busy = !online.active || online.status === "loading" || online.status === "idle";
     if (busy) {
       return section(
         "Dari YouTube",
-        '<div class="online-loading" role="status" aria-live="polite"><span class="spinner"></span><span>Mencari \u201c' +
+        scopeBar +
+          '<div class="online-loading" role="status" aria-live="polite"><span class="spinner"></span><span>Mencari \u201c' +
           esc(value) +
           "\u201d di YouTube.</span></div>",
         { tight: true }
@@ -2618,7 +2726,8 @@
     if (online.status === "error") {
       return section(
         "Dari YouTube",
-        '<div class="info-banner search-online-state">' +
+        scopeBar +
+          '<div class="info-banner search-online-state">' +
           icon("alert") +
           "<div><strong>Tidak dapat mencari di YouTube.</strong> " +
           esc(online.error || "Periksa koneksi internet lalu coba lagi.") +
@@ -2634,7 +2743,8 @@
     if (!online.results.length) {
       return section(
         "Dari YouTube",
-        '<p class="search-online-empty">Tidak ada hasil YouTube untuk \u201c' +
+        scopeBar +
+          '<p class="search-online-empty">Tidak ada hasil YouTube untuk \u201c' +
           esc(value) +
           "\u201d.</p>",
         { tight: true }
@@ -2651,20 +2761,27 @@
         "</button>" +
         "</div>"
       : "";
+    const sub =
+      scope === "music"
+        ? plural(total, "lagu") + " · YouTube Music"
+        : scope === "video"
+          ? plural(total, "video") + " · YouTube"
+          : plural(total, "hasil") + " · YouTube & YouTube Music";
     return section(
       "Dari YouTube",
-      onlineTracklist(online.results, {
-        queue: {
-          type: "online",
-          provider: "youtube",
-          query: value,
-          label: "Cari · YouTube"
-        },
-        query: value
-      }) + more,
-      {
-        sub: plural(total, "lagu") + " · streaming penuh"
-      }
+      scopeBar +
+        onlineTracklist(online.results, {
+          queue: {
+            type: "online",
+            provider: "youtube",
+            scope,
+            query: value,
+            label: "Cari · YouTube"
+          },
+          query: value
+        }) +
+        more,
+      { sub }
     );
   }
 

@@ -19,6 +19,7 @@
 
   const state = {
     provider: "youtube",
+    scope: "all",
     query: "",
     mode: "intro",
     status: "idle",
@@ -27,7 +28,7 @@
     results: [],
     resultKey: "",
     continuation: "",
-    page: "music",
+    page: "all",
     hasMore: false,
     loadingMore: false,
     degraded: false,
@@ -75,6 +76,10 @@
     return "youtube";
   }
 
+  function normalizeScope(value) {
+    return value === "music" || value === "video" ? value : "all";
+  }
+
   function cleanQuery(value) {
     return String(value || "")
       .replace(/\s+/g, " ")
@@ -82,8 +87,14 @@
       .slice(0, 80);
   }
 
-  function keyFor(provider, query) {
-    return normalizeProvider(provider) + "|" + cleanQuery(query).toLowerCase();
+  function keyFor(provider, query, scope) {
+    return (
+      normalizeProvider(provider) +
+      "|" +
+      normalizeScope(scope) +
+      "|" +
+      cleanQuery(query).toLowerCase()
+    );
   }
 
   function providerLabel() {
@@ -119,6 +130,8 @@
       provider: track.provider || "youtube",
       providerLabel: track.providerLabel || providerLabel(track.provider),
       sourceId: track.sourceId || "",
+      kind: track.kind === "song" ? "song" : "video",
+      source: track.source || "",
       title: track.title || "YouTube",
       artist: track.artist || "YouTube",
       album: track.album || "YouTube",
@@ -434,14 +447,16 @@
   }
 
   function rememberResultSet(provider, query, list, meta) {
-    const key = keyFor(provider, query);
     const info = meta || {};
+    const scope = normalizeScope(info.scope);
+    const key = keyFor(provider, query, scope);
     resultSets.set(key, {
       provider: normalizeProvider(provider),
+      scope,
       query: cleanQuery(query),
       ids: (list || []).map((track) => track.id),
       continuation: info.continuation || "",
-      page: info.page === "video" ? "video" : "music",
+      page: info.page === "video" || info.page === "all" ? info.page : "music",
       degraded: !!info.degraded,
       at: Date.now()
     });
@@ -463,7 +478,8 @@
     );
   }
 
-  async function fetchYouTube(query, signal) {
+  async function fetchYouTube(query, signal, scope) {
+    const resolvedScope = normalizeScope(scope);
     if (!AM.Youtube) {
       throw new Error("Modul YouTube belum siap. Muat ulang halaman.");
     }
@@ -479,30 +495,34 @@
       return {
         tracks: AM.Youtube.sessionTracks(),
         continuation: "",
-        page: "music",
+        page: "video",
+        scope: resolvedScope,
         degraded: false
       };
     }
-    // Kata kunci → cari lagu di YouTube.
+    // Kata kunci → cari lagu dan/atau video di YouTube.
     if (typeof AM.Youtube.searchPage === "function") {
-      return AM.Youtube.searchPage(query);
+      return AM.Youtube.searchPage(query, "", "", resolvedScope);
     }
     return {
-      tracks: await AM.Youtube.search(query),
+      tracks: await AM.Youtube.search(query, { scope: resolvedScope }),
       continuation: "",
-      page: "music",
+      page: resolvedScope,
+      scope: resolvedScope,
       degraded: false
     };
   }
 
   function applyResultSet(provider, query, list, mode, meta) {
     const info = meta || {};
+    const scope = normalizeScope(info.scope || state.scope);
     state.provider = normalizeProvider(provider);
+    state.scope = scope;
     state.query = cleanQuery(query);
     state.mode = mode || (state.query ? "search" : "intro");
     state.results = list.slice();
     state.continuation = info.continuation || "";
-    state.page = info.page === "video" ? "video" : "music";
+    state.page = info.page === "video" || info.page === "all" ? info.page : "music";
     state.degraded = !!info.degraded;
     state.hasMore = !!state.continuation;
     state.loadingMore = false;
@@ -511,7 +531,7 @@
     state.error = "";
     state.errorKind = "";
     state.status = "ready";
-    rememberResultSet(state.provider, state.query, list, info);
+    rememberResultSet(state.provider, state.query, list, Object.assign({}, info, { scope }));
     return snapshot();
   }
 
@@ -540,8 +560,8 @@
     prefetchWorker();
   }
 
-  function cachedResult(provider, query) {
-    const key = keyFor(provider, query);
+  function cachedResult(provider, query, scope) {
+    const key = keyFor(provider, query, scope);
     const entry = cache.get(key);
     if (!entry) return null;
     if (Date.now() - entry.at > CACHE_TTL) {
@@ -558,10 +578,12 @@
   function prepare(provider, query, options) {
     const opts = options || {};
     const nextProvider = normalizeProvider(provider);
+    const nextScope = opts.scope ? normalizeScope(opts.scope) : state.scope;
     const nextQuery = cleanQuery(query);
-    const key = keyFor(nextProvider, nextQuery);
+    const key = keyFor(nextProvider, nextQuery, nextScope);
 
     state.provider = nextProvider;
+    state.scope = nextScope;
     state.query = nextQuery;
 
     if (
@@ -578,6 +600,7 @@
       state.resultKey === key &&
       state.status === "ready" &&
       state.provider === nextProvider &&
+      state.scope === nextScope &&
       state.query === nextQuery
     ) {
       return Promise.resolve(snapshot());
@@ -606,14 +629,14 @@
       state.continuation = "";
       state.hasMore = false;
       state.loadingMore = false;
-      rememberResultSet(nextProvider, nextQuery, []);
+      rememberResultSet(nextProvider, nextQuery, [], { scope: nextScope });
       const value = snapshot();
       emit("change", value);
       return Promise.resolve(value);
     }
 
     const cacheable = !isLinkInput(nextQuery);
-    const cached = cacheable ? cachedResult(nextProvider, nextQuery) : null;
+    const cached = cacheable ? cachedResult(nextProvider, nextQuery, nextScope) : null;
     if (cached) {
       state.token += 1;
       state.resultKey = key;
@@ -622,7 +645,7 @@
         nextQuery,
         cached.tracks,
         nextQuery ? "search" : "trending",
-        cached
+        Object.assign({}, cached, { scope: nextScope })
       );
       emit("change", value);
       return Promise.resolve(value);
@@ -656,13 +679,17 @@
 
     const promise = (async function run() {
       try {
-        const page = await fetchYouTube(nextQuery, controller.signal);
+        const page = await fetchYouTube(nextQuery, controller.signal, nextScope);
         const list = Array.isArray(page) ? page : page.tracks || [];
         const meta = Array.isArray(page)
-          ? { continuation: "", page: "music", degraded: false }
+          ? { continuation: "", page: nextScope, scope: nextScope, degraded: false }
           : {
               continuation: page.continuation || "",
-              page: page.page === "video" ? "video" : "music",
+              page:
+                page.page === "video" || page.page === "all"
+                  ? page.page
+                  : "music",
+              scope: normalizeScope(page.scope || nextScope),
               degraded: !!page.degraded
             };
 
@@ -675,6 +702,7 @@
         state.results = list;
         state.continuation = meta.continuation;
         state.page = meta.page;
+        state.scope = meta.scope;
         state.degraded = meta.degraded;
         state.hasMore = !!meta.continuation;
         state.loadingMore = false;
@@ -686,6 +714,7 @@
             tracks: list.slice(),
             continuation: meta.continuation,
             page: meta.page,
+            scope: meta.scope,
             degraded: meta.degraded
           });
         }
@@ -739,7 +768,18 @@
   }
 
   function retry() {
-    return prepare(state.provider, state.query, { force: true });
+    return prepare(state.provider, state.query, { force: true, scope: state.scope });
+  }
+
+  function setScope(scope) {
+    const nextScope = normalizeScope(scope);
+    state.scope = nextScope;
+    if (state.query && !isLinkInput(state.query)) {
+      return prepare(state.provider, state.query, { scope: nextScope });
+    }
+    const value = snapshot();
+    emit("change", value);
+    return Promise.resolve(value);
   }
 
   // Ambil halaman berikutnya dari YouTube tanpa mengganti hasil yang sudah ada.
@@ -755,8 +795,9 @@
     const query = state.query;
     const cursor = state.continuation;
     const page = state.page;
+    const scope = state.scope;
     const cacheable = !isLinkInput(query);
-    const key = keyFor(state.provider, query);
+    const key = keyFor(state.provider, query, scope);
 
     state.loadingMore = true;
     emit("change", snapshot());
@@ -772,7 +813,7 @@
       }
     }, REQUEST_TIMEOUT);
 
-    return AM.Youtube.searchPage(query, cursor, page)
+    return AM.Youtube.searchPage(query, cursor, page, scope)
       .then((result) => {
         if (token !== state.token) return snapshot();
         const list = result && Array.isArray(result.tracks) ? result.tracks : [];
@@ -785,13 +826,17 @@
 
         state.results = state.results.concat(added);
         state.continuation = result.continuation || "";
-        state.page = result.page === "video" ? "video" : state.page;
+        state.page =
+          result.page === "video" || result.page === "all"
+            ? result.page
+            : state.page;
         state.hasMore = !!state.continuation;
         state.loadingMore = false;
         state.lastUpdated = Date.now();
         rememberResultSet(state.provider, query, state.results, {
           continuation: state.continuation,
           page: state.page,
+          scope,
           degraded: state.degraded
         });
         if (cacheable) {
@@ -800,6 +845,7 @@
             tracks: state.results.slice(),
             continuation: state.continuation,
             page: state.page,
+            scope,
             degraded: state.degraded
           });
         }
@@ -831,6 +877,7 @@
   function snapshot() {
     return {
       provider: state.provider,
+      scope: state.scope,
       query: state.query,
       mode: state.mode,
       status: state.status,
@@ -881,8 +928,10 @@
   function idsForQueue(queue) {
     const provider = normalizeProvider(queue && queue.provider);
     const query = cleanQuery(queue && queue.query);
-    const key = keyFor(provider, query);
-    const set = resultSets.get(key);
+    const scope = queue && queue.scope ? normalizeScope(queue.scope) : state.scope;
+    const set =
+      resultSets.get(keyFor(provider, query, scope)) ||
+      resultSets.get(keyFor(provider, query, "all"));
     if (set) return set.ids.slice();
     if (state.provider === provider && state.query === query) {
       return state.results.map((track) => track.id);
@@ -896,6 +945,7 @@
   AM.Online = {
     prepare,
     retry,
+    setScope,
     loadMore,
     snapshot,
     getSnapshot: snapshot,

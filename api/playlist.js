@@ -76,10 +76,17 @@ function parseInput(raw) {
     return { source: "apple", id: text, url: "https://music.apple.com/us/playlist/" + text };
   }
 
-  // ID playlist YouTube langsung: PL..., OLAK5uy_..., UU..., LL..., FL..., RD...
-  if (/^(?:VL)?(?:PL|OLAK5uy_|UU|LL|FL|RD)[A-Za-z0-9_-]{8,}$/.test(text)) {
-    const id = text.replace(/^VL(?=(?:PL|OLAK5uy_|UU|LL|FL|RD))/, "");
-    return { source: "youtube", id, url: "https://www.youtube.com/playlist?list=" + id };
+  // ID playlist YouTube langsung: LL, LM, PL..., OLAK5uy_..., UU..., FL..., RD...
+  if (/^(?:VL)?(?:LL|LM|(?:PL|OLAK5uy_|UU|LL|FL|RD)[A-Za-z0-9_-]{8,})$/.test(text)) {
+    const id = text.replace(/^VL(?=(?:LL|LM|PL|OLAK5uy_|UU|LL|FL|RD))/, "");
+    return {
+      source: "youtube",
+      id,
+      url:
+        id === "LM"
+          ? "https://music.youtube.com/playlist?list=LM"
+          : "https://www.youtube.com/playlist?list=" + id
+    };
   }
 
   let url;
@@ -95,9 +102,16 @@ function parseInput(raw) {
 
   if (host === "youtu.be" || host.endsWith(".youtube.com") || host === "youtube.com" || host.endsWith(".youtube-nocookie.com")) {
     const list = String(url.searchParams.get("list") || "").trim();
-    if (/^(?:VL)?(?:PL|OLAK5uy_|UU|LL|FL|RD)[A-Za-z0-9_-]{8,}$/.test(list)) {
-      const id = list.replace(/^VL(?=(?:PL|OLAK5uy_|UU|LL|FL|RD))/, "");
-      return { source: "youtube", id, url: "https://www.youtube.com/playlist?list=" + id };
+    if (/^(?:VL)?(?:LL|LM|(?:PL|OLAK5uy_|UU|LL|FL|RD)[A-Za-z0-9_-]{8,})$/.test(list)) {
+      const id = list.replace(/^VL(?=(?:LL|LM|PL|OLAK5uy_|UU|LL|FL|RD))/, "");
+      return {
+        source: "youtube",
+        id,
+        url:
+          id === "LM"
+            ? "https://music.youtube.com/playlist?list=LM"
+            : "https://www.youtube.com/playlist?list=" + id
+      };
     }
     throw httpError("Tautan YouTube tidak memuat ID playlist (parameter list).", 400);
   }
@@ -176,11 +190,32 @@ function scriptContent(html, pattern) {
    -------------------------------------------------------------------------- */
 
 async function loadYouTube(parsed) {
-  const data = await innertube.browsePlaylist(parsed.id, { limit: MAX_TRACKS });
+  const isAuto = parsed.id === "LM" || parsed.id === "LL";
+  let data;
+  try {
+    data = await innertube.browsePlaylist(parsed.id, { limit: MAX_TRACKS });
+  } catch (error) {
+    if (isAuto) {
+      throw httpError(
+        'Playlist otomatis (Musik/Video yang Disukai) bersifat pribadi. Hubungkan akun YouTube lalu pilih lewat "Pilih playlist YouTube".',
+        400
+      );
+    }
+    throw error;
+  }
+  if (isAuto && (!data || !Array.isArray(data.items) || !data.items.length)) {
+    throw httpError(
+      'Playlist otomatis (Musik/Video yang Disukai) bersifat pribadi. Hubungkan akun YouTube lalu pilih lewat "Pilih playlist YouTube".',
+      400
+    );
+  }
   return {
     source: "youtube",
     id: data.id,
-    url: "https://www.youtube.com/playlist?list=" + data.id,
+    url:
+      data.id === "LM"
+        ? "https://music.youtube.com/playlist?list=LM"
+        : "https://www.youtube.com/playlist?list=" + data.id,
     title: data.title || "Playlist YouTube",
     description: data.description || "",
     owner: data.owner || "YouTube",
@@ -504,7 +539,11 @@ async function resolveToYouTube(track) {
   const query = (cleanText(track.artist) + " " + cleanText(track.title)).trim().slice(0, 100);
   try {
     const items = await innertube.searchMusic(query, 6);
-    const best = pickBestVideo(track, items);
+    let best = pickBestVideo(track, items);
+    if (!best) {
+      const videoItems = await innertube.searchVideo(query, "EgIQAQ%3D%3D", 6);
+      best = pickBestVideo(track, videoItems);
+    }
     const id = best && best.id ? String(best.id) : "";
     if (id) remember(resolverCache, key, id, 24 * 60 * 60 * 1000);
     return id;

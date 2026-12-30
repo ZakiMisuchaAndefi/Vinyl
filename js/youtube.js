@@ -10,7 +10,7 @@
 
   const OE_BASE = "https://www.youtube.com/oembed";
   const SESSION_MAX = 100;
-  const SEARCH_LIMIT = 40;
+  const SEARCH_LIMIT = 50;
   const SEARCH_TIMEOUT = 18000;
 
   // Mesin audio:
@@ -327,18 +327,26 @@
     return extra.length > 0 && extra.every((word) => VERSION_WORDS.has(word));
   }
 
+  function normalizeScope(value) {
+    return value === "music" || value === "video" ? value : "all";
+  }
+
   function mapSearchItem(raw) {
     if (!raw || !raw.url || !raw.title) return null;
     const match = String(raw.url).match(/[?&]v=([A-Za-z0-9_-]{11})/);
     if (!match) return null;
     const videoId = match[1];
     const info = parseTrackInfo(raw.title, raw.uploaderName);
+    const kind = raw.kind === "song" ? "song" : "video";
+    const source = raw.source === "ytmusic" ? "ytmusic" : "youtube";
     const track = {
       id: "youtube:" + videoId,
       online: true,
       provider: "youtube",
       providerLabel: "YouTube",
       sourceId: videoId,
+      kind,
+      source,
       title: String(raw.title),
       songTitle: info.song,
       artist: info.artist,
@@ -731,15 +739,20 @@
      Endpoint dijalankan server lokal (server.ps1) atau fungsi Vercel (api/).
      ------------------------------------------------------------------------ */
 
-  async function searchViaServer(query, cursor, page) {
+  async function searchViaServer(query, cursor, page, scope) {
+    const resolvedScope = normalizeScope(scope);
     let url =
       (window.API_BASE || "") + "/api/search?q=" + encodeURIComponent(query);
     if (cursor) {
+      const resolvedPage =
+        page === "video" || page === "all" ? page : "music";
       url +=
         "&cursor=" +
         encodeURIComponent(cursor) +
         "&page=" +
-        encodeURIComponent(page === "video" ? "video" : "music");
+        encodeURIComponent(resolvedPage);
+    } else {
+      url += "&scope=" + encodeURIComponent(resolvedScope);
     }
     const response = await fetchWithTimeout(url, SEARCH_TIMEOUT);
     if (!response.ok) throw new Error("HTTP " + response.status);
@@ -747,11 +760,16 @@
     const items = data && Array.isArray(data.items) ? data.items : [];
     const alternates =
       data && Array.isArray(data.alternates) ? data.alternates : [];
+    const nextPage =
+      data && (data.page === "video" || data.page === "all")
+        ? data.page
+        : "music";
     return {
       items: items.slice(0, SEARCH_LIMIT),
       alternates,
       continuation: data && typeof data.continuation === "string" ? data.continuation : "",
-      page: data && data.page === "video" ? "video" : "music",
+      page: nextPage,
+      scope: normalizeScope(data && data.scope ? data.scope : resolvedScope),
       degraded: !!(data && data.degraded)
     };
   }
@@ -828,13 +846,14 @@
       .filter(Boolean);
   }
 
-  async function searchPage(input, cursor, page) {
+  async function searchPage(input, cursor, page, scope) {
+    const resolvedScope = normalizeScope(scope);
     const query = String(input || "")
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, 80);
     if (!query) {
-      return { tracks: [], continuation: "", page: "music", degraded: false };
+      return { tracks: [], continuation: "", page: resolvedScope, scope: resolvedScope, degraded: false };
     }
 
     const crash = Object.assign(
@@ -844,7 +863,7 @@
 
     let result;
     try {
-      result = await searchViaServer(query, cursor, page);
+      result = await searchViaServer(query, cursor, page, resolvedScope);
     } catch (error) {
       if (error && error.name !== "AbortError") {
         console.warn("[youtube] pencarian InnerTube gagal:", error);
@@ -856,7 +875,13 @@
     if (!mainItems.length) {
       // Halaman lanjutan boleh kosong (hasil habis), halaman pertama tidak.
       if (cursor) {
-        return { tracks: [], continuation: "", page: result.page, degraded: result.degraded };
+        return {
+          tracks: [],
+          continuation: "",
+          page: result.page,
+          scope: result.scope,
+          degraded: result.degraded
+        };
       }
       throw crash;
     }
@@ -874,12 +899,14 @@
       }),
       continuation: result.continuation,
       page: result.page,
+      scope: result.scope,
       degraded: result.degraded
     };
   }
 
-  async function search(input) {
-    const page = await searchPage(input);
+  async function search(input, options) {
+    const opts = options || {};
+    const page = await searchPage(input, "", "", opts.scope);
     return page.tracks;
   }
 

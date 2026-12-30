@@ -374,7 +374,12 @@ function handleApi(req, res, root, pathname, searchParams) {
     return;
   }
 
-  if (name === "account" && !hasLocalYouTubeOAuth()) {
+  const isTokenOnlyAccountAction =
+    req.method === "POST" &&
+    req.body &&
+    (req.body.action === "playlists" || req.body.action === "playlist");
+
+  if (name === "account" && !hasLocalYouTubeOAuth() && !isTokenOnlyAccountAction) {
     const remote = remoteAccountUrl();
     if (remote) {
       proxyRemoteAccount(req, res, remote);
